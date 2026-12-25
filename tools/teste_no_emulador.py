@@ -2,7 +2,7 @@
 
 Uso:
   python3 tools/teste_no_emulador.py app.apk pasta-de-saida
-  python3 tools/teste_no_emulador.py --atualizar antigo-outra-chave.apk antigo-chave-certa.apk atual-chave-certa.apk pasta-de-saida
+  python3 tools/teste_no_emulador.py --atualizar velho-outra-chave.apk publicada-antiga.apk ultima-recompilada.apk atual.apk pasta-de-saida
 """
 import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
 from pathlib import Path
@@ -392,22 +392,23 @@ def atualizar():
     esperar_versao_nova(); esperar(r"^Versão [\d.]+ disponível$"); captura("u1-aviso")
     tocar("^Atualizar$"); esperar("não foi assinada pela mesma chave", 90); captura("u2-recusada")
     assert versao() == "0.0.9"
-    adb("uninstall", APP); adb("install", certa)
+    adb("uninstall", APP); adb("install", certa); antes = versao(); print("versão publicada antes:", antes)
     adb("shell", "appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow")
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     esperar_versao_nova(); tocar("^Atualizar$"); esperar("(?i)update this app|atualizar este app", 90); captura("u3-instalador")
     tocar("(?i)^(update|atualizar)$")
     fim = time.time() + 60
-    while versao() == "0.0.9" and time.time() < fim:
+    while versao() == antes and time.time() < fim:
         time.sleep(2)
     print("versão depois de atualizar:", versao())
-    assert versao() != "0.0.9", "a atualização não foi instalada"
+    assert versao() != antes, "a atualização não foi instalada"
     print("atualização: ok")
     # trabalho em andamento na versão publicada precisa sobreviver à versão nova
+    adb("uninstall", APP); adb("install", sys.argv[4])
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity"); time.sleep(2)
     aquecer_seletor(); tocar("^Escolher fotos$"); escolher_no_seletor(3)
     adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(2)
-    adb("install", "-r", sys.argv[4])
+    adb("install", "-r", sys.argv[5])
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     esperar("^Projetos$"); time.sleep(2); captura("u4-trabalho-mantido")
     assert achar("^3 slides,") is not None, "o trabalho em andamento se perdeu na atualização"

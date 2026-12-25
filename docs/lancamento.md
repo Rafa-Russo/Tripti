@@ -3,10 +3,15 @@
 ## Gerar uma versão
 
 1. Aumente `versao` em `gradle.properties`.
-2. Faça commit e push na `main`.
+2. Junte na `main`.
+3. O GitHub avisa que há um lançamento esperando. Abra em Actions e aprove.
 
-O workflow roda os testes de qualidade, compila o APK e guarda em Actions > Artifacts.
-Com a chave configurada, também cria a Release `v<versão>`. O `versionCode` é o número da execução.
+Só então o APK é assinado e a Release `v<versão>` aparece. O `versionCode` é o número da execução. Sem versão nova, nada pede aprovação.
+
+## Testar uma branch
+
+Todo envio gera o `Tripti teste` em Actions > Artifacts. Ele instala ao lado do Tripti, com projetos próprios, e não se atualiza sozinho.
+A chave dele fica no repositório e é pública de propósito. Ela não serve para atualizar o Tripti.
 
 ## Teste no emulador
 
@@ -28,11 +33,12 @@ Depois de baixar, e antes de abrir o instalador, o app confere:
 Se algo não bate, o arquivo é apagado e o app diz o motivo. O Android ainda pede a confirmação da pessoa.
 O hash protege contra arquivo corrompido ou trocado no caminho. A assinatura protege até se a conta do GitHub for invadida, desde que a chave não vaze.
 
-O teste no emulador repete isso com a Release publicada: recusa um APK de outra chave, instala o certo e confere que os projetos continuam lá.
+O teste no emulador repete isso com as Releases publicadas: recusa a atualização em um app de outra chave e atualiza a penúltima versão para a última.
+Depois recompila a última versão, começa um projeto nela, instala a versão da branch por cima e confere que o projeto continua lá.
 
 ## Assinatura
 
-O workflow lê os mesmos Secrets do repositório do Paciência:
+O lançamento lê quatro Secrets, que ficam no ambiente `lancamento` e só a `main` alcança. Veja [Segurança](seguranca.md):
 
 | Secret | Conteúdo |
 | --- | --- |
@@ -41,7 +47,7 @@ O workflow lê os mesmos Secrets do repositório do Paciência:
 | `KEY_PASSWORD` | senha da chave |
 | `KEY_ALIAS` | apelido da chave |
 
-Sem eles, o APK sai com uma chave de teste que muda a cada execução. Serve para experimentar, mas cada versão nova obriga a desinstalar a anterior, e os projetos se perdem.
+Sem eles, o lançamento para com um erro e nada é publicado. Os testes não precisam deles.
 
 Antes de publicar, o workflow confere se o APK saiu com o certificado do Tripti. Se a chave for trocada, atualize `CERTIFICADO` em `build-apk.yml`.
 

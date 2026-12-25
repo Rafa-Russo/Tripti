@@ -105,6 +105,7 @@ Próximos passos:
 - [Qualidade](docs/qualidade.md): o que é feito com a foto, o que é medido e os limites
 - [Vídeo](docs/video.md): como o vídeo é gravado, o que o Instagram faz com ele e os limites
 - [Estilos](docs/estilos.md): como criar um estilo ou um modelo novo
+- [Segurança](docs/seguranca.md): quem pode mudar o quê e como as IAs colaboram, com as regras em [AGENTS.md](AGENTS.md)
 - [Lançamento](docs/lancamento.md): versão, assinatura, APK e atualização pelo app
 
 ## Créditos

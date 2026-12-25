@@ -2,18 +2,19 @@ name: Testar no emulador
 
 on:
   push:
-    branches: [main, 'feat/**']
-    paths: ['app/**', 'core/src/main/**', 'tools/teste_no_emulador.py', '.github/workflows/emulador.yml']
+    branches-ignore: [capturas]
+    paths: ['app/**', 'core/src/main/**', 'tools/teste_no_emulador.py', 'tools/conferir_video.py', '.github/workflows/emulador.yml']
   workflow_dispatch:
 
 permissions:
-  contents: write   # só para publicar as capturas na branch 'capturas'
+  contents: read
 
 jobs:
   emulador:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 55
     steps:
+      # ações fixadas por commit, porque uma tag pode ser movida para outro código
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -26,21 +27,19 @@ jobs:
 
       - name: Compilar
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          CHAVE_SENHA: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           S=app/build/outputs/apk/release/app-release.apk
-          ./gradlew :app:assembleRelease && cp $S atual.apk
-          # versões velhas de mentira, para testar a atualização: uma com outra chave e uma com a chave do Tripti
+          ./gradlew :app:assembleRelease -Pcodigo=999999 && cp $S atual.apk
+          # uma versão velha de mentira, com a chave de teste: a atualização publicada precisa ser recusada
           ./gradlew :app:assembleRelease -Pversao=0.0.9 && cp $S velho-outra-chave.apk
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > app/tripti-release.jks
-            KEYSTORE_PASSWORD="$CHAVE_SENHA" ./gradlew :app:assembleRelease -Pversao=0.0.9 && cp $S velho-chave-certa.apk
-            KEYSTORE_PASSWORD="$CHAVE_SENHA" ./gradlew :app:assembleRelease -Pcodigo=999999 && cp $S atual-chave-certa.apk
-            rm app/tripti-release.jks
-          fi
+          # as duas últimas versões publicadas: a mais antiga se atualiza sozinha para a mais nova, com a assinatura de verdade
+          gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 2 --json tagName --jq '.[].tagName' > versoes.txt; cat versoes.txt
+          gh release download "$(tail -1 versoes.txt)" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --output publicada-antiga.apk
+          # a última versão, recompilada com a chave de teste, para conferir que os projetos sobrevivem à mudança desta branch
+          git fetch -q --depth 1 origin "refs/tags/$(head -1 versoes.txt):refs/tags/ultima" && git worktree add -q ../ultima ultima
+          cp app/chave-de-teste.jks ../ultima/app/tripti-release.jks
+          (cd ../ultima && KEYSTORE_PASSWORD=tripti-teste KEY_PASSWORD=tripti-teste KEY_ALIAS=teste ./gradlew :app:assembleRelease) && cp ../ultima/$S ultima-recompilada.apk
           ./gradlew --stop
 
       - name: Ligar o Android
@@ -70,12 +69,12 @@ jobs:
           pip install -q numpy opencv-python-headless
           python3 tools/conferir_video.py capturas
 
-      - name: Atualizar o app pela Release do GitHub
-        if: always() && hashFiles('velho-chave-certa.apk') != '' && !contains(github.event.head_commit.message, '[videos]')
+      - name: Atualizar pela Release do GitHub e manter os projetos
+        if: always() && hashFiles('ultima-recompilada.apk') != '' && !contains(github.event.head_commit.message, '[videos]')
         run: |
           # o GitHub limita consultas anônimas por endereço, e os servidores de teste dividem o mesmo
           curl -s https://api.github.com/rate_limit | python3 -c "import json,sys; print('consultas anônimas restantes:', json.load(sys.stdin)['resources']['core'])"
-          python3 tools/teste_no_emulador.py --atualizar velho-outra-chave.apk velho-chave-certa.apk atual-chave-certa.apk capturas
+          python3 tools/teste_no_emulador.py --atualizar velho-outra-chave.apk publicada-antiga.apk ultima-recompilada.apk atual.apk capturas
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -83,8 +82,20 @@ jobs:
           name: capturas
           path: capturas
 
-      - name: Publicar as capturas na branch 'capturas'
-        if: always()
+  # separado do teste: só este passo pode escrever no repositório, e ele não roda código da branch
+  publicar-capturas:
+    needs: emulador
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: capturas
+          path: capturas
+
+      - name: Publicar na branch 'capturas'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

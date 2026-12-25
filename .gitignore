@@ -6,5 +6,7 @@ local.properties
 *.iml
 *.apk
 *.jks
+# chave pública do app de teste; não assina o Tripti de verdade
+!app/chave-de-teste.jks
 *.keystore
 __pycache__/

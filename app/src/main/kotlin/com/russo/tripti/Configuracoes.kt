@@ -54,11 +54,11 @@ class Configuracoes(private val tela: Activity, private val p: Pecas, private va
         val linha = p.linha().apply {
             addView(p.coluna().apply {
                 addView(p.texto(if (n != null) "Versão ${n.versao} disponível" else "Versão ${at.instalada}", 16f, if (n != null) COR_FILME else Pecas.BRANCO))
-                addView(p.texto(estado ?: if (n != null) "Você está na ${at.instalada}" else "O app procura sozinho, uma vez por dia", 13f, Pecas.FRACO).apply {
+                addView(p.texto(estado ?: if (at.deTeste) "App de teste: não se atualiza sozinho" else if (n != null) "Você está na ${at.instalada}" else "O app procura sozinho, uma vez por dia", 13f, Pecas.FRACO).apply {
                     setPadding(0, p.dp(3), p.dp(8), 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
                 })
             }, LayoutParams(0, -2, 1f))
-            addView(if (n != null) p.botao("Atualizar", cheio = true, ativo = !at.ocupado) { instalar() } else p.botao("Procurar", ativo = !at.ocupado) { procurar() })
+            if (!at.deTeste) addView(if (n != null) p.botao("Atualizar", cheio = true, ativo = !at.ocupado) { instalar() } else p.botao("Procurar", ativo = !at.ocupado) { procurar() })
         }
         lista.addView(caixa(linha))
         lista.addView(p.texto("Tudo é conferido antes de instalar: hash, versão e assinatura. É a única coisa em que o app usa a internet.", 13f, Pecas.FRACO).apply { setPadding(p.dp(4), 0, p.dp(4), 0); gravity = Gravity.START })
