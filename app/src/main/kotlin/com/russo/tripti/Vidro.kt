@@ -176,12 +176,10 @@ class Vidro(saida: Surface) : Closeable {
             if (larguraDoPlano[k] != largura || passoDoPlano[k] != passo) throw SemPixels()
             val b = p[k].buffer.duplicate(); val ini = c.top / d * linha + c.left / d * passo; val total = linha * ph
             b.position(ini)
-            // a última linha costuma vir sem a sobra, e a placa leria além do fim da memória; aí o quadro é copiado antes
-            val inteiro = if (ini == 0 && b.capacity() >= total) b else {
-                val u = copia?.takeIf { it.capacity() >= total } ?: ByteBuffer.allocateDirect(total).also { copia = it }
-                u.clear(); if (b.remaining() > total) b.limit(ini + total); u.put(b); u.clear(); u
-            }
-            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, largura, ph, if (passo == 1) GLES30.GL_RED else GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE, inteiro)
+            // sempre por uma cópia: a memória do decodificador pode ser de um tipo que a placa não lê, e a última linha costuma vir incompleta
+            val u = copia?.takeIf { it.capacity() >= total } ?: ByteBuffer.allocateDirect(total).also { copia = it }
+            u.clear(); if (b.remaining() > total) b.limit(ini + total); u.put(b); u.clear()
+            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, largura, ph, if (passo == 1) GLES30.GL_RED else GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE, u)
         }
         val a = tabela.matriz(cheio); for (i in 0..8) rgb[i] = a[i % 3 * 3 + i / 3].toFloat()
         val z = tabela.zero(cheio); for (i in 0..2) zero[i] = z[i].toFloat()
