@@ -25,7 +25,22 @@ jobs:
           cache: gradle
 
       - name: Compilar
-        run: ./gradlew --no-daemon :app:assembleRelease
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          CHAVE_SENHA: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          S=app/build/outputs/apk/release/app-release.apk
+          ./gradlew :app:assembleRelease && cp $S atual.apk
+          # versões velhas de mentira, para testar a atualização: uma com outra chave e uma com a chave do Tripti
+          ./gradlew :app:assembleRelease -Pversao=0.0.9 && cp $S velho-outra-chave.apk
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > app/tripti-release.jks
+            KEYSTORE_PASSWORD="$CHAVE_SENHA" ./gradlew :app:assembleRelease -Pversao=0.0.9 && cp $S velho-chave-certa.apk
+            rm app/tripti-release.jks
+          fi
+          ./gradlew --stop
 
       - name: Ligar o Android
         env:
@@ -43,7 +58,11 @@ jobs:
           sleep 15
 
       - name: Usar o app
-        run: python3 tools/teste_no_emulador.py app/build/outputs/apk/release/app-release.apk capturas
+        run: python3 tools/teste_no_emulador.py atual.apk capturas
+
+      - name: Atualizar o app pela Release do GitHub
+        if: always() && hashFiles('velho-chave-certa.apk') != ''
+        run: python3 tools/teste_no_emulador.py --atualizar velho-outra-chave.apk velho-chave-certa.apk capturas
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

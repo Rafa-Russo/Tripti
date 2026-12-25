@@ -51,14 +51,14 @@ class TelaAndroid(assets: AssetManager, altura: Int) : PincelAndroid(assets), Mo
     override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = bitmap.setPixels(pixels, 0, w, x - deslocamento, y, w, h)
 }
 
-/** Prévia de um bloco na tela, usando a versão leve da foto. */
+/** Prévia de um bloco na tela. Com `leve`, usa só a miniatura, o bastante para capas pequenas. */
 class PintorDePrevia(assets: AssetManager, private val fotos: Fotos) {
     private val pincel = PincelAndroid(assets)
     private val filtro = Paint(Paint.FILTER_BITMAP_FLAG)
     private val origem = Rect()
     private val destino = RectF()
 
-    fun bloco(c: Canvas, b: Bloco, altura: Int, x: Float, y: Float, escala: Float) {
+    fun bloco(c: Canvas, b: Bloco, altura: Int, x: Float, y: Float, escala: Float, leve: Boolean = false) {
         c.save()
         c.translate(x, y)
         c.scale(escala, escala)
@@ -66,7 +66,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos) {
         pincel.canvas = c
         Cartoes.fundo(pincel, b, altura)
         val q = Layout.quadro(b, altura)
-        val previa = fotos.previa(b.uri) ?: fotos.miniatura(b.uri)
+        val previa = (if (leve) null else fotos.previa(b.uri)) ?: fotos.miniatura(b.uri)
         if (previa != null) {
             val r = Layout.recorte(b, altura)
             val kx = previa.width.toDouble() / b.fotoW

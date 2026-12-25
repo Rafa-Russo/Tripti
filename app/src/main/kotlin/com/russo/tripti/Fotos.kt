@@ -32,7 +32,9 @@ class Fotos(private val cr: ContentResolver, private val aoMudar: () -> Unit) {
     private val principal = Handler(Looper.getMainLooper())
     private val pedidas = HashSet<String>()
     private val perdidas = HashSet<String>()
-    private val minis = HashMap<String, Bitmap>()
+    private val minis = object : LruCache<String, Bitmap>(48 * 1024) {
+        override fun sizeOf(k: String, v: Bitmap) = v.allocationByteCount / 1024
+    }
     private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 3).toInt()) {
         override fun sizeOf(k: String, v: Bitmap) = v.allocationByteCount / 1024
     }
@@ -43,10 +45,10 @@ class Fotos(private val cr: ContentResolver, private val aoMudar: () -> Unit) {
     fun previa(uri: String): Bitmap? = cache.get(uri) ?: pedir(uri, LADO_PREVIA) { cache.put(uri, it) }
 
     /**
-     * Cópia pequena para o filme embaixo da tela. Fica guardada à parte: se dividisse o espaço com as prévias,
+     * Cópia pequena para o filme embaixo da tela e para as capas dos projetos. Fica guardada à parte: se dividisse o espaço com as prévias,
      * muitas fotos expulsariam umas às outras e o app ficaria relendo tudo sem parar.
      */
-    fun miniatura(uri: String): Bitmap? = minis[uri] ?: pedir(uri, LADO_MINI) { minis[uri] = it }
+    fun miniatura(uri: String): Bitmap? = minis.get(uri) ?: pedir(uri, LADO_MINI) { minis.put(uri, it) }
 
     private fun pedir(uri: String, lado: Int, guardar: (Bitmap) -> Unit): Bitmap? {
         val chave = "$lado $uri"

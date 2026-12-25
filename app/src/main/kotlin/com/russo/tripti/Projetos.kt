@@ -1,0 +1,83 @@
+package com.russo.tripti
+
+import android.content.Context
+import com.russo.tripti.core.Bloco
+import com.russo.tripti.core.Estilo
+import com.russo.tripti.core.Ficha
+import com.russo.tripti.core.Formato
+import com.russo.tripti.core.Nomeador
+import com.russo.tripti.core.Papel
+import com.russo.tripti.core.Projeto
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.Calendar
+
+data class Salvo(val id: String, val nome: String, val mudou: Long, val projeto: Projeto)
+
+/** Os projetos do aparelho, um arquivo por projeto. Guardam instruções e o endereço das fotos, nunca uma cópia delas. */
+class Projetos(ctx: Context) {
+    private val pasta = File(ctx.filesDir, "projetos").apply { mkdirs() }
+
+    init {
+        // até a 0.1.0 existia um rascunho só: ele vira o primeiro projeto
+        val antigo = File(ctx.filesDir, "rascunho.json")
+        if (antigo.exists()) {
+            val p = runCatching { lerProjeto(JSONObject(antigo.readText())) }.getOrNull()
+            if (p == null || p.blocos.isEmpty() || salvar(novo(emptyList()).copy(projeto = p, mudou = antigo.lastModified()))) antigo.delete()
+        }
+    }
+
+    /** Do mais recente para o mais antigo. Arquivo ilegível é ignorado, sem derrubar os outros. */
+    fun listar(): List<Salvo> = pasta.listFiles { f -> f.extension == "json" }.orEmpty().mapNotNull { abrir(it.nameWithoutExtension) }.sortedByDescending { it.mudou }
+
+    fun abrir(id: String): Salvo? = runCatching {
+        val j = JSONObject(File(pasta, "$id.json").readText())
+        Salvo(id, j.getString("nome"), j.getLong("mudou"), lerProjeto(j))
+    }.getOrNull()
+
+    fun novo(existentes: Collection<String>): Salvo {
+        val c = Calendar.getInstance()
+        var id = System.currentTimeMillis()
+        while (File(pasta, "$id.json").exists()) id++
+        return Salvo("$id", Nomeador.novo(c.get(Calendar.DAY_OF_MONTH), c.get(Calendar.MONTH) + 1, existentes), System.currentTimeMillis(), Projeto())
+    }
+
+    /** Grava ao lado e só depois troca, para uma queda no meio não estragar o projeto. */
+    fun salvar(s: Salvo): Boolean = runCatching {
+        val p = s.projeto
+        val j = JSONObject().put("versao", 2).put("nome", s.nome).put("mudou", s.mudou).put("formato", p.formato.name)
+            .put("blocos", JSONArray().apply { p.blocos.forEach { put(gravar(it)) } })
+        val tmp = File(pasta, "${s.id}.tmp")
+        tmp.writeText(j.toString())
+        tmp.renameTo(File(pasta, "${s.id}.json"))
+    }.getOrDefault(false)
+
+    fun existe(id: String) = File(pasta, "$id.json").exists()
+
+    fun apagar(id: String) { File(pasta, "$id.json").delete() }
+
+    fun duplicar(s: Salvo, existentes: Collection<String>) {
+        salvar(novo(existentes).copy(nome = Nomeador.copia(s.nome, existentes), projeto = s.projeto))
+    }
+
+    private fun lerProjeto(j: JSONObject): Projeto {
+        val a = j.getJSONArray("blocos")
+        return Projeto(Formato.valueOf(j.getString("formato")), List(a.length()) { ler(a.getJSONObject(it)) })
+    }
+
+    private fun gravar(b: Bloco) = JSONObject()
+        .put("id", b.id).put("uri", b.uri).put("w", b.fotoW).put("h", b.fotoH).put("slides", b.slides)
+        .put("estilo", b.estilo.name).put("papel", b.papel.name).put("zoom", b.zoom).put("cx", b.centroX).put("cy", b.centroY)
+        .put("camera", b.ficha.camera).put("lente", b.ficha.lente).put("focal", b.ficha.focal).put("abertura", b.ficha.abertura)
+        .put("velocidade", b.ficha.velocidade).put("iso", b.ficha.iso).put("compensacao", b.ficha.compensacao)
+
+    private fun ler(j: JSONObject): Bloco {
+        fun t(k: String) = if (j.has(k)) j.getString(k) else null
+        return Bloco(
+            j.getLong("id"), j.getString("uri"), j.getInt("w"), j.getInt("h"), j.getInt("slides"),
+            Estilo.valueOf(j.getString("estilo")), Papel.valueOf(j.getString("papel")), j.getDouble("zoom"), j.getDouble("cx"), j.getDouble("cy"),
+            Ficha(t("camera"), t("lente"), t("focal"), t("abertura"), t("velocidade"), t("iso"), if (j.has("compensacao")) j.getDouble("compensacao") else null),
+        )
+    }
+}

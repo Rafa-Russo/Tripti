@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import com.russo.tripti.core.Instagram
 import com.russo.tripti.core.Jpeg
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Montador
@@ -70,15 +71,28 @@ object Exportador {
         }
     }
 
-    /** Manda os slides, em ordem, para o Instagram. Sem ele instalado, abre a lista de apps. */
+    /**
+     * Manda os slides, em ordem, para um post novo. Com uma foto só, o Instagram também oferece mensagem e story,
+     * então o app abre a porta do post pelo nome; se não a reconhecer, usa o envio múltiplo, que cai no post.
+     */
     fun enviar(ctx: Context, uris: List<Uri>) {
-        val i = (if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
-        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))).apply {
+        fun montar(varios: Boolean) = Intent(if (varios) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
             type = "image/jpeg"
+            if (varios) putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)) else putExtra(Intent.EXTRA_STREAM, uris[0])
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             clipData = ClipData.newRawUri(null, uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } }
         }
-        try { ctx.startActivity(Intent(i).setPackage("com.instagram.android")) }
-        catch (_: ActivityNotFoundException) { ctx.startActivity(Intent.createChooser(i, "Enviar slides")) }
+        val tentativas = ArrayList<Intent>()
+        if (uris.size == 1) {
+            val portas = ctx.packageManager.queryIntentActivities(montar(false).setPackage(INSTAGRAM), 0).map { it.activityInfo.name }
+            Instagram.portaDoPost(portas)?.let { tentativas += montar(false).setClassName(INSTAGRAM, it) }
+        }
+        tentativas += montar(true).setPackage(INSTAGRAM)
+        tentativas += Intent.createChooser(montar(uris.size > 1), "Enviar slides")
+        for (i in tentativas) {
+            try { ctx.startActivity(i); return } catch (_: ActivityNotFoundException) { } catch (_: SecurityException) { }
+        }
     }
+
+    private const val INSTAGRAM = "com.instagram.android"
 }

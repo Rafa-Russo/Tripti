@@ -1,11 +1,13 @@
 """Abre o APK em um Android emulado, monta um carrossel tocando na tela e guarda capturas e slides exportados.
 
-Uso: python3 tools/teste_no_emulador.py app.apk pasta-de-saida
+Uso:
+  python3 tools/teste_no_emulador.py app.apk pasta-de-saida
+  python3 tools/teste_no_emulador.py --atualizar antigo-outra-chave.apk antigo-chave-certa.apk pasta-de-saida
 """
 import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
 from pathlib import Path
 
-APK, SAIDA = sys.argv[1], Path(sys.argv[2])
+SAIDA = Path(sys.argv[-1])
 SAIDA.mkdir(parents=True, exist_ok=True)
 FOTOS = Path("core/src/test/resources/fotos")
 APP = "com.russo.tripti"
@@ -70,8 +72,73 @@ def esperar(padrao, prazo=60):
     raise SystemExit(f"não apareceu '{padrao}'")
 
 
+def selecionada():
+    return next((n.get("content-desc") for n in tela() if n.get("selected") == "true" and (n.get("content-desc") or "").startswith("Foto ")), None)
+
+
+def escolher_no_seletor(quantas):
+    time.sleep(5)
+    nos = [n for n in tela() if re.search(r"(?i)^(photo|foto|image).*(taken|tirada|on )", n.get("content-desc") or "")]
+    if len(nos) < quantas:
+        captura("erro")
+        raise SystemExit(f"o seletor não mostrou as fotos: {[(n.get('text'), n.get('content-desc')) for n in tela()]}")
+    for n in nos[:quantas] if quantas > 1 else nos[1:2]:
+        adb("shell", "input", "tap", *map(str, centro(n)))
+        time.sleep(1)
+    tocar(r"(?i)^(add|adicionar|done|concluído)( \(\d+\))?$")
+    esperar("^Prévia$")
+    time.sleep(3)
+
+
+def arrastar(x1, y1, x2, y2, ms):
+    adb("shell", "input", "swipe", *map(str, (x1, y1, x2, y2, ms)))
+    time.sleep(1.5)
+
+
+def rolagem():
+    """Arrastar o fundo passa pelas fotos e fica onde parou; tocar no fundo não puxa a tela de volta."""
+    tocar("^Foto 1,")
+    assert selecionada().startswith("Foto 1"), selecionada()
+    arrastar(900, 420, 250, 420, 700)
+    a = selecionada(); captura("4b-rolou")
+    assert not a.startswith("Foto 1"), "rolar não trocou a foto escolhida"
+    adb("shell", "input", "tap", "540", "420"); time.sleep(1)
+    assert selecionada() == a, f"o toque no fundo voltou de {a} para {selecionada()}"
+    antes = adb("exec-out", "screencap", bruto=True); adb("shell", "input", "tap", "300", "420"); time.sleep(1)
+    depois = adb("exec-out", "screencap", bruto=True)
+    corpo = slice(16 + 1080 * 4 * 300, 16 + 1080 * 4 * 1600)  # só a mesa, sem o relógio
+    assert antes[corpo] == depois[corpo], "a mesa se mexeu com um toque no fundo"
+    arrastar(250, 420, 1000, 420, 200); arrastar(250, 420, 1000, 420, 200)
+    assert selecionada().startswith("Foto 1"), f"não deu para voltar ao começo: {selecionada()}"
+    print("rolagem: ok")
+
+
+def atualizar():
+    """Usa a Release publicada no GitHub: recusa com a chave errada e instala com a certa."""
+    outra, certa = sys.argv[2], sys.argv[3]
+    def versao():
+        return re.search(r"versionName=(\S+)", adb("shell", "dumpsys", "package", APP))[1]
+    adb("uninstall", APP, ok=True)
+    adb("install", outra)
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    esperar(r"^Versão [\d.]+ disponível$"); captura("u1-aviso")  # busca sozinha depois de 4 s
+    tocar("^Atualizar$"); esperar("não foi assinada pela mesma chave", 90); captura("u2-recusada")
+    assert versao() == "0.0.9"
+    adb("uninstall", APP); adb("install", certa)
+    adb("shell", "appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow")
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    tocar("^Buscar atualização$"); esperar("(?i)update this app|atualizar este app", 90); captura("u3-instalador")
+    tocar("(?i)^(update|atualizar)$")
+    fim = time.time() + 60
+    while versao() == "0.0.9" and time.time() < fim:
+        time.sleep(2)
+    print("versão depois de atualizar:", versao())
+    assert versao() != "0.0.9", "a atualização não foi instalada"
+    print("atualização: ok")
+
+
 def main():
-    adb("install", "-r", APK)
+    adb("install", "-r", sys.argv[1])
     # a última enviada aparece primeiro no seletor
     for i, f in enumerate(("paisagem_6", "ilustracao_retrato", "ilustracao_panorama")):
         t = time.time() - 300 + 60 * i
@@ -84,22 +151,12 @@ def main():
     time.sleep(2)
     captura("1-inicio")
     tocar("^Escolher fotos$")
-    time.sleep(5)
-    captura("2-seletor")
-    nos = [n for n in tela() if re.search(r"(?i)^(photo|foto|image).*(taken|tirada|on )", n.get("content-desc") or "")]
-    print("fotos no seletor:", [n.get("content-desc") for n in nos])
-    if len(nos) < 3:
-        raise SystemExit(f"o seletor não mostrou as fotos: {[(n.get('text'), n.get('content-desc')) for n in tela()]}")
-    for n in nos[:3]:
-        adb("shell", "input", "tap", *map(str, centro(n)))
-        time.sleep(1)
-    tocar(r"(?i)^(add|adicionar|done|concluído)( \(\d+\))?$")
-    esperar("^Prévia$")
-    time.sleep(3)
+    escolher_no_seletor(3)
     captura("3-editor")
     tocar("Ocupar um slide a mais")
     tocar("Ocupar um slide a mais")
     captura("4-tres-slides")
+    rolagem()
     tocar("^Foto 2,")
     for i, e in enumerate(("Moldura", "Mínima", "Polaroid", "Visor")):
         tocar(f"^{e}$")
@@ -129,8 +186,22 @@ def main():
     adb("shell", "am", "kill", APP); time.sleep(1)
     adb("shell", "am", "force-stop", APP)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-    esperar("^Prévia$"); time.sleep(3)
-    captura("11-reaberto")
+    esperar("^Projetos$"); time.sleep(2)
+    captura("11-projetos")
+    tocar("^Novo$"); escolher_no_seletor(1)
+    tocar("^Polaroid$"); tocar("^Voltar aos projetos$")
+    tocar("^Opções de Post de .* \\(2\\)$"); captura("12-opcoes"); tocar("^Renomear$")
+    for _ in range(25):
+        adb("shell", "input", "keyevent", "KEYCODE_DEL")
+    adb("shell", "input", "text", "Praia"); tocar("(?i)^salvar$")
+    tocar("^Opções de Praia$"); tocar("^Duplicar$"); esperar("^Praia, cópia$")
+    tocar("^Opções de Praia, cópia$"); tocar("^Apagar$"); captura("13-apagar"); tocar("(?i)^apagar$")
+    time.sleep(2); captura("14-dois-projetos")
+    assert achar("^Praia, cópia$") is None, "o projeto não foi apagado"
+    tocar("^Abrir Post de"); time.sleep(3); captura("15-reaberto")
+    n = len([x for x in tela() if (x.get("content-desc") or "").startswith("Foto ")])
+    assert n == 3, f"o primeiro projeto voltou com {n} fotos"
+    print("projetos: ok")
     adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "slides"))
     log = adb("logcat", "-d")
     (SAIDA / "logcat.txt").write_text(log)
@@ -148,6 +219,6 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        atualizar() if sys.argv[1] == "--atualizar" else main()
     finally:
-        (SAIDA / "logcat.txt").write_text(adb("logcat", "-d", ok=True))
+        (SAIDA / f"logcat{'-atualizar' if sys.argv[1] == '--atualizar' else ''}.txt").write_text(adb("logcat", "-d", ok=True))

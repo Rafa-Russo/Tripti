@@ -25,7 +25,10 @@ import kotlin.math.roundToInt
 const val COR_MESA = 0xFF707070.toInt()
 const val COR_FILME = 0xFFFFC533.toInt()
 
-/** O carrossel aberto sobre a mesa. Toque escolhe a foto; na escolhida, arrastar e pinçar enquadram. */
+/**
+ * O carrossel aberto sobre a mesa. Arrastar o fundo passa pelas fotos, e a que ficar no meio vira a escolhida,
+ * sem puxar a tela de volta. Na escolhida, arrastar e pinçar enquadram. Toque centraliza.
+ */
 @SuppressLint("ViewConstructor")
 class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     var projeto = Projeto(); private set
@@ -45,6 +48,9 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     private val corteSombra = Paint(corte).apply { color = 0xFF000000.toInt(); pathEffect = DashPathEffect(floatArrayOf(6 * dp, 6 * dp), 6 * dp) }
     private var enquadrando = false
     private var mexeu = false
+    private var rolou = false
+    private var voando = false
+    private var tocouFoto = false
 
     fun mostrar(p: Projeto, i: Int) {
         val mudouLugar = i != escolhido || p.formato != projeto.formato || p.blocos.map { it.id to it.slides } != projeto.blocos.map { it.id to it.slides }
@@ -65,9 +71,22 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         return max(0.01f, min(h, min(width * 0.72f / LARGURA, (width - 40 * dp) / (n * LARGURA))))
     }
 
-    private fun limitar(x: Float, e: Float): Float {
-        val t = total(e); val m = 20 * dp
-        return if (t + 2 * m <= width) (t - width) / 2 else x.coerceIn(-m, t + m - width)
+    private fun meio(i: Int, e: Float) = inicio(i, e) + largura(projeto.blocos[i], e) / 2 - width / 2f
+
+    /** De onde até onde dá para rolar: a primeira e a última foto sempre conseguem chegar ao meio da tela. */
+    private fun limites(e: Float): Pair<Float, Float> {
+        val m = 20 * dp
+        return min(meio(0, e), -m) to max(meio(projeto.blocos.lastIndex, e), total(e) + m - width)
+    }
+
+    private fun limitar(x: Float, e: Float): Float { val (a, b) = limites(e); return x.coerceIn(a, max(a, b)) }
+
+    /** A rolagem parou: a foto no meio da tela vira a escolhida e nada se move. */
+    private fun parou() {
+        voando = false
+        val c = rolagem + width / 2f
+        val i = projeto.blocos.indices.minByOrNull { val a = inicio(it); max(0f, max(a - c, c - a - largura(projeto.blocos[it]))) } ?: return
+        if (i != escolhido) { escolhido = i; invalidate(); aoEscolher(i) }
     }
 
     private fun centralizar(animar: Boolean) {
@@ -75,7 +94,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         inercia.forceFinished(true); animacao?.cancel()
         val e1 = escalaIdeal()
         val i = escolhido.coerceIn(0, projeto.blocos.lastIndex)
-        val r1 = limitar(inicio(i, e1) + largura(projeto.blocos[i], e1) / 2 - width / 2f, e1)
+        val r1 = meio(i, e1)
         if (!animar || !ValueAnimator.areAnimatorsEnabled()) { escala = e1; rolagem = r1; invalidate(); return }
         val e0 = escala; val r0 = rolagem
         animacao = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -88,7 +107,9 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = centralizar(animar = false)
 
     override fun computeScroll() {
+        if (projeto.blocos.isEmpty()) return
         if (inercia.computeScrollOffset()) { rolagem = limitar(inercia.currX.toFloat(), escala); postInvalidateOnAnimation() }
+        else if (voando) parou()
     }
 
     override fun onDraw(c: Canvas) {
@@ -125,12 +146,22 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
 
     private val gestos = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean {
-            inercia.forceFinished(true); animacao?.end()
+            // end() em uma animação já terminada a executa de novo, e a tela pularia de volta a cada toque
+            animacao?.let { if (it.isRunning) it.end() }
+            animacao = null
+            rolou = voando; voando = false; tocouFoto = false
+            inercia.forceFinished(true)
             enquadrando = escolhido >= 0 && em(e.x, e.y) == escolhido
             return true
         }
 
-        override fun onSingleTapUp(e: MotionEvent): Boolean { val i = em(e.x, e.y); if (i >= 0 && i != escolhido) aoEscolher(i); return true }
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            val i = em(e.x, e.y)
+            if (i < 0) return true
+            tocouFoto = true
+            if (i != escolhido) aoEscolher(i) else centralizar(animar = true)
+            return true
+        }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             if (pinca.isInProgress) return true
@@ -141,13 +172,15 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
                 val folgaX = b.fotoW - r.w > 1; val folgaY = b.fotoH - r.h > 1
                 if (if (abs(dx) > abs(dy)) !folgaX else !folgaY) enquadrando = false
             }
-            if (enquadrando) mover(-dx, -dy) else { rolagem = limitar(rolagem + dx, escala); invalidate() }
+            if (enquadrando) mover(-dx, -dy) else { rolou = true; rolagem = limitar(rolagem + dx, escala); invalidate() }
             return true
         }
 
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
             if (enquadrando || mexeu) return true
-            inercia.fling(rolagem.roundToInt(), 0, -vx.roundToInt(), 0, -10000, total().roundToInt() + 10000, 0, 0)
+            val (a, b) = limites(escala)
+            voando = true
+            inercia.fling(rolagem.roundToInt(), 0, -vx.roundToInt(), 0, a.roundToInt(), max(a, b).roundToInt(), 0, 0)
             postInvalidateOnAnimation()
             return true
         }
@@ -166,7 +199,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         gestos.onTouchEvent(e)
         if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
             if (mexeu) projeto.blocos.getOrNull(escolhido)?.let { aoEnquadrar(it, true) }
-            mexeu = false
+            else if (rolou && !voando && !tocouFoto) parou()
+            mexeu = false; rolou = false
         }
         return true
     }
@@ -234,6 +268,25 @@ class Passador(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         if (n > 1) for (i in 0 until n) {
             bola.color = if (i == atual) COR_FILME else 0xFF6A6A6A.toInt()
             c.drawCircle(width / 2f + (i - (n - 1) / 2f) * 12 * dp, y + h * e + 18 * dp, 3 * dp, bola)
+        }
+    }
+}
+
+/** Capa de um projeto: o começo do carrossel, slide atrás de slide. */
+@SuppressLint("ViewConstructor")
+class Capa(ctx: Context, private val pintor: PintorDePrevia, private val projeto: Projeto) : View(ctx) {
+    private val corte = Paint().apply { color = 0xFF000000.toInt() }
+    override fun onDraw(c: Canvas) {
+        c.drawColor(COR_MESA)
+        val e = height / projeto.formato.altura.toFloat()
+        val v = resources.displayMetrics.density * 2
+        var x = 0f
+        for (b in projeto.blocos) {
+            if (x >= width) break
+            pintor.bloco(c, b, projeto.formato.altura, x, 0f, e, leve = true)
+            x += b.slides * LARGURA * e
+            c.drawRect(x, 0f, x + v, height.toFloat(), corte)
+            x += v
         }
     }
 }

@@ -160,6 +160,36 @@ fun main() {
         "20 mil arquivos corrompidos"
     }
 
+    teste("só aceita atualização legítima") {
+        val h = "a".repeat(64); val g = "b".repeat(64)
+        val u = "https://github.com/Rafa-Russo/Tripti/releases/download/v1.2.3/Tripti-1.2.3.apk"
+        fun t(tag: String = "v1.2.3", url: String = u, tam: Long = 400_000, d: String? = "sha256:$h", n: String? = "SHA-256: $h") = Lancamento.avaliar(tag, url, tam, d, n)
+        exige(t() == Nova("1.2.3", u, 400_000, h)) { "a legítima foi recusada" }
+        exige(t(n = null) != null && t(d = null) != null) { "basta uma das fontes do hash" }
+        val ruins = mapOf(
+            "sem hash" to t(d = null, n = null), "hashes diferentes" to t(d = "sha256:$g"), "hash curto" to t(d = "sha256:abc", n = "SHA-256: abc"),
+            "outro repositório" to t(url = u.replace("Rafa-Russo", "outra-pessoa")), "http" to t(url = u.replace("https", "http")), "outro arquivo" to t(url = u.replace("Tripti-1", "Tripti-9")),
+            "tag estranha" to t(tag = "v1.2.3-beta"), "tag com lixo" to t(tag = "v1.2.3\n"), "vazio" to t(tam = 0), "gigante" to t(tam = 1L shl 40),
+        ).filterValues { it != null }.keys
+        exige(ruins.isEmpty()) { "aceitou: $ruins" }
+        exige(Lancamento.comparar("0.10.0", "0.9.9") > 0 && Lancamento.comparar("1.0.0", "1.0.0") == 0 && Lancamento.comparar("0.2.0", "0.2.1") < 0) { "comparação de versões" }
+        "10 casos recusados"
+    }
+
+    teste("foto única vai para o post do Instagram") {
+        val feed = "com.instagram.share.handleractivity.ShareHandlerActivity"
+        val outras = listOf("com.instagram.direct.share.handler.DirectShareHandlerActivity", "com.instagram.share.handleractivity.StoryShareHandlerActivity", "com.instagram.share.handleractivity.ClipsShareHandlerActivity")
+        exige(Instagram.portaDoPost(outras + feed) == feed) { "não achou a do post" }
+        exige(Instagram.portaDoPost(outras) == null && Instagram.portaDoPost(emptyList()) == null) { "escolheu uma que não é a do post" }
+        "ok"
+    }
+
+    teste("nomes de projeto não se repetem") {
+        exige(Nomeador.novo(24, 12, listOf()) == "Post de 24/12" && Nomeador.novo(24, 12, listOf("Post de 24/12", "Post de 24/12 (2)")) == "Post de 24/12 (3)") { "nome novo" }
+        exige(Nomeador.copia("Praia", listOf("Praia", "Praia, cópia")) == "Praia, cópia (2)") { "cópia" }
+        "ok"
+    }
+
     teste("ficha comprida cabe no slide") {
         val f = Ficha("Fabricante Modelo Comprido Mark III", "Objetiva 100-400mm F4.5-6.3 DG DN OS Contemporary", "400mm", "f/6.3", "1/8000s", "ISO 102400", -1.0)
         for (e in Estilo.entries) for (n in listOf(1, 3)) {
