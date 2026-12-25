@@ -24,7 +24,8 @@ enum class TabelaDeCor(private val kr: Double, private val kb: Double) {
         fun erro(m: DoubleArray?) = certas.indices.sumOf { i ->
             val v = if (m == null) vieram[i] else aplicar(m, vieram[i])
             // só a diferença entre os canais: detalhe fino muda os três juntos e esconderia o engano de cor
-            fun rg(c: Int) = (c shr 16 and 255) - (c shr 8 and 255); fun bg(c: Int) = (c and 255) - (c shr 8 and 255)
+            fun rg(c: Int) = (c shr 16 and 255) - (c shr 8 and 255)
+            fun bg(c: Int) = (c and 255) - (c shr 8 and 255)
             abs(rg(v) - rg(certas[i])) + abs(bg(v) - bg(certas[i]))
         } / (2.0 * certas.size)
         val agora = erro(null)
