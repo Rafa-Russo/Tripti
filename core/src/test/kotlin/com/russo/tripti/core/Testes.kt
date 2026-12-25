@@ -345,6 +345,13 @@ fun main() {
             exige(m != null) { "$usada no lugar de $certa passou" }
             for (i in a.indices) TabelaDeCor.aplicar(m!!, b[i]).let { c -> for (d in intArrayOf(0, 8, 16)) if ((b[i] shr d and 255) in 1..254) pior = maxOf(pior, abs((c shr d and 255) - (a[i] shr d and 255))) }
         }
+        repeat(300) {
+            // pouca cor e ruído: nunca corrige o que já está certo
+            val croma = rnd.nextInt(1, 90); val ruido = rnd.nextInt(1, 6); val t = TabelaDeCor.entries.random(rnd)
+            val a = IntArray(2304) { t.paraRgb(rnd.nextInt(30, 220).toDouble(), 128.0 + rnd.nextInt(-croma, croma + 1), 128.0 + rnd.nextInt(-croma, croma + 1), false) }
+            val b = IntArray(a.size) { i -> var o = 0; for (d in intArrayOf(16, 8, 0)) o = o or ((a[i] shr d and 255) + rnd.nextInt(-ruido, ruido + 1)).coerceIn(0, 255).shl(d); o }
+            exige(t.correcao(a, b) == null) { "corrigiu à toa: $t, cor $croma, ruído $ruido" }
+        }
         val cinza = IntArray(2304) { it % 200 * 0x010101 }
         exige(TabelaDeCor.BT709.correcao(cinza, cinza) == null) { "vídeo preto e branco" }
         exige(TabelaDeCor.BT709.paraRgb(235.0, 128.0, 128.0, false) == 0xFFFFFF && TabelaDeCor.BT709.paraRgb(16.0, 128.0, 128.0, false) == 0) { "branco e preto" }

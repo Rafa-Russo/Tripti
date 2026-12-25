@@ -30,7 +30,8 @@ enum class TabelaDeCor(private val kr: Double, private val kb: Double) {
         } / (2.0 * certas.size)
         val agora = erro(null)
         val (m, melhor) = entries.filter { it != this }.map { x -> vezes(rgb, x.yuv).let { it to erro(it) } }.minBy { it.second }
-        return m.takeIf { agora > 1.0 && melhor < agora * 0.6 }
+        // em um vídeo aberto certo, qualquer troca de tabela só aumenta o erro; por isso o limite pode ser baixo
+        return m.takeIf { agora > 0.6 && melhor < agora * 0.6 }
     }
 
     companion object {
