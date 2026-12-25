@@ -147,11 +147,12 @@ class Vidro(saida: Surface) : Closeable {
     }
 
     private val planos = IntArray(3)
-    private val emPlano = BooleanArray(3)
+    private val larguraDoPlano = IntArray(3)
+    private val passoDoPlano = IntArray(3)
     private var tamanhoDosPlanos = 0 to 0
     private val rgb = FloatArray(9)
     private val zero = FloatArray(3)
-    private var resto: ByteBuffer? = null
+    private var copia: ByteBuffer? = null
 
     /**
      * Recebe um quadro como o decodificador entregou, sem conversão de cor: a luminosidade inteira e as duas cores pela metade.
@@ -163,24 +164,24 @@ class Vidro(saida: Surface) : Closeable {
         if (tamanhoDosPlanos != w to h) { if (planos[0] != 0) GLES30.glDeleteTextures(3, planos, 0); planos.fill(0); tamanhoDosPlanos = w to h }
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
         for (k in 0..2) {
-            val d = if (k == 0) 1 else 2; val pw = (w + d - 1) / d; val ph = (h + d - 1) / d
+            val d = if (k == 0) 1 else 2; val ph = (h + d - 1) / d
             val passo = p[k].pixelStride; val linha = p[k].rowStride
-            if (passo !in 1..2) throw SemPixels()
-            val formato = if (passo == 1) GLES30.GL_RED else GLES30.GL_RG
+            if (passo !in 1..2 || linha % passo != 0) throw SemPixels()
+            // a textura tem a largura da memória, com a sobra no fim de cada linha; o filtro só lê a parte que vale
+            val largura = linha / passo
             if (planos[k] == 0) {
-                planos[k] = novaTextura(GLES30.GL_TEXTURE_2D, if (k == 0) GLES30.GL_NEAREST else GLES30.GL_LINEAR); emPlano[k] = passo == 1
-                GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, if (passo == 1) GLES30.GL_R8 else GLES30.GL_RG8, pw, ph)
+                planos[k] = novaTextura(GLES30.GL_TEXTURE_2D, if (k == 0) GLES30.GL_NEAREST else GLES30.GL_LINEAR); larguraDoPlano[k] = largura; passoDoPlano[k] = passo
+                GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, if (passo == 1) GLES30.GL_R8 else GLES30.GL_RG8, largura, ph)
             } else GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, planos[k])
-            if (emPlano[k] != (passo == 1) || linha % passo != 0) throw SemPixels()
-            val b = p[k].buffer.duplicate(); val ini = c.top / d * linha + c.left / d * passo
-            GLES30.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, linha / passo)
+            if (larguraDoPlano[k] != largura || passoDoPlano[k] != passo) throw SemPixels()
+            val b = p[k].buffer.duplicate(); val ini = c.top / d * linha + c.left / d * passo; val total = linha * ph
             b.position(ini)
-            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, pw, ph - 1, formato, GLES30.GL_UNSIGNED_BYTE, b)
-            // com as duas cores intercaladas, o último ponto pode terminar um byte depois do fim da memória
-            val u = resto?.takeIf { it.capacity() >= pw * passo } ?: ByteBuffer.allocateDirect(pw * passo).also { resto = it }
-            u.clear(); b.position(ini + (ph - 1) * linha); b.limit(minOf(b.capacity(), b.position() + pw * passo)); u.put(b); u.clear()
-            GLES30.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, 0)
-            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, ph - 1, pw, 1, formato, GLES30.GL_UNSIGNED_BYTE, u)
+            // a última linha costuma vir sem a sobra, e a placa leria além do fim da memória; aí o quadro é copiado antes
+            val inteiro = if (ini == 0 && b.capacity() >= total) b else {
+                val u = copia?.takeIf { it.capacity() >= total } ?: ByteBuffer.allocateDirect(total).also { copia = it }
+                u.clear(); if (b.remaining() > total) b.limit(ini + total); u.put(b); u.clear(); u
+            }
+            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, largura, ph, if (passo == 1) GLES30.GL_RED else GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE, inteiro)
         }
         val a = tabela.matriz(cheio); for (i in 0..8) rgb[i] = a[i % 3 * 3 + i / 3].toFloat()
         val z = tabela.zero(cheio); for (i in 0..2) zero[i] = z[i].toFloat()
@@ -375,8 +376,8 @@ uniform mat3 rgb;
 uniform vec3 zero;
 uniform vec2 cod;
 vec3 ler(vec2 p) {
-  vec2 c = (p * cod * 0.5 + vec2(0.25, 0.0)) / vec2(textureSize(pu, 0));
-  return clamp(rgb * (vec3(texelFetch(py, ivec2(p * cod), 0).r, texture(pu, c).r, texture(pv, c).r) - zero), 0.0, 1.0);
+  vec2 c = min(p * cod * 0.5 + vec2(0.25, 0.0), ceil(cod * 0.5) - 0.5);
+  return clamp(rgb * (vec3(texelFetch(py, ivec2(p * cod), 0).r, texture(pu, c / vec2(textureSize(pu, 0))).r, texture(pv, c / vec2(textureSize(pv, 0))).r) - zero), 0.0, 1.0);
 }
 """
 
