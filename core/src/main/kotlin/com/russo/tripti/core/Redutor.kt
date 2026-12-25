@@ -45,8 +45,8 @@ object Redutor {
         return 3 * sin(p) * sin(p / 3) / (p * p)
     }
 
-    /** Pesos de cada pixel de saída: início na origem, quantidade fixa por pixel. */
-    private class Pesos(ini: Double, tam: Double, saida: Int, limite: Int) {
+    /** Pesos de cada pixel de saída: início na origem, quantidade fixa por pixel. O filtro de vídeo usa os mesmos. */
+    class Pesos(ini: Double, tam: Double, saida: Int, limite: Int) {
         val inicio = IntArray(saida)
         val qtd = IntArray(saida)
         val passo: Int

@@ -12,6 +12,7 @@ import android.opengl.Matrix
 import android.view.Surface
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Montador
+import com.russo.tripti.core.Redutor
 import java.io.Closeable
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -90,8 +91,7 @@ class Vidro(saida: Surface) : Closeable {
     /** Um slide completo: fundo, o quadro atual do vídeo reduzido para o lugar dele, e a frente. */
     fun slide(l: Montador.Lugar, quadro: SurfaceTexture, giro: Int, cor: CorDoVideo, altura: Int) {
         val q = l.destino; val r = l.recorte
-        val px = r.w / q.w; val py = r.h / q.h
-        val fx = max(1.0, px); val fy = max(1.0, py)
+        val fy = max(1.0, r.h / q.h)
         // primeira passada: largura final, só as linhas que a segunda vai usar
         val l0 = max(0, floor(r.y - 3 * fy).toInt() - 1); val l1 = min(l.altura, ceil(r.y + r.h + 3 * fy).toInt() + 1)
         prepararMeio(q.w, l1 - l0)
@@ -101,7 +101,7 @@ class Vidro(saida: Surface) : Closeable {
         preparar(l.largura, l.altura, giro)
         programa("largura", LARGURA_FS).usar {
             externa("video", textura); matriz("m", m); v2("tam", l.largura.toFloat(), l.altura.toFloat())
-            f("x0", r.x); f("passo", px); f("filtro", fx); f("linha0", l0.toDouble()); i("cor", cor.ordinal); m3("acerto", acerto)
+            textura("pesos", pesos("largura", r.x, r.w, q.w, l.largura)); f("linha0", l0.toDouble()); i("cor", cor.ordinal); m3("acerto", acerto)
         }
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, LARGURA, altura)
@@ -109,7 +109,7 @@ class Vidro(saida: Surface) : Closeable {
         GLES30.glEnable(GLES30.GL_SCISSOR_TEST); GLES30.glScissor(q.x, altura - q.y - q.h, q.w, q.h)
         programa("altura", ALTURA_FS).usar {
             textura("meio", meio); f("alt", altura.toDouble()); v2("canto", q.x.toFloat(), q.y.toFloat())
-            f("y0", r.y - l0); f("passo", py); f("filtro", fy); i("linhas", l1 - l0)
+            textura("pesos", pesos("altura", r.y - l0, r.h, q.h, l1 - l0))
         }
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
         GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
@@ -144,6 +144,17 @@ class Vidro(saida: Surface) : Closeable {
         GLES30.glViewport(0, 0, w, h); GLES30.glDisable(GLES30.GL_BLEND)
         programa("simples", SIMPLES_FS).usar { externa("video", textura); matriz("m", m); v2("tam", w.toFloat(), h.toFloat()); i("cor", cor.ordinal) }
         conferir()
+    }
+
+    private val tabelas = HashMap<String, Int>()
+
+    /** Pesos do filtro em uma textura, calculados uma vez por vídeo: em cada linha, o primeiro pixel lido, quantos são e os pesos. */
+    private fun pesos(nome: String, ini: Double, tam: Double, saida: Int, limite: Int) = tabelas.getOrPut(nome) {
+        val p = Redutor.Pesos(ini, tam, saida, limite); val w = p.passo + 2
+        val b = ByteBuffer.allocateDirect(w * saida * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        for (i in 0 until saida) { b.put(p.inicio[i].toFloat()); b.put(p.qtd[i].toFloat()); b.put(p.peso, i * p.passo, p.passo) }
+        b.rewind()
+        novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST).also { GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R32F, w, saida, 0, GLES30.GL_RED, GLES30.GL_FLOAT, b) }
     }
 
     fun entregar(ns: Long) {
@@ -244,7 +255,6 @@ out vec4 saida;
 
         /** HDR: volta para a luz da cena, leva o branco comum (203 nits) para o branco da tela e comprime só o que passa dele. */
         const val CORES = """
-float peso(float x) { x = abs(x); if (x < 1e-5) return 1.0; if (x >= 3.0) return 0.0; float p = 3.14159265358979 * x; return 3.0 * sin(p) * sin(p / 3.0) / (p * p); }
 vec3 paraSrgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, lessThanEqual(c, vec3(0.0031308))); }
 vec3 paraLinear(vec3 c, int cor) {
   if (cor == 0) return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
@@ -268,33 +278,30 @@ vec3 paraLinear(vec3 c, int cor) {
 uniform samplerExternalOES video;
 uniform mat4 m;
 uniform vec2 tam;
-uniform float x0, passo, filtro, linha0;
+uniform highp sampler2D pesos;
+uniform float linha0;
 uniform int cor;
 uniform mat3 acerto;
 void main() {
-  float c = x0 + gl_FragCoord.x * passo;
+  int i = int(gl_FragCoord.x), a = int(texelFetch(pesos, ivec2(0, i), 0).r), n = int(texelFetch(pesos, ivec2(1, i), 0).r);
   float y = (linha0 + gl_FragCoord.y) / tam.y;
-  int a = max(0, int(ceil(c - 3.0 * filtro - 0.5))), b = min(int(tam.x) - 1, int(floor(c + 3.0 * filtro - 0.5)));
-  vec3 s = vec3(0.0); float t = 0.0;
-  for (int i = a; i <= b; i++) {
-    float u = float(i) + 0.5, w = peso((u - c) / filtro);
-    s += w * paraLinear(clamp(acerto * texture(video, (m * vec4(u / tam.x, y, 0.0, 1.0)).xy).rgb, 0.0, 1.0), cor); t += w;
-  }
-  saida = vec4(s / t, 1.0);
+  vec3 s = vec3(0.0);
+  for (int k = 0; k < n; k++)
+    s += texelFetch(pesos, ivec2(k + 2, i), 0).r * paraLinear(clamp(acerto * texture(video, (m * vec4((float(a + k) + 0.5) / tam.x, y, 0.0, 1.0)).xy).rgb, 0.0, 1.0), cor);
+  saida = vec4(s, 1.0);
 }"""
 
         const val ALTURA_FS = CABECALHO + CORES + """
 uniform highp sampler2D meio;
-uniform float alt, y0, passo, filtro;
+uniform highp sampler2D pesos;
+uniform float alt;
 uniform vec2 canto;
-uniform int linhas;
 void main() {
-  int x = int(gl_FragCoord.x - canto.x);
-  float c = y0 + (alt - gl_FragCoord.y - canto.y) * passo;
-  int a = max(0, int(ceil(c - 3.0 * filtro - 0.5))), b = min(linhas - 1, int(floor(c + 3.0 * filtro - 0.5)));
-  vec3 s = vec3(0.0); float t = 0.0;
-  for (int i = a; i <= b; i++) { float w = peso((float(i) + 0.5 - c) / filtro); s += w * texelFetch(meio, ivec2(x, i), 0).rgb; t += w; }
-  saida = vec4(paraSrgb(s / t), 1.0);
+  int x = int(gl_FragCoord.x - canto.x), i = int(alt - gl_FragCoord.y - canto.y);
+  int a = int(texelFetch(pesos, ivec2(0, i), 0).r), n = int(texelFetch(pesos, ivec2(1, i), 0).r);
+  vec3 s = vec3(0.0);
+  for (int k = 0; k < n; k++) s += texelFetch(pesos, ivec2(k + 2, i), 0).r * texelFetch(meio, ivec2(x, a + k), 0).rgb;
+  saida = vec4(paraSrgb(s), 1.0);
 }"""
 
         const val CAMADA_FS = CABECALHO + """

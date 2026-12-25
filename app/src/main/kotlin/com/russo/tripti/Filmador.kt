@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Log
 import android.view.Surface
 import com.russo.tripti.core.Filme
 import com.russo.tripti.core.LARGURA
@@ -77,6 +78,13 @@ class Filmador(private val ctx: Context) {
         return MediaCodec.createByCodecName(nome ?: throw IOException("Este celular não abre vídeo ${f.getString(MediaFormat.KEY_MIME)}"))
     }
 
+    /** Para ler os pixels sem a placa de vídeo, o decodificador em software é o mais confiável. */
+    private fun leitorNaMemoria(f: MediaFormat): MediaCodec {
+        val tipo = f.getString(MediaFormat.KEY_MIME)!!
+        val nome = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { !it.isEncoder && it.isSoftwareOnly && tipo in it.supportedTypes }?.name
+        return if (nome != null) MediaCodec.createByCodecName(nome) else leitor(MediaFormat(f))
+    }
+
     private fun gravador(altura: Int, fps: Double): MediaCodec {
         val base = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, LARGURA, altura).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -117,7 +125,7 @@ class Filmador(private val ctx: Context) {
             grava.start()
             val vidro = Vidro(entrada); limpar += vidro::close
             vidro.camadas(baixo, cima)
-            val certo = runCatching { Acerto.medir(imagem, f, leitor(MediaFormat(f)), inicioUs) }.getOrNull()
+            val certo = runCatching { Acerto.medir(imagem, f, leitorNaMemoria(f), inicioUs) }.onFailure { Log.w("Tripti", "cor não medida", it) }.getOrNull()
 
             val avisos = HandlerThread("quadros").apply { start() }; limpar += { avisos.quit() }
             val chegou = Semaphore(0)
@@ -135,8 +143,8 @@ class Filmador(private val ctx: Context) {
             le.start()
             imagem.seekTo(inicioUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
-            val mux = Juntador(destino, if (v.comSom) l.uri else null, inicioUs, fimUs); limpar += mux::fechar
             val ritmo = Filme.Ritmo(inicioUs, fimUs)
+            val mux = Juntador(destino, if (v.comSom) l.uri else null, inicioUs, fimUs, ritmo); limpar += mux::fechar
             val info = MediaCodec.BufferInfo()
             var conferiuCor = certo == null || cor == CorDoVideo.SDR && cor(f) != CorDoVideo.SDR // convertido pelo decodificador: não há com o que comparar
             var leuTudo = false; var quadros = 0; var parado = 0
@@ -179,7 +187,7 @@ class Filmador(private val ctx: Context) {
     }
 
     /** Escreve o MP4 com a imagem recém-gravada e o som original do mesmo trecho, intercalados. */
-    private inner class Juntador(destino: FileDescriptor, som: String?, private val inicioUs: Long, private val fimUs: Long) {
+    private inner class Juntador(destino: FileDescriptor, som: String?, inicioUs: Long, private val fimUs: Long, private val ritmo: Filme.Ritmo) {
         private val mux = MediaMuxer(destino, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         private val audio = som?.let(::abrir)
         private val formatoDoSom = audio?.trilha("audio/")?.let { t -> audio.getTrackFormat(t).takeIf(::somServe)?.also { audio.selectTrack(t); audio.seekTo(inicioUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC) } }
@@ -211,8 +219,8 @@ class Filmador(private val ctx: Context) {
         private fun som(ate: Long) {
             val a = audio ?: return
             if (trilhaDoSom < 0) return
-            while (a.sampleTime in 0 until fimUs && a.sampleTime - inicioUs <= ate) {
-                val t = a.sampleTime - inicioUs
+            while (a.sampleTime in 0 until fimUs && a.sampleTime - ritmo.base <= ate) {
+                val t = a.sampleTime - ritmo.base
                 if (t >= 0) {
                     val n = a.readSampleData(balde, 0); if (n < 0) return
                     infoSom.set(0, n, t, MediaCodec.BUFFER_FLAG_KEY_FRAME)
@@ -225,7 +233,7 @@ class Filmador(private val ctx: Context) {
         fun terminar() {
             som(Long.MAX_VALUE)
             // a duração do último quadro: sem isso, ele herda a do penúltimo
-            runCatching { info.set(0, 0, fimUs - inicioUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM); mux.writeSampleData(video, balde, info) }
+            runCatching { info.set(0, 0, fimUs - ritmo.base, MediaCodec.BUFFER_FLAG_END_OF_STREAM); mux.writeSampleData(video, balde, info) }
             mux.stop(); comecou = false
         }
 

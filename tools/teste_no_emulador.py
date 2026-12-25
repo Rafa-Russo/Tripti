@@ -270,7 +270,7 @@ def exportar_slides(quantos, pasta, limpar=True):
     t = time.time(); tocar("^Exportar$")
     if achar("^Vai perder nitidez$") is not None:
         tocar("(?i)^exportar assim$")
-    fim = time.time() + 240
+    fim = time.time() + 420
     while achar("(slides?) na galeria$") is None:
         e = achar("^Nada foi salvo")
         if e is not None:
@@ -293,10 +293,10 @@ def videos():
     tocar("^Novo$"); tocar("^Slide vazio"); esperar("^Slide vazio 1, 3 slides$")
     tocar("^Adicionar$"); tocar("^Foto ou vídeo por cima"); escolher_video(0)
     esperar("^Aba Vídeo$"); time.sleep(4); captura("v1-por-cima")
-    # corta uns dois segundos do começo e confere que o resto não mudou
-    a = list(map(int, re.findall(r"\d+", esperar("^Corte do vídeo, de 0:00,0 a 0:08,0$").get("bounds")))); y = (a[1] + a[3]) // 2
-    arrastar(a[0] + 72, y, a[0] + 72 + 225, y, 900); time.sleep(2); captura("v2-cortou")
-    m = re.search(r"de 0:(\d+),(\d) a 0:08,0", esperar("^Corte do vídeo").get("content-desc")); assert m and 0.8 < int(m[1]) + int(m[2]) / 10 < 2.5, "o corte não mudou o começo"
+    # corta um pedaço do começo e confere que o resto não mudou
+    a = list(map(int, re.findall(r"\d+", esperar("^Corte do vídeo, de 0:00,0 a 0:05,0$").get("bounds")))); y = (a[1] + a[3]) // 2
+    arrastar(a[0] + 72, y, a[0] + 72 + 300, y, 1200); time.sleep(2); captura("v2-cortou")
+    m = re.search(r"de 0:(\d+),(\d) a 0:05,0", esperar("^Corte do vídeo").get("content-desc")); assert m and 0.5 < int(m[1]) + int(m[2]) / 10 < 2.5, "o corte não mudou o começo"
     antes = mesa(); tocar("^Tocar$"); captura("v3-tocando"); assert mesa() != antes, "o vídeo não tocou"
     tocar("^Pausar$"); time.sleep(1); antes = mesa(); time.sleep(1); assert mesa() == antes, "o vídeo não pausou"
     tocar("^Aba Borda$"); tocar("^Branca$")

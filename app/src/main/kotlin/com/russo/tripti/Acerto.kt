@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.util.Log
 import com.russo.tripti.core.TabelaDeCor
 import java.io.IOException
 
@@ -57,6 +58,7 @@ object Acerto {
     /** Matriz por coluna para o filtro de vídeo. */
     fun escolher(certo: Certo, veio: IntArray): FloatArray {
         val m = certo.tabela.correcao(certo.cores, veio) ?: return NENHUM
+        Log.i("Tripti", "o aparelho abriu o vídeo com a tabela de cor errada; corrigindo para ${certo.tabela}")
         return FloatArray(9) { m[it % 3 * 3 + it / 3].toFloat() }
     }
 }

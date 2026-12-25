@@ -20,13 +20,15 @@ object Filme {
     /** Escolhe os quadros que entram: do trecho pedido e no máximo 60 por segundo, para câmera lenta gravada a 120 ou 240. */
     class Ritmo(private val inicioUs: Long, private val fimUs: Long) {
         private var ultimo = -1L
+        /** Instante do primeiro quadro aceito no original. O som começa junto com ele. */
+        var base = -1L; private set
         /** Instante do quadro no arquivo novo, ou -1 para pular. */
         fun aceitar(us: Long): Long {
             if (us < inicioUs || us >= fimUs) return -1
             if (ultimo >= 0 && us - ultimo < 15_000) return -1
-            val primeiro = ultimo < 0
+            if (base < 0) base = us
             ultimo = us
-            return if (primeiro) 0 else us - inicioUs
+            return us - base
         }
         fun acabou(us: Long) = us >= fimUs
     }

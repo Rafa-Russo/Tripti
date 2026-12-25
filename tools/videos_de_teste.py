@@ -27,7 +27,7 @@ def rodar(args, quadros):
 
 
 def retrato():
-    W, H, N = 1080, 1920, 240
+    W, H, N = 1080, 1920, 150
     base = np.full((H, W, 3), 70, np.uint8)
     for i, c in enumerate(CORES):
         base[140 + i * 70:210 + i * 70] = c
@@ -43,7 +43,7 @@ def retrato():
             f[1060:1860, 40:1040] = foto[200 + v:1000 + v, 300 + 2 * v:1300 + 2 * v]
             yield cv2.rotate(f, cv2.ROTATE_90_COUNTERCLOCKWISE)  # como o sensor do celular entrega
     t = "/tmp/deitado.mp4"
-    rodar(["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{H}x{W}", "-r", "30", "-i", "-", "-f", "lavfi", "-i", SOM.format(8),
+    rodar(["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{H}x{W}", "-r", "30", "-i", "-", "-f", "lavfi", "-i", SOM.format(5),
            "-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-g", "60",
            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "96k", "-shortest", t], quadros())
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", "-90", "-i", t, "-c", "copy", str(S / "retrato.mp4")], check=True)
