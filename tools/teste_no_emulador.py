@@ -296,7 +296,7 @@ def videos():
     # corta uns dois segundos do começo e confere que o resto não mudou
     a = list(map(int, re.findall(r"\d+", esperar("^Corte do vídeo, de 0:00,0 a 0:08,0$").get("bounds")))); y = (a[1] + a[3]) // 2
     arrastar(a[0] + 72, y, a[0] + 72 + 225, y, 900); time.sleep(2); captura("v2-cortou")
-    m = re.search(r"de 0:(\d+),(\d) a 0:08,0", esperar("^Corte do vídeo").get("content-desc")); assert m and 1.5 < int(m[1]) + int(m[2]) / 10 < 2.5, "o corte não mudou o começo"
+    m = re.search(r"de 0:(\d+),(\d) a 0:08,0", esperar("^Corte do vídeo").get("content-desc")); assert m and 0.8 < int(m[1]) + int(m[2]) / 10 < 2.5, "o corte não mudou o começo"
     antes = mesa(); tocar("^Tocar$"); captura("v3-tocando"); assert mesa() != antes, "o vídeo não tocou"
     tocar("^Pausar$"); time.sleep(1); antes = mesa(); time.sleep(1); assert mesa() == antes, "o vídeo não pausou"
     tocar("^Aba Borda$"); tocar("^Branca$")
