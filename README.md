@@ -11,6 +11,8 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro.
 - **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
 - **Cinco estilos:** Cheia, Moldura, Visor, Polaroid e Mínima. Os três últimos levam a ficha da câmera.
+- **Texto na Polaroid:** duas linhas livres, com local, configs e câmera prontos para usar e editar.
+- **Informações onde você quiser** no estilo Mínima: topo, baixo, esquerda ou direita.
 - **Ficha automática:** câmera, lente, distância focal, abertura, velocidade e ISO são lidos da foto, e tudo pode ser corrigido à mão.
 - **Aviso de falta de pixel:** o app diz até quantos slides a foto enche e avisa antes de ampliar.
 - **Prévia deslizando**, um slide por vez, como no feed.
@@ -25,10 +27,10 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 ![Os estilos Mínima, Visor, Polaroid, Moldura e Mínima com fundo preto](docs/img/estilos.jpg)
 
 <p>
-  <img src="docs/img/tela-projetos.jpg" width="23%" alt="Lista de projetos">
-  <img src="docs/img/tela-estilos.jpg" width="23%" alt="Aba Estilo, com cada estilo mostrado na própria foto">
+  <img src="docs/img/tela-estilos.jpg" width="23%" alt="Polaroid com o local e as configurações escritos à mão">
+  <img src="docs/img/tela-minima.jpg" width="23%" alt="Estilo Mínima com as informações à direita da foto">
+  <img src="docs/img/tela-fila.jpg" width="23%" alt="Fila de fotos com a lixeira na foto escolhida">
   <img src="docs/img/tela-adicionar.jpg" width="23%" alt="Opções de adicionar explicadas por desenhos">
-  <img src="docs/img/tela-soltas.jpg" width="23%" alt="Foto por cima do corte entre dois slides">
 </p>
 
 Os exemplos usam ilustrações no lugar de fotos.
@@ -38,8 +40,9 @@ Os exemplos usam ilustrações no lugar de fotos.
 1. Toque em **Escolher fotos**, ou compartilhe fotos da galeria com o Tripti.
 2. Arraste o fundo cinza para passar pelas fotos. Na foto escolhida, arraste para enquadrar e use dois dedos para o zoom.
 3. Nas abas de baixo, escolha o estilo, o fundo, os dados da câmera e quantos slides a foto ocupa.
-4. Para uma foto menor por cima, toque no **+** e em **Foto por cima**. Arraste para mover e use dois dedos para o tamanho.
-5. Confira em **Prévia** e toque em **Exportar**.
+4. Na fila de fotos, segure e arraste para mudar a ordem. Um toque mostra a lixeira e o segundo apaga.
+5. Para uma foto menor por cima, toque no **+** e em **Foto por cima**. Arraste para mover e use dois dedos para o tamanho.
+6. Confira em **Prévia** e toque em **Exportar**.
 
 ## Qualidade
 
@@ -80,7 +83,7 @@ Para gerar o APK, `./gradlew :app:assembleRelease`. No GitHub isso acontece sozi
 
 ## Situação
 
-Versão 0.4.0. Testada no computador, em um Android 15 emulado e em uso no celular.
+Versão 0.5.0. Testada no computador, em um Android 15 emulado e em uso no celular.
 
 Próximos passos:
 

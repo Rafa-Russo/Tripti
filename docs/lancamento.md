@@ -15,7 +15,7 @@ As capturas de tela e os slides ficam na branch `capturas`, que é substituída 
 
 ## Atualização pelo app
 
-O app consulta `releases/latest` do GitHub 4 segundos depois de abrir, no máximo uma vez a cada 20 horas, ou quando a pessoa toca em "Buscar atualização".
+O app consulta `releases/latest` do GitHub 4 segundos depois de abrir, no máximo uma vez a cada 20 horas, ou quando a pessoa toca em "Procurar", nas Configurações. Havendo versão nova, aparece um ponto no botão de Configurações.
 As regras são as mesmas do Paciência. A versão só é oferecida se a tag, o nome do arquivo, o link e o tamanho estiverem no formato esperado e houver um SHA-256: o que o GitHub calcula, o que o workflow escreve nas notas, ou os dois iguais.
 
 Depois de baixar, e antes de abrir o instalador, o app confere:

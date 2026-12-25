@@ -17,8 +17,8 @@ Na exportação, cada slide recebe só o pedaço que cai nele, calculado com a p
 ## Regras
 
 - Texto pequeno é sempre neutro (branco, preto ou cinza).
-- O texto fica inteiro no primeiro slide do bloco, para não ser cortado ao passar.
-- Texto comprido diminui até caber. O teste "ficha comprida cabe no slide" confere todos os estilos.
+- O texto fica inteiro em um slide só, para não ser cortado ao passar.
+- Texto comprido diminui até caber. O teste "ficha comprida cabe no slide" confere todos os estilos, lados e formatos, e que nada cai em cima da foto.
 - A foto nunca é girada em ângulo livre, porque isso obrigaria a recalcular todos os pixels.
 
 ## Ver o resultado sem celular

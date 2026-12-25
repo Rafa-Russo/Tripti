@@ -197,11 +197,11 @@ def soltas():
     tocar("^Desfazer$")
     # escolher a foto a traz para o meio da tela, com a lixeira no canto
     tocar("^Slide vazio 1"); adb("shell", "input", "tap", "702", "883"); esperar("^Aba Borda$"); time.sleep(1); captura("s3b-escolhida")
-    assert cor(540, 800) != (255, 255, 255), "a foto por cima não está no meio da tela"
+    assert cor(480, 800) != (255, 255, 255), "a foto por cima não está no meio da tela"
     adb("shell", "input", "tap", "743", "515"); time.sleep(1.5); captura("s4-apagada")
-    assert cor(540, 800) == (255, 255, 255) and achar("^Aba Borda$") is None, "a lixeira da foto por cima não apagou"
+    assert cor(480, 800) == (255, 255, 255) and achar("^Aba Borda$") is None, "a lixeira da foto por cima não apagou"
     tocar("^Desfazer$"); time.sleep(1)
-    assert cor(540, 800) != (255, 255, 255), "desfazer não trouxe a foto por cima de volta"
+    assert cor(480, 800) != (255, 255, 255), "desfazer não trouxe a foto por cima de volta"
     antes = mesa(); arrastar(150, 340, 400, 340, 700)
     assert mesa() != antes, "arrastar o fundo com uma foto solta escolhida não rolou"
     tocar("^Desfazer$")
