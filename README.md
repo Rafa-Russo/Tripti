@@ -35,10 +35,10 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
   <img src="docs/img/tela-modelos.jpg" width="23%" alt="Galeria de modelos prontos">
   <img src="docs/img/tela-cores.jpg" width="23%" alt="Aba Fundo com as cores tiradas das fotos">
   <img src="docs/img/tela-estilos.jpg" width="23%" alt="Polaroid com o local e as configurações escritos à mão">
-  <img src="docs/img/tela-minima.jpg" width="23%" alt="Estilo Mínima com as informações à direita da foto">
+  <img src="docs/img/tela-video.jpg" width="23%" alt="Aba Vídeo com o corte de início e fim, tocar e som">
 </p>
 
-Os exemplos usam ilustrações no lugar de fotos.
+Os exemplos usam ilustrações e vídeos de teste no lugar de fotos e vídeos de verdade.
 
 ## Como usar
 
