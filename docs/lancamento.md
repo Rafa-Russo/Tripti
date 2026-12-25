@@ -8,6 +8,11 @@
 O workflow roda os testes de qualidade, compila o APK e guarda em Actions > Artifacts.
 Com a chave configurada, também cria a Release `v<versão>`. O `versionCode` é o número da execução.
 
+## Teste no emulador
+
+O workflow "Testar no emulador" instala o APK em um Android 15, escolhe fotos, troca de estilo, exporta, fecha e reabre o app.
+As capturas de tela e os slides ficam na branch `capturas`, que é substituída a cada execução.
+
 ## Assinatura
 
 O workflow lê os mesmos Secrets do repositório do Paciência:

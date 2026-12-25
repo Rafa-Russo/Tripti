@@ -21,6 +21,8 @@ Cada slide é calculado sozinho, mas com a posição exata dentro da foto inteir
 | JPEG de uma foto real | PSNR acima de 46 dB | 49,2 dB |
 | Listras coloridas de 1 px | PSNR acima de 40 dB | 54,2 dB |
 
+O arquivo exportado no Android 15 emulado foi comparado com o do teste no computador, com fotos de 1800 e 6000 px de largura. Não houve nenhum pixel diferente.
+
 ## Limites
 
 - **O Instagram comprime de novo** depois do envio, e o valor que ele usa não é público. O app só controla o arquivo que entrega.

@@ -19,7 +19,14 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 
 ![Os estilos Mínima, Visor, Polaroid, Moldura e Mínima com fundo preto](docs/img/estilos.jpg)
 
-As imagens acima foram geradas pelo código do app, com ilustrações no lugar de fotos.
+<p>
+  <img src="docs/img/tela-continuo.jpg" width="23%" alt="Editor com uma foto ocupando três slides">
+  <img src="docs/img/tela-minima.jpg" width="23%" alt="Estilo Mínima com os dados da câmera">
+  <img src="docs/img/tela-visor.jpg" width="23%" alt="Estilo Visor">
+  <img src="docs/img/tela-previa.jpg" width="23%" alt="Prévia deslizando, slide 4 de 5">
+</p>
+
+Os exemplos usam ilustrações no lugar de fotos.
 
 ## Como usar
 
@@ -50,7 +57,7 @@ A tela usa cópias leves das fotos. O arquivo em resolução cheia só é aberto
 core/    o miolo, sem Android: layout, redução, JPEG, leitura de EXIF e desenho das fichas
 app/     o app: editor, prévia, galeria e envio
 docs/    documentação detalhada
-tools/   scripts do ícone e das ilustrações
+tools/   teste no emulador e scripts do ícone e das ilustrações
 ```
 
 ## Rodar e testar
@@ -61,11 +68,13 @@ Os testes do miolo rodam no computador, sem celular nem emulador:
 ./gradlew :core:check
 ```
 
+A cada mudança, o GitHub também abre o app em um Android emulado, monta um carrossel tocando na tela e confere os slides exportados.
+
 Para gerar o APK, `./gradlew :app:assembleRelease`. No GitHub isso acontece sozinho a cada push na `main`.
 
 ## Situação
 
-Versão 0.1.0, a primeira. O miolo está testado; o app ainda precisa ser conferido em celular de verdade.
+Versão 0.1.0, a primeira. Testada no computador e em um Android 15 emulado; falta conferir em celular de verdade e no envio ao Instagram.
 
 Próximos passos:
 
