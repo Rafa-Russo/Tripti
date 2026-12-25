@@ -94,7 +94,7 @@ class Projetos(ctx: Context) {
             j.getLong("id"), j.getString("uri"), j.getInt("w"), j.getInt("h"), j.getInt("slides"),
             Estilo.valueOf(j.getString("estilo")), Papel.valueOf(j.getString("papel")), j.getDouble("zoom"), j.getDouble("cx"), j.getDouble("cy"),
             Ficha(t("camera"), t("lente"), t("focal"), t("abertura"), t("velocidade"), t("iso"), if (j.has("compensacao")) j.getDouble("compensacao") else null),
-            t("lado")?.let(Lado::valueOf) ?: Lado.BAIXO, t("legendaCima")?.let { Legenda(it, t("legendaBaixo").orEmpty()) },
+            t("lado")?.let(Lado::valueOf) ?: Lado.BAIXO, legenda = t("legendaCima")?.let { Legenda(it, t("legendaBaixo").orEmpty()) },
         )
     }
 }
