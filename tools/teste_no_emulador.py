@@ -2,7 +2,7 @@
 
 Uso:
   python3 tools/teste_no_emulador.py app.apk pasta-de-saida
-  python3 tools/teste_no_emulador.py --atualizar antigo-outra-chave.apk antigo-chave-certa.apk pasta-de-saida
+  python3 tools/teste_no_emulador.py --atualizar antigo-outra-chave.apk antigo-chave-certa.apk atual-chave-certa.apk pasta-de-saida
 """
 import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
 from pathlib import Path
@@ -135,6 +135,16 @@ def atualizar():
     print("versão depois de atualizar:", versao())
     assert versao() != "0.0.9", "a atualização não foi instalada"
     print("atualização: ok")
+    # trabalho em andamento na versão publicada precisa sobreviver à versão nova
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity"); time.sleep(2)
+    tocar("^Escolher fotos$"); escolher_no_seletor(3)
+    adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(2)
+    adb("install", "-r", sys.argv[4])
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    esperar("^Projetos$"); time.sleep(2); captura("u4-trabalho-mantido")
+    assert achar("^3 slides,") is not None, "o trabalho em andamento se perdeu na atualização"
+    tocar("^Abrir Post de"); esperar("^Prévia$")
+    print("trabalho mantido: ok")
 
 
 def main():

@@ -60,7 +60,7 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
     private fun item(s: Salvo): View {
         val capa = Capa(tela, pintor, s.projeto)
         val n = s.projeto.slides
-        val quando = DateUtils.getRelativeTimeSpanString(s.mudou, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+        val quando = if (System.currentTimeMillis() - s.mudou < DateUtils.MINUTE_IN_MILLIS) "agora" else DateUtils.getRelativeTimeSpanString(s.mudou, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
         return p.coluna().apply {
             tag = capa
             layoutParams = LayoutParams(-1, -2).apply { topMargin = p.dp(12) }

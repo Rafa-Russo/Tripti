@@ -13,7 +13,7 @@ Cada slide é calculado sozinho, mas com a posição exata dentro da foto inteir
 
 ## O que os testes exigem
 
-| Teste | Exigência | Medido na 0.1.0 |
+| Teste | Exigência | Medido |
 | --- | --- | --- |
 | Foto já no tamanho certo | nenhum pixel muda | idêntica |
 | Detalhe mais fino que o slide consegue mostrar | ruído abaixo de 1,5 (de 255) | 0,68 |

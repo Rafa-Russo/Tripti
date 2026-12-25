@@ -150,7 +150,7 @@ class Fotos(private val cr: ContentResolver, private val aoMudar: () -> Unit) {
 
     fun fechar() = fila.shutdown()
 
-    companion object { private const val LADO_PREVIA = 2048; private const val LADO_MINI = 320 }
+    companion object { private const val LADO_PREVIA = 2048; private const val LADO_MINI = 640 }
 }
 
 class Original(val fonte: FonteDePixels, val orientacao: Int, private val fechar: () -> Unit) : Closeable {

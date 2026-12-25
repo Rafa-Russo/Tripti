@@ -38,6 +38,7 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > app/tripti-release.jks
             KEYSTORE_PASSWORD="$CHAVE_SENHA" ./gradlew :app:assembleRelease -Pversao=0.0.9 && cp $S velho-chave-certa.apk
+            KEYSTORE_PASSWORD="$CHAVE_SENHA" ./gradlew :app:assembleRelease -Pcodigo=999999 && cp $S atual-chave-certa.apk
             rm app/tripti-release.jks
           fi
           ./gradlew --stop
@@ -62,7 +63,7 @@ jobs:
 
       - name: Atualizar o app pela Release do GitHub
         if: always() && hashFiles('velho-chave-certa.apk') != ''
-        run: python3 tools/teste_no_emulador.py --atualizar velho-outra-chave.apk velho-chave-certa.apk capturas
+        run: python3 tools/teste_no_emulador.py --atualizar velho-outra-chave.apk velho-chave-certa.apk atual-chave-certa.apk capturas
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

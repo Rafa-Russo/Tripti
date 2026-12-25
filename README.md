@@ -14,16 +14,17 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Prévia deslizando**, um slide por vez, como no feed.
 - **3:4 e 4:5**, sempre com 1080 px de largura.
 - **Exporta em ordem** para a galeria e abre o Instagram com os slides.
-- **Rascunho automático** e desfazer.
-- **Sem permissão de internet:** o app não tem como mostrar anúncio nem enviar foto por conta própria.
+- **Projetos:** cada post fica salvo sozinho, e dá para alternar entre eles, renomear, duplicar e apagar.
+- **Atualização pelo app**, que só instala um APK com hash e assinatura conferidos.
+- **Sem anúncio, conta ou rastreio.** A internet serve só para procurar versão nova no GitHub, e as fotos não saem do celular pelo app.
 
 ![Os estilos Mínima, Visor, Polaroid, Moldura e Mínima com fundo preto](docs/img/estilos.jpg)
 
 <p>
+  <img src="docs/img/tela-projetos.jpg" width="23%" alt="Lista de projetos">
   <img src="docs/img/tela-continuo.jpg" width="23%" alt="Editor com uma foto ocupando três slides">
   <img src="docs/img/tela-minima.jpg" width="23%" alt="Estilo Mínima com os dados da câmera">
   <img src="docs/img/tela-visor.jpg" width="23%" alt="Estilo Visor">
-  <img src="docs/img/tela-previa.jpg" width="23%" alt="Prévia deslizando, slide 4 de 5">
 </p>
 
 Os exemplos usam ilustrações no lugar de fotos.
@@ -31,7 +32,7 @@ Os exemplos usam ilustrações no lugar de fotos.
 ## Como usar
 
 1. Toque em **Escolher fotos**, ou compartilhe fotos da galeria com o Tripti.
-2. Toque em uma foto para escolher. Arraste para enquadrar e use dois dedos para o zoom.
+2. Arraste o fundo cinza para passar pelas fotos. Na foto escolhida, arraste para enquadrar e use dois dedos para o zoom.
 3. Use **+** e **−** para definir quantos slides ela ocupa, e escolha o estilo.
 4. Confira em **Prévia** e toque em **Exportar**.
 
@@ -74,7 +75,7 @@ Para gerar o APK, `./gradlew :app:assembleRelease`. No GitHub isso acontece sozi
 
 ## Situação
 
-Versão 0.1.0, a primeira. Testada no computador e em um Android 15 emulado; falta conferir em celular de verdade e no envio ao Instagram.
+Versão 0.2.0. Testada no computador, em um Android 15 emulado e em uso no celular.
 
 Próximos passos:
 
@@ -86,7 +87,7 @@ Próximos passos:
 
 - [Qualidade](docs/qualidade.md): o que é feito com a foto, o que é medido e os limites
 - [Estilos](docs/estilos.md): como criar um estilo novo
-- [Lançamento](docs/lancamento.md): versão, assinatura e APK
+- [Lançamento](docs/lancamento.md): versão, assinatura, APK e atualização pelo app
 
 ## Créditos
 
