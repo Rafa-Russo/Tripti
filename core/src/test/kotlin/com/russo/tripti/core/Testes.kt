@@ -1,0 +1,183 @@
+package com.russo.tripti.core
+
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.log10
+import kotlin.math.sqrt
+import kotlin.random.Random
+import kotlin.system.exitProcess
+
+/** Testes sem dependência externa. Rode com `./gradlew :core:check`. Uma versão que reprova aqui não gera APK. */
+private var falhas = 0
+
+private fun teste(nome: String, f: () -> String) {
+    try { println("ok    $nome: ${f()}") } catch (e: Throwable) { falhas++; println("FALHA $nome: ${e.message ?: e}") }
+}
+
+private fun exige(c: Boolean, m: () -> String) { if (!c) throw AssertionError(m()) }
+
+private fun erro(a: IntArray, b: IntArray): Pair<Double, Int> {
+    var s = 0.0; var mx = 0
+    for (i in a.indices) for (d in intArrayOf(0, 8, 16)) { val e = abs((a[i] shr d and 255) - (b[i] shr d and 255)); s += e * e; if (e > mx) mx = e }
+    return s / (a.size * 3) to mx
+}
+
+private fun psnr(a: IntArray, b: IntArray): Double { val m = erro(a, b).first; return if (m == 0.0) 99.0 else 10 * log10(65025 / m) }
+
+private fun recurso(n: String) = File(raiz, "core/src/test/resources/fotos/$n")
+
+fun main() {
+    val arq = recurso("paisagem_1.jpg")
+    val foto = ImageIO.read(arq)
+    val fonte = FonteMemoria(foto)
+
+    teste("foto já no tamanho certo passa sem mudar um pixel") {
+        val r = Redutor.reduzir(fonte, 1, Recorte(300.0, 0.0, 1080.0, 1200.0), 1080, 1200)
+        val e = foto.getRGB(300, 0, 1080, 1200, null, 0, 1080)
+        exige(r.contentEquals(e)) { "diferença máxima ${erro(r, e).second}" }
+        "1080 x 1200 idênticos"
+    }
+
+    teste("detalhe fino não vira padrão falso") {
+        val n = 4320
+        val z = IntArray(n * n) { i ->
+            val x = i % n - n / 2.0; val y = i / n - n / 2.0
+            val l = .5 + .5 * cos(PI * (x * x + y * y) / n)
+            val v = Math.round(255 * (if (l <= .0031308) l * 12.92 else 1.055 * Math.pow(l, 1 / 2.4) - .055)).toInt()
+            (255 shl 24) or (v * 0x10101)
+        }
+        val r = Redutor.reduzir(FonteMemoria(z, n, n), 1, Recorte(0.0, 0.0, n.toDouble(), n.toDouble()), 1080, 1080)
+        var s = 0.0; var s2 = 0.0; var c = 0
+        for (y in 0 until 1080) for (x in 0 until 1080) {
+            val f = sqrt((x - 540.0) * (x - 540) + (y - 540.0) * (y - 540)) * 4 / n
+            if (f > .19 && f < .47) { val v = (r[y * 1080 + x] and 255).toDouble(); s += v; s2 += v * v; c++ }
+        }
+        val m = s / c; val dp = sqrt(s2 / c - m * m)
+        exige(dp < 1.5 && abs(m - 188) < 2) { "ruído $dp, média $m (certo: 188)" }
+        "ruído %.2f de 255, brilho %.1f (certo: 188)".format(dp, m)
+    }
+
+    teste("slides encaixam na emenda") {
+        val b = Bloco(1, "", foto.width, foto.height, slides = 3)
+        val h = 1440; val r = Layout.recorte(b, h)
+        val tudo = Redutor.reduzir(fonte, 1, r, 3 * LARGURA, h)
+        var mx = 0
+        for (k in 0..2) {
+            val t = TelaJava(h, k * LARGURA); Montador.slide(b, k, h, fonte, 1, t)
+            val p = pixels(t.img)
+            for (y in 0 until h) for (x in 0 until LARGURA) for (d in intArrayOf(0, 8, 16))
+                mx = maxOf(mx, abs((p[y * LARGURA + x] shr d and 255) - (tudo[y * 3 * LARGURA + k * LARGURA + x] shr d and 255)))
+        }
+        exige(mx <= 1) { "diferença $mx" }
+        "diferença máxima $mx de 255 contra a imagem inteira"
+    }
+
+    teste("arquivo final quase idêntico, com cor completa") {
+        val r = Redutor.reduzir(fonte, 1, Recorte(300.0, 0.0, 900.0, 1200.0), 1080, 1440)
+        val j = jpeg(r, 1080, 1440); val p = psnr(r, pixels(abrir(j)))
+        exige(p > 46) { "PSNR %.1f dB".format(p) }
+        // faixas vermelhas e azuis de 1 px: só sobrevivem se a cor não for reduzida
+        val f = IntArray(256 * 256) { if (it % 256 % 2 == 0) 0xFFE02020.toInt() else 0xFF2040E0.toInt() }
+        val pc = psnr(f, pixels(abrir(jpeg(f, 256, 256))))
+        exige(pc > 40) { "cor fina: PSNR %.1f dB".format(pc) }
+        "foto %.1f dB, cor fina %.1f dB, %d KB".format(p, pc, j.size / 1024)
+    }
+
+    teste("JPEG aguenta ruído extremo e tamanhos quebrados") {
+        val rnd = Random(7)
+        for ((w, h) in listOf(1 to 1, 7 to 9, 64 to 64, 131 to 77)) {
+            val a = IntArray(w * h) { (255 shl 24) or (if (rnd.nextBoolean()) 0xFFFFFF else 0) }
+            val i = abrir(jpeg(a, w, h, 100)); exige(i.width == w && i.height == h) { "$w x $h" }
+            exige(psnr(a, pixels(i)) > 38) { "$w x $h com %.1f dB".format(psnr(a, pixels(i))) }
+        }
+        "4 tamanhos"
+    }
+
+    teste("as 8 rotações do EXIF ficam em pé") {
+        val ref = Redutor.reduzir(fonte, 1, Recorte(300.0, 120.0, 1200.0, 900.0), 400, 300)
+        val ps = (2..8).map { o ->
+            val a = recurso("paisagem_$o.jpg"); val i = ImageIO.read(a); val lida = Exif.ler(a.readBytes()).orientacao
+            exige(lida == o) { "EXIF $o lido como $lida" }
+            // o número escrito em cada foto de teste muda, então só compara fora do centro
+            val r = Redutor.reduzir(FonteMemoria(i), lida, Recorte(300.0, 120.0, 1200.0, 900.0), 400, 300)
+            fun borda(v: IntArray) = v.filterIndexed { k, _ -> k % 400 !in 120..280 }.toIntArray()
+            psnr(borda(ref), borda(r)).also { exige(it > 27) { "rotação $o com %.1f dB".format(it) } }
+        }
+        "pior caso %.1f dB".format(ps.min())
+    }
+
+    teste("transparência usa o fundo do bloco") {
+        val r = Redutor.reduzir(FonteMemoria(IntArray(64), 8, 8), 1, Recorte(0.0, 0.0, 8.0, 8.0), 4, 4, 0xFFD9D9D9.toInt())
+        exige(r.all { it == 0xFFD9D9D9.toInt() }) { "cor ${r[0].toUInt().toString(16)}" }
+        "ok"
+    }
+
+    teste("recorte nunca sai da foto") {
+        val rnd = Random(3)
+        repeat(20000) {
+            var b = Bloco(1, "", rnd.nextInt(40, 9000), rnd.nextInt(40, 9000), rnd.nextInt(1, 21), Estilo.entries.random(rnd))
+            val h = Formato.entries.random(rnd).altura
+            repeat(3) { b = Layout.mover(b, h, rnd.nextDouble(-3000.0, 3000.0), rnd.nextDouble(-3000.0, 3000.0), rnd.nextDouble(.3, 3.0)) }
+            val r = Layout.recorte(b, h); val q = Layout.quadro(b, h)
+            exige(r.x >= -1e-6 && r.y >= -1e-6 && r.x + r.w <= b.fotoW + 1e-6 && r.y + r.h <= b.fotoH + 1e-6) { "$b $r" }
+            exige(q.x >= 0 && q.y >= 0 && q.x + q.w <= b.slides * LARGURA && q.y + q.h <= h) { "$b $q" }
+            exige(abs(r.w / q.w - r.h / q.h) < 1e-9 * r.w) { "foto esticada: $b" }
+        }
+        "20 mil combinações"
+    }
+
+    teste("aviso de falta de pixel") {
+        val g = Bloco(1, "", 6000, 4000)
+        exige(Layout.slidesSemAmpliar(g, 1440) == 5) { "6000 px: ${Layout.slidesSemAmpliar(g, 1440)}" }
+        val hd = Bloco(1, "", 1920, 1080)
+        exige(Layout.faltaPixel(hd, 1440)) { "1920 x 1080 em tela cheia precisa avisar" }
+        exige(!Layout.faltaPixel(hd.copy(estilo = Estilo.MOLDURA), 1440)) { "na moldura cabe" }
+        "6000 px enche 5 slides"
+    }
+
+    teste("nomes e números da ficha") {
+        fun eq(a: Any?, b: Any?) = exige(a == b) { "$a em vez de $b" }
+        eq(Nomes.camera("SONY", "ILCE-6400"), "Sony a6400"); eq(Nomes.camera("Canon", "Canon EOS R50"), "Canon EOS R50")
+        eq(Nomes.camera("NIKON CORPORATION", "NIKON Z 6_2"), "Nikon Z 6_2"); eq(Nomes.camera("samsung", "SM-S928B"), "Galaxy S24 Ultra")
+        eq(Nomes.camera("FUJIFILM", "X-T5"), "Fujifilm X-T5"); eq(Nomes.camera(null, null), null)
+        eq(Nomes.velocidade(0.004), "1/250s"); eq(Nomes.velocidade(30.0), "30s"); eq(Nomes.velocidade(0.5), "0.5s"); eq(Nomes.velocidade(1 / 3.0), "0.3s")
+        eq(Nomes.abertura(1.8), "f/1.8"); eq(Nomes.abertura(8.0), "f/8"); eq(Nomes.focal(35.0), "35mm"); eq(Nomes.lente("----"), null)
+        "ok"
+    }
+
+    teste("EXIF estragado não derruba o app") {
+        val rnd = Random(5); val a = arq.readBytes().copyOf(4096)
+        repeat(20000) { val c = a.copyOf(rnd.nextInt(0, a.size)); repeat(8) { if (c.isNotEmpty()) c[rnd.nextInt(minOf(c.size, 400))] = rnd.nextInt().toByte() }; Exif.ler(c) }
+        "20 mil arquivos corrompidos"
+    }
+
+    teste("ficha comprida cabe no slide") {
+        val f = Ficha("Fabricante Modelo Comprido Mark III", "Objetiva 100-400mm F4.5-6.3 DG DN OS Contemporary", "400mm", "f/6.3", "1/8000s", "ISO 102400", -1.0)
+        for (e in Estilo.entries) for (n in listOf(1, 3)) {
+            val b = Bloco(1, "", 1800, 1200, n, e, ficha = f)
+            var x2 = 0f
+            val t = TelaJava(1350, 0)
+            Cartoes.frente(object : Pincel by t {
+                override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) {
+                    x2 = maxOf(x2, x + t.largura(s, fonte, tamanho)); exige(base < 1350 - 20) { "$e: texto fora por baixo" }
+                    exige(tamanho >= 20) { "$e: letra de $tamanho px" }
+                }
+            }, b, 1350)
+            exige(x2 <= LARGURA - 40) { "$e: texto até $x2" }
+        }
+        "5 estilos"
+    }
+
+    teste("tempo de um slide a partir de 24 MP") {
+        val g = FonteMemoria(IntArray(6000 * 4000) { it * 31 or (255 shl 24) }, 6000, 4000)
+        val b = Bloco(1, "", 6000, 4000); repeat(2) { Montador.slide(b, 0, 1440, g, 1, TelaJava(1440, 0)) }
+        val t0 = System.nanoTime(); val t = TelaJava(1440, 0); Montador.slide(b, 0, 1440, g, 1, t); val t1 = System.nanoTime(); jpeg(pixels(t.img), 1080, 1440); val t2 = System.nanoTime()
+        "redução ${(t1 - t0) / 1000000} ms, JPEG ${(t2 - t1) / 1000000} ms"
+    }
+
+    if (falhas > 0) { println("$falhas teste(s) reprovado(s)"); exitProcess(1) }
+    println("tudo certo")
+}

@@ -1,0 +1,89 @@
+# Tripti
+
+App de Android para montar carrosséis do Instagram, sem anúncios e sem estragar a foto.
+Uma imagem que continua de um slide para o outro, fichas com os dados da câmera e exportação feita direto do arquivo original.
+
+![Uma paisagem dividida em três slides contínuos](docs/img/continuo.jpg)
+
+## O que tem
+
+- **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
+- **Cinco estilos:** Cheia, Moldura, Visor, Polaroid e Mínima. Os três últimos levam a ficha da câmera.
+- **Ficha automática:** câmera, lente, distância focal, abertura, velocidade e ISO são lidos da foto, e tudo pode ser corrigido à mão.
+- **Aviso de falta de pixel:** o app diz até quantos slides a foto enche e avisa antes de ampliar.
+- **Prévia deslizando**, um slide por vez, como no feed.
+- **3:4 e 4:5**, sempre com 1080 px de largura.
+- **Exporta em ordem** para a galeria e abre o Instagram com os slides.
+- **Rascunho automático** e desfazer.
+- **Sem permissão de internet:** o app não tem como mostrar anúncio nem enviar foto por conta própria.
+
+![Os estilos Mínima, Visor, Polaroid, Moldura e Mínima com fundo preto](docs/img/estilos.jpg)
+
+As imagens acima foram geradas pelo código do app, com ilustrações no lugar de fotos.
+
+## Como usar
+
+1. Toque em **Escolher fotos**, ou compartilhe fotos da galeria com o Tripti.
+2. Toque em uma foto para escolher. Arraste para enquadrar e use dois dedos para o zoom.
+3. Use **+** e **−** para definir quantos slides ela ocupa, e escolha o estilo.
+4. Confira em **Prévia** e toque em **Exportar**.
+
+## Qualidade
+
+O Instagram mostra no máximo 1080 px de largura, então toda foto grande vai ser reduzida em algum momento.
+O Tripti faz essa redução com cuidado, para a rede receber o arquivo já no tamanho certo:
+
+- parte sempre do original, uma única vez, e a edição guarda só instruções;
+- reduz com filtro Lanczos em luz linear, que não cria padrão falso em grade, tecido ou prédio;
+- grava JPEG 98 com cor completa, porque o codificador comum do Android guarda a cor com metade da resolução;
+- não mexe em nenhum pixel quando a foto já está no tamanho certo.
+
+Testes automáticos conferem cada item com fotos reais. Se algum reprovar, o APK não é gerado.
+A compressão que o próprio Instagram aplica depois do envio está fora do alcance do app. Detalhes em [Qualidade](docs/qualidade.md).
+
+## Como funciona
+
+App nativo em Kotlin, só com o que já vem no Android: nenhuma biblioteca externa e nada rodando em segundo plano.
+A tela usa cópias leves das fotos. O arquivo em resolução cheia só é aberto na exportação, em faixas, um slide por vez.
+
+```
+core/    o miolo, sem Android: layout, redução, JPEG, leitura de EXIF e desenho das fichas
+app/     o app: editor, prévia, galeria e envio
+docs/    documentação detalhada
+tools/   scripts do ícone e das ilustrações
+```
+
+## Rodar e testar
+
+Os testes do miolo rodam no computador, sem celular nem emulador:
+
+```
+./gradlew :core:check
+```
+
+Para gerar o APK, `./gradlew :app:assembleRelease`. No GitHub isso acontece sozinho a cada push na `main`.
+
+## Situação
+
+Versão 0.1.0, a primeira. O miolo está testado; o app ainda precisa ser conferido em celular de verdade.
+
+Próximos passos:
+
+1. Colagens com foto, a partir de templates desenhados no Canva
+2. Colagens que misturam foto e vídeo
+3. Prévia do perfil, stories e recorte de pessoa
+
+## Documentação
+
+- [Qualidade](docs/qualidade.md): o que é feito com a foto, o que é medido e os limites
+- [Estilos](docs/estilos.md): como criar um estilo novo
+- [Lançamento](docs/lancamento.md): versão, assinatura e APK
+
+## Créditos
+
+- Fontes: [B612 Mono](https://github.com/polarsys/b612), Reenie Beanie e [Barlow Condensed](https://github.com/jpt/barlow), sob a SIL Open Font License ([licenças](docs/licencas))
+- Fotos de teste: [exif-orientation-examples](https://github.com/recurser/exif-orientation-examples), de Dave Perrett (MIT)
+
+## Licença
+
+[MIT](LICENSE). As fontes e as fotos de teste seguem as licenças indicadas acima.
