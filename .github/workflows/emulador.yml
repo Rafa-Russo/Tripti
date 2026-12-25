@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # só para publicar as capturas na branch 'capturas'
 
 jobs:
   emulador:
@@ -49,3 +49,17 @@ jobs:
         with:
           name: capturas
           path: capturas
+
+      - name: Publicar as capturas na branch 'capturas'
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d capturas ] || exit 0
+          cd capturas
+          git init -q -b capturas
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Capturas de $GITHUB_SHA"
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push -q --force "https://github.com/$GITHUB_REPOSITORY.git" capturas
