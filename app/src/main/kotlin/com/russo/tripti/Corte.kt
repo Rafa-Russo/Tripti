@@ -96,7 +96,12 @@ class FaixaDeCorte(ctx: Context, private var v: Video, private val quadros: (Int
                 val n = when (p) { Parte.INICIO -> antes.comecarEm(antes.inicio + d); Parte.FIM -> antes.terminarEm(antes.fim + d); Parte.MEIO -> antes.andarPara(antes.inicio + d) }
                 if (n != v) { v = n; invalidate(); aoMudar(v, if (p == Parte.FIM) v.fim else v.inicio, false) }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { if (parte != null && v != antes) { descrever(); aoMudar(v, v.inicio, true) }; parte = null }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val mudou = parte != null && v != antes
+                parte = null
+                // depois do toque: quem recebe refaz a aba, e esta faixa não pode sair da tela no meio do próprio gesto
+                if (mudou) { descrever(); val n = v; post { aoMudar(n, n.inicio, true) } }
+            }
         }
         return true
     }
