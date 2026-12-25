@@ -59,7 +59,7 @@ class Pecas(private val ctx: Context) {
         val cor = if (aberta) COR_FILME else 0xFFD0D0D0.toInt()
         background = fundo(if (aberta) 0xFF1F1F1F.toInt() else 0, 16)
         contentDescription = "Aba $nome"; isSelected = aberta; accessibilityDelegate = papelDeBotao
-        addView(figura(desenho, cor)); addView(texto(nome, 12f, cor).apply { setPadding(0, dp(3), 0, 0) })
+        addView(figura(desenho, cor)); addView(texto(nome, 12f, cor).apply { gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0) })
         setOnClickListener { acao() }
     }
 
@@ -73,16 +73,16 @@ class Pecas(private val ctx: Context) {
         layoutParams = LinearLayout.LayoutParams(dp(74), LinearLayout.LayoutParams.WRAP_CONTENT)
     }
 
-    /** Bolinha de cor com nome embaixo. [cor] nula desenha o círculo vazio, para "sem". */
+    /** Bolinha de cor com nome embaixo. [cor] nula desenha um círculo riscado, para "sem". */
     fun cor(cor: Int?, nome: String, marcada: Boolean, acao: () -> Unit) = coluna().apply {
         gravity = Gravity.CENTER
         contentDescription = nome; isSelected = marcada; accessibilityDelegate = papelDeBotao
-        val miolo = View(ctx).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(cor ?: 0); setStroke(dp(2), if (cor == null) 0xFF8A8A8A.toInt() else 0xFF4A4A4A.toInt()) } }
+        val miolo: View = if (cor == null) figura(R.drawable.ic_sem, 0xFFB8B8B8.toInt()).apply { scaleType = ImageView.ScaleType.FIT_CENTER } else View(ctx).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(cor); setStroke(dp(2), 0xFF5A5A5A.toInt()) } }
         addView(android.widget.FrameLayout(ctx).apply {
             if (marcada) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(3), COR_FILME) }
             setPadding(dp(6), dp(6), dp(6), dp(6)); addView(miolo)
         }, LinearLayout.LayoutParams(dp(56), dp(56)))
-        addView(texto(nome, 12f, if (marcada) COR_FILME else 0xFFC4C4C4.toInt()).apply { setPadding(0, dp(6), 0, 0) })
+        addView(texto(nome, 12f, if (marcada) COR_FILME else 0xFFC4C4C4.toInt()).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
         setOnClickListener { acao() }
         layoutParams = LinearLayout.LayoutParams(dp(84), LinearLayout.LayoutParams.WRAP_CONTENT)
     }

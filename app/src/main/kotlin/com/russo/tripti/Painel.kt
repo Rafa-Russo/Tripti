@@ -78,7 +78,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         setPadding(0, p.dp(8), 0, p.dp(4))
         addView(rolo, LayoutParams(-1, p.dp(58)))
         addView(conteudo, LayoutParams(-1, p.dp(126)))
-        addView(abas.apply { setPadding(p.dp(8), 0, p.dp(8), 0) }, LayoutParams(-1, p.dp(60)))
+        addView(abas.apply { gravity = Gravity.CENTER; setPadding(p.dp(8), 0, p.dp(8), 0) }, LayoutParams(-1, p.dp(60)))
     }
 
     private fun faixa(l: LinearLayout) = HorizontalScrollView(context).apply {
@@ -99,7 +99,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         }
         val atual = if (aba in lista) aba else lista.firstOrNull() ?: return
         abas.removeAllViews()
-        for (a in lista) abas.addView(p.aba(a.icone, a.rotulo, a == atual) { aba = a; ultimo?.let { mostrar(it.first, it.second, it.third) } }, LayoutParams(0, -1, 1f))
+        for (a in lista) abas.addView(p.aba(a.icone, a.rotulo, a == atual) { aba = a; ultimo?.let { mostrar(it.first, it.second, it.third) } }, if (lista.size > 3) LayoutParams(0, -1, 1f) else LayoutParams(p.dp(92), -1))
         conteudo.removeAllViews()
         val v = when {
             s != null && atual == Aba.BORDA -> bordas(s)
@@ -148,7 +148,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
                 gravity = Gravity.CENTER_HORIZONTAL
                 contentDescription = "Estilo ${e.rotulo}"; isSelected = m
                 addView(MiniBloco(context, pintor, b.copy(estilo = e, slides = 1), projeto.formato.altura, m, 9f), LayoutParams(w, w * projeto.formato.altura / LARGURA))
-                addView(p.texto(e.rotulo, 12.5f, if (m) COR_FILME else 0xFFC4C4C4.toInt()).apply { setPadding(0, p.dp(4), 0, 0) })
+                addView(p.texto(e.rotulo, 12.5f, if (m) COR_FILME else 0xFFC4C4C4.toInt()).apply { gravity = Gravity.CENTER; setPadding(0, p.dp(4), 0, 0) })
                 setOnClickListener { acoes.mudarBloco { it.copy(estilo = e) } }
             }, LayoutParams(-2, -2).apply { marginEnd = p.dp(9) })
         }
@@ -184,7 +184,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             n == 0 -> "${b.fotoW} × ${b.fotoH}, menor que um slide neste estilo"
             else -> "${b.fotoW} × ${b.fotoH}, enche até ${contar(n)} sem ampliar"
         }
-        addView(p.texto(s, 13f, Pecas.FRACO).apply { setPadding(0, p.dp(10), 0, 0) })
+        addView(p.texto(s, 13f, Pecas.FRACO).apply { gravity = Gravity.CENTER; setPadding(0, p.dp(10), 0, 0) })
     }
 
     private fun posicao(projeto: Projeto, i: Int) = centro(
