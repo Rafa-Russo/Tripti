@@ -6,6 +6,8 @@ import com.russo.tripti.core.Borda
 import com.russo.tripti.core.Estilo
 import com.russo.tripti.core.Ficha
 import com.russo.tripti.core.Formato
+import com.russo.tripti.core.Lado
+import com.russo.tripti.core.Legenda
 import com.russo.tripti.core.Nomeador
 import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
@@ -48,7 +50,7 @@ class Projetos(ctx: Context) {
     /** Grava ao lado e só depois troca, para uma queda no meio não estragar o projeto. */
     fun salvar(s: Salvo): Boolean = runCatching {
         val p = s.projeto
-        val j = JSONObject().put("versao", 3).put("nome", s.nome).put("mudou", s.mudou).put("formato", p.formato.name)
+        val j = JSONObject().put("versao", 4).put("nome", s.nome).put("mudou", s.mudou).put("formato", p.formato.name)
             .put("blocos", JSONArray().apply { p.blocos.forEach { put(gravar(it)) } })
             .put("soltas", JSONArray().apply { p.soltas.forEach { put(gravar(it)) } })
         val tmp = File(pasta, "${s.id}.tmp")
@@ -84,6 +86,7 @@ class Projetos(ctx: Context) {
         .put("estilo", b.estilo.name).put("papel", b.papel.name).put("zoom", b.zoom).put("cx", b.centroX).put("cy", b.centroY)
         .put("camera", b.ficha.camera).put("lente", b.ficha.lente).put("focal", b.ficha.focal).put("abertura", b.ficha.abertura)
         .put("velocidade", b.ficha.velocidade).put("iso", b.ficha.iso).put("compensacao", b.ficha.compensacao)
+        .put("lado", b.lado.name).put("legendaCima", b.legenda?.cima).put("legendaBaixo", b.legenda?.baixo)
 
     private fun ler(j: JSONObject): Bloco {
         fun t(k: String) = if (j.has(k)) j.getString(k) else null
@@ -91,6 +94,7 @@ class Projetos(ctx: Context) {
             j.getLong("id"), j.getString("uri"), j.getInt("w"), j.getInt("h"), j.getInt("slides"),
             Estilo.valueOf(j.getString("estilo")), Papel.valueOf(j.getString("papel")), j.getDouble("zoom"), j.getDouble("cx"), j.getDouble("cy"),
             Ficha(t("camera"), t("lente"), t("focal"), t("abertura"), t("velocidade"), t("iso"), if (j.has("compensacao")) j.getDouble("compensacao") else null),
+            t("lado")?.let(Lado::valueOf) ?: Lado.BAIXO, t("legendaCima")?.let { Legenda(it, t("legendaBaixo").orEmpty()) },
         )
     }
 }

@@ -20,6 +20,7 @@ import com.russo.tripti.core.Layout
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -31,7 +32,8 @@ const val COR_FILME = 0xFFFFC533.toInt()
 /**
  * O carrossel aberto sobre a mesa. Arrastar o fundo passa pelas fotos, e a que ficar no meio vira a escolhida,
  * sem puxar a tela de volta. Na escolhida, arrastar e pinçar enquadram. Toque centraliza.
- * Com uma foto solta escolhida, arrastar move e pinçar muda o tamanho.
+ * Com uma foto solta escolhida, arrastar move, pinçar muda o tamanho e a lixeira no canto apaga.
+ * Perto da borda da tela o carrossel rola sozinho, para levar a foto a outro slide.
  */
 @SuppressLint("ViewConstructor")
 class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
@@ -41,6 +43,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     var solta: Long? = null; private set
     var aoEscolher: (Int) -> Unit = {}
     var aoEscolherSolta: (Long) -> Unit = {}
+    var aoApagarSolta: (Long) -> Unit = {}
     /** Chamado a cada movimento; o segundo valor avisa quando o dedo soltou. */
     var aoMudar: (Projeto, Boolean) -> Unit = { _, _ -> }
 
@@ -60,6 +63,9 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     private var livreX = 0.0
     private var livreY = 0.0
     private var ima = false to false
+    private var dedoX = 0f
+    private val lixo = ctx.getDrawable(R.drawable.ic_lixo)!!.mutate().apply { setTint(0xFFFFFFFF.toInt()) }
+    private val fundoDoLixo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD23B2E.toInt() }
 
     fun mostrar(p: Projeto, i: Int, s: Long? = null) {
         val mudouLugar = i != escolhido || p.formato != projeto.formato || p.blocos.map { it.id to it.slides } != projeto.blocos.map { it.id to it.slides }
@@ -147,6 +153,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         if (s != null) {
             val r = naTela(s)
             c.drawRoundRect(r.left - m, r.top - m, r.right + m, r.bottom + m, 5 * dp, 5 * dp, borda)
+            if (!mexeu) desenharLixo(c, r)
             if (mexeu && ima.first) c.drawLine(r.centerX(), y, r.centerX(), y + h, borda)
             if (mexeu && ima.second) c.drawLine(max(0f, -rolagem), r.centerY(), min(width.toFloat(), total() - rolagem), r.centerY(), borda)
         } else projeto.blocos.getOrNull(escolhido)?.let { b ->
@@ -160,6 +167,23 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         return RectF((q.x - m) * escala - rolagem, (q.y - m) * escala + y, (q.x + q.w + m) * escala - rolagem, (q.y + q.h + m) * escala + y)
     }
 
+    /** Canto da foto solta, sempre dentro da tela. */
+    private fun lugarDoLixo(r: RectF) = min(max(r.right, 24 * dp), width - 24 * dp) to min(max(r.top, 24 * dp), height - 24 * dp)
+
+    private fun desenharLixo(c: Canvas, r: RectF) {
+        if (r.right < 0 || r.left > width) return
+        val (x, y) = lugarDoLixo(r); val m = (10 * dp).toInt()
+        c.drawCircle(x, y, 17 * dp, fundoDoLixo)
+        lixo.setBounds(x.toInt() - m, y.toInt() - m, x.toInt() + m, y.toInt() + m); lixo.draw(c)
+    }
+
+    private fun noLixo(x: Float, y: Float): Boolean {
+        val r = naTela(projeto.soltas.firstOrNull { it.id == solta } ?: return false)
+        if (r.right < 0 || r.left > width) return false
+        val (lx, ly) = lugarDoLixo(r)
+        return hypot(x - lx, y - ly) <= 26 * dp
+    }
+
     /** Foto solta sob o dedo, da mais da frente para a mais de trás. */
     private fun soltaEm(x: Float, y: Float): Solta? = projeto.soltas.lastOrNull { naTela(it).contains(x, y) }
 
@@ -168,8 +192,25 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         return projeto.blocos.indices.firstOrNull { val a = inicio(it) - rolagem; x >= a && x <= a + largura(projeto.blocos[it]) } ?: -1
     }
 
+    private val rolarNaBorda = object : Runnable {
+        override fun run() {
+            val s = projeto.soltas.firstOrNull { it.id == solta }
+            if (!mexeu || !enquadrando || s == null) return
+            val m = 44 * dp
+            val v = when { dedoX < m -> -(m - dedoX) / m; dedoX > width - m -> (dedoX - width + m) / m; else -> 0f } * 9 * dp
+            val antes = rolagem
+            if (v != 0f) rolagem = limitar(rolagem + v, escala)
+            if (rolagem != antes) moverSolta(s, rolagem - antes, 0f, 1f)
+            postOnAnimation(this)
+        }
+    }
+
     private fun moverSolta(s: Solta, dx: Float, dy: Float, fator: Float) {
-        if (!mexeu) { livreX = projeto.centro(s); livreY = s.y }
+        if (!mexeu) {
+            livreX = projeto.centro(s); livreY = s.y
+            projeto = projeto.copy(soltas = projeto.soltas.filter { it.id != s.id } + s) // quem se mexe vem para a frente
+            postOnAnimation(rolarNaBorda)
+        }
         // a posição livre do dedo é guardada à parte: sem isso o ímã nunca mais soltaria a foto
         livreX = (livreX + dx / escala).coerceIn(0.0, projeto.larguraTotal.toDouble())
         livreY = (livreY + dy / escala).coerceIn(0.0, projeto.formato.altura.toDouble())
@@ -200,11 +241,12 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             rolou = voando; voando = false; tocouFoto = false
             inercia.forceFinished(true)
             val s = soltaEm(e.x, e.y)
-            enquadrando = if (solta != null) s?.id == solta else s == null && escolhido >= 0 && em(e.x, e.y) == escolhido
+            enquadrando = if (noLixo(e.x, e.y)) false else if (solta != null) s?.id == solta else s == null && escolhido >= 0 && em(e.x, e.y) == escolhido
             return true
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
+            if (noLixo(e.x, e.y)) { tocouFoto = true; solta?.let(aoApagarSolta); return true }
             soltaEm(e.x, e.y)?.let { tocouFoto = true; if (it.id != solta) aoEscolherSolta(it.id); return true }
             val i = em(e.x, e.y)
             if (i < 0) return true
@@ -245,6 +287,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (projeto.blocos.isEmpty()) return false
+        dedoX = e.x
         pinca.onTouchEvent(e)
         gestos.onTouchEvent(e)
         if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {

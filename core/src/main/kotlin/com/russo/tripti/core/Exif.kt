@@ -97,7 +97,8 @@ object Nomes {
         else -> "1/" + (1 / v).roundToInt() + "s"
     }
 
-    fun lente(s: String?): String? = s?.takeIf { it.any(Char::isLetterOrDigit) && it.trim('-', ' ').isNotEmpty() }
+    // a Sigma põe a linha do produto depois de uma barra: "30mm F1.4 DC DN | Contemporary 016"
+    fun lente(s: String?): String? = s?.substringBefore('|')?.trim()?.takeIf { it.any(Char::isLetterOrDigit) && it.trim('-', ' ').isNotEmpty() }
 
     // nomes de fábrica que ninguém reconhece
     private val conhecidos = mapOf(

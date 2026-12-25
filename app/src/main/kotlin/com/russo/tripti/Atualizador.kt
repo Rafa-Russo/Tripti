@@ -42,11 +42,6 @@ class Atualizador(private val tela: Activity) {
     var nova: Nova? = null; private set
     var ocupado = false; private set
 
-    /** Há versão nova e a pessoa não pediu para deixar para depois. */
-    val avisar get() = nova.let { it != null && it.versao != prefs.getString("pular", null) }
-
-    fun depois() { prefs.edit().putString("pular", nova?.versao).apply() }
-
     /** Busca silenciosa, no máximo uma vez a cada 20 horas. */
     fun procurarSozinho(pronto: () -> Unit) {
         if (System.currentTimeMillis() - prefs.getLong("ultima", 0) in 0 until ESPERA) return

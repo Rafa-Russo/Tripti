@@ -118,7 +118,7 @@ fun main() {
     teste("recorte nunca sai da foto") {
         val rnd = Random(3)
         repeat(20000) {
-            var b = Bloco(1, "f", rnd.nextInt(40, 9000), rnd.nextInt(40, 9000), rnd.nextInt(1, 21), Estilo.entries.random(rnd))
+            var b = Bloco(1, "f", rnd.nextInt(40, 9000), rnd.nextInt(40, 9000), rnd.nextInt(1, 21), Estilo.entries.random(rnd), lado = Lado.entries.random(rnd))
             val h = Formato.entries.random(rnd).altura
             repeat(3) { b = Layout.mover(b, h, rnd.nextDouble(-3000.0, 3000.0), rnd.nextDouble(-3000.0, 3000.0), rnd.nextDouble(.3, 3.0)) }
             val r = Layout.recorte(b, h); val q = Layout.quadro(b, h)
@@ -150,8 +150,15 @@ fun main() {
 
     teste("ficha lida de um JPEG") {
         val f = Exif.ler(recurso("ilustracao_retrato.jpg").readBytes()).ficha
-        exige(f == Ficha("Sony a6400", "30mm F1.4 DC DN | Contemporary 016", "30mm", "f/1.8", "1/250s", "ISO 400", -0.7)) { "$f" }
+        exige(f == Ficha("Sony a6400", "30mm F1.4 DC DN", "30mm", "f/1.8", "1/250s", "ISO 400", -0.7)) { "$f" }
         "${f.camera}, ${f.ajustes().joinToString(", ")}"
+    }
+
+    teste("legenda da Polaroid") {
+        val b = Bloco(1, "f", 100, 100, estilo = Estilo.POLAROID, ficha = Ficha("Sony a6400", null, "30mm", "f/1.8"))
+        exige(b.linhas() == Legenda("30mm, f/1.8", "Sony a6400")) { "${b.linhas()}" }
+        exige(b.copy(legenda = Legenda("Paraty, RJ", "")).linhas() == Legenda("Paraty, RJ", "")) { "texto próprio" }
+        "ok"
     }
 
     teste("EXIF estragado não derruba o app") {
@@ -194,7 +201,6 @@ fun main() {
         p.comBlocos(listOf(b, a, c)).let { exige(it.centro(it.soltas[0]) == 340.0) { "não acompanhou a troca de ordem" } }
         p.comBlocos(listOf(a, c)).let { exige(it.centro(it.soltas[0]) == 2500.0 && it.soltas[0].ancora == 3L) { "mudou de lugar ao remover o bloco" } }
         exige(p.comBlocos(emptyList()).soltas.isEmpty()) { "sobrou foto sem bloco" }
-        exige(p.corteVizinho(1080.0, 1) == 2160.0 && p.corteVizinho(1080.0, -1) == null && p.corteVizinho(5400.0, 1) == null) { "corte vizinho" }
         exige(Layout.ima(p, 1085.0, 725.0, 10.0) == (1080.0 to 720.0) && Layout.ima(p, 1200.0, 600.0, 10.0) == (1200.0 to 600.0)) { "ímã" }
         val rnd = Random(8); var q = p
         repeat(20000) {
@@ -241,19 +247,22 @@ fun main() {
 
     teste("ficha comprida cabe no slide") {
         val f = Ficha("Fabricante Modelo Comprido Mark III", "Objetiva 100-400mm F4.5-6.3 DG DN OS Contemporary", "400mm", "f/6.3", "1/8000s", "ISO 102400", -1.0)
-        for (e in Estilo.entries) for (n in listOf(1, 3)) {
-            val b = Bloco(1, "f", 1800, 1200, n, e, ficha = f)
-            var x2 = 0f
-            val t = TelaJava(1350, 0)
+        val comprida = Legenda("Parque Nacional da Chapada dos Veadeiros, Alto Paraíso, GO", "um texto livre bem comprido para ver se ainda cabe no papel")
+        for (e in Estilo.entries) for (n in listOf(1, 3)) for (lado in Lado.entries) for (h in Formato.entries.map { it.altura }) for (leg in listOf(null, comprida)) {
+            val b = Bloco(1, "f", 1800, 1200, n, e, ficha = f, lado = lado, legenda = leg)
+            val q = Layout.quadro(b, h)
+            val t = TelaJava(h, 0)
             Cartoes.frente(object : Pincel by t {
                 override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) {
-                    x2 = maxOf(x2, x + t.largura(s, fonte, tamanho)); exige(base < 1350 - 20) { "$e: texto fora por baixo" }
-                    exige(tamanho >= 20) { "$e: letra de $tamanho px" }
+                    val x2 = x + t.largura(s, fonte, tamanho); val onde = "$e $lado $n slides: '$s'"
+                    exige((x / LARGURA).toInt() == (x2 / LARGURA).toInt() && x % LARGURA >= 40 && x2 % LARGURA <= LARGURA - 40) { "$onde cortado, de $x a $x2" }
+                    exige(base < h - 20 && base - tamanho * .7f > 30) { "$onde fora da altura, em $base" }
+                    exige(tamanho >= 20) { "$onde com letra de $tamanho px" }
+                    if (e == Estilo.MINIMA) exige(x2 <= q.x || x >= q.x + q.w || base <= q.y || base - tamanho * .7f >= q.y + q.h) { "$onde em cima da foto" }
                 }
-            }, b, 1350)
-            exige(x2 <= LARGURA - 40) { "$e: texto até $x2" }
+            }, b, h)
         }
-        "5 estilos"
+        "todos os estilos, lados e formatos"
     }
 
     teste("tempo de um slide a partir de 24 MP") {

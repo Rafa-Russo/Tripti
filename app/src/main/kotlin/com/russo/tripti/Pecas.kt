@@ -64,13 +64,15 @@ class Pecas(private val ctx: Context) {
     }
 
     /** Ação com ícone grande e nome embaixo. */
-    fun azulejo(desenho: Int, nome: String, ativo: Boolean = true, cor: Int = BRANCO, acao: () -> Unit) = coluna().apply {
+    fun azulejo(desenho: Int, nome: String, ativo: Boolean = true, marcado: Boolean = false, acao: () -> Unit) = coluna().apply {
+        val cor = if (marcado) COR_FILME else BRANCO
+        isSelected = marcado
         gravity = Gravity.CENTER
         isEnabled = ativo; contentDescription = nome; accessibilityDelegate = papelDeBotao
         addView(figura(desenho, cor, ativo).apply { background = fundo(Painel.CAIXA, 18); scaleType = ImageView.ScaleType.CENTER; isClickable = false }, LinearLayout.LayoutParams(dp(56), dp(56)))
-        addView(texto(nome, 12f, if (ativo) 0xFFC4C4C4.toInt() else 0xFF6A6A6A.toInt()).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(6), 0, 0) })
+        addView(texto(nome, 12f, if (marcado) COR_FILME else if (ativo) 0xFFC4C4C4.toInt() else 0xFF6A6A6A.toInt()).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(6), 0, 0) })
         setOnClickListener { acao() }
-        layoutParams = LinearLayout.LayoutParams(dp(74), LinearLayout.LayoutParams.WRAP_CONTENT)
+        layoutParams = LinearLayout.LayoutParams(dp(72), LinearLayout.LayoutParams.WRAP_CONTENT)
     }
 
     /** Bolinha de cor com nome embaixo. [cor] nula desenha um círculo riscado, para "sem". */

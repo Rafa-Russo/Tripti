@@ -23,6 +23,12 @@ enum class Papel(val cor: Int, val tinta: Int, val tintaFraca: Int, val rotulo: 
     CINZA(0xFFD9D9D9.toInt(), 0xFF161616.toInt(), 0xFF555555.toInt(), "Cinza"),
 }
 
+/** Onde ficam as informações no estilo Mínima. */
+enum class Lado(val rotulo: String) { TOPO("Topo"), BAIXO("Baixo"), ESQUERDA("Esquerda"), DIREITA("Direita") }
+
+/** As duas linhas escritas à mão na Polaroid. */
+data class Legenda(val cima: String, val baixo: String)
+
 data class Ret(val x: Int, val y: Int, val w: Int, val h: Int)
 
 /** Recorte em pixels da foto já na posição correta (depois da rotação do EXIF). */
@@ -40,6 +46,8 @@ data class Ficha(
     val compensacao: Double? = null,
 ) {
     fun ajustes(): List<String> = listOfNotNull(focal, abertura, velocidade, iso).filter { it.isNotBlank() }
+    fun textoDosAjustes() = ajustes().joinToString(", ")
+    fun textoDoEquipamento() = listOfNotNull(camera, lente).filter { it.isNotBlank() }.joinToString(" + ")
     fun vazia() = ajustes().isEmpty() && camera.isNullOrBlank() && lente.isNullOrBlank()
 }
 
@@ -56,7 +64,12 @@ data class Bloco(
     val centroX: Double = 0.5,
     val centroY: Double = 0.5,
     val ficha: Ficha = Ficha(),
+    val lado: Lado = Lado.BAIXO,
+    /** Texto da Polaroid. Nulo enquanto a pessoa não mexe: aí valem os dados da câmera. */
+    val legenda: Legenda? = null,
 ) {
+    fun linhas(): Legenda = legenda ?: Legenda(ficha.textoDosAjustes(), ficha.textoDoEquipamento())
+
     /** Bloco sem foto: só a cor de fundo, para receber fotos soltas. */
     val liso get() = uri.isEmpty()
 
@@ -104,12 +117,6 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
 
     fun trocar(s: Solta) = copy(soltas = soltas.map { if (it.id == s.id) s else it })
 
-    /** Corte mais próximo na direção pedida, contado do começo do carrossel. Nulo se não houver. */
-    fun corteVizinho(cx: Double, direcao: Int): Double? {
-        val c = (1 until slides).map { it * LARGURA.toDouble() }
-        return if (direcao > 0) c.firstOrNull { it > cx + 1 } else c.lastOrNull { it < cx - 1 }
-    }
-
     fun inicio(indice: Int) = blocos.take(indice).sumOf { it.slides }
 
     /** Bloco que ocupa o slide e a posição do slide dentro dele. */
@@ -131,7 +138,12 @@ object Layout {
             Estilo.MOLDURA -> Ret(72, 72, w - 144, altura - 144)
             Estilo.VISOR -> Ret(0, 0, w, altura - Cartoes.BARRA_VISOR)
             Estilo.POLAROID -> Ret(120, 120, w - 240, altura - 120 - 330)
-            Estilo.MINIMA -> Ret(72, 72, w - 144, altura - 72 - 250)
+            Estilo.MINIMA -> when (b.lado) {
+                Lado.BAIXO -> Ret(72, 72, w - 144, altura - 72 - 250)
+                Lado.TOPO -> Ret(72, 250, w - 144, altura - 72 - 250)
+                Lado.ESQUERDA -> Ret(72 + Cartoes.COLUNA + 40, 72, w - 144 - Cartoes.COLUNA - 40, altura - 144)
+                Lado.DIREITA -> Ret(72, 72, w - 144 - Cartoes.COLUNA - 40, altura - 144)
+            }
         }
     }
 

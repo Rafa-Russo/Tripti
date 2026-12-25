@@ -20,10 +20,12 @@ interface Pincel {
  * Duas regras valem para qualquer estilo novo:
  * 1. texto pequeno é sempre neutro (branco, preto ou cinza), porque a compressão do Instagram
  *    borra letra pequena colorida;
- * 2. texto fica inteiro no primeiro slide do bloco, para nunca ser cortado ao passar.
+ * 2. texto fica inteiro em um slide só, para nunca ser cortado ao passar.
  */
 object Cartoes {
     const val BARRA_VISOR = 150
+    /** Largura das informações quando ficam ao lado da foto, no estilo Mínima. */
+    const val COLUNA = 286
     private const val BRANCO = 0xFFFFFFFF.toInt()
     private const val PRETO = 0xFF000000.toInt()
 
@@ -106,23 +108,48 @@ object Cartoes {
         val q = Layout.quadro(b, altura)
         val tinta = 0xFF23252B.toInt()
         val larg = (LARGURA - 2 * 120).toFloat()
-        val a = b.ficha.ajustes().joinToString(", ")
-        val c = listOfNotNull(b.ficha.camera, b.ficha.lente).filter { it.isNotBlank() }.joinToString(" + ")
+        val (a, c) = b.linhas()
         val y = (q.y + q.h).toFloat()
         if (a.isNotEmpty()) cabe(p, a, q.x.toFloat(), y + (if (c.isEmpty()) 150f else 112f), Fonte.MAO, 96f, larg, tinta)
         if (c.isNotEmpty()) cabe(p, c, q.x.toFloat(), y + (if (a.isEmpty()) 150f else 202f), Fonte.MAO, 70f, larg, 0xFF4A4C52.toInt())
     }
 
+    private class Linha(val texto: String, val fonte: Fonte, val tamanho: Float, val avanco: Float, val cor: Int)
+
     private fun minima(p: Pincel, b: Bloco, altura: Int) {
         val q = Layout.quadro(b, altura)
-        val x = minOf(q.x, LARGURA / 2).toFloat() // alinhado à borda da foto
-        val larg = LARGURA - 72 - x
         val f = b.ficha
-        var y = minOf(q.y + q.h + 92f, altura - 158f)
-        f.camera?.takeIf { it.isNotBlank() }?.let { cabe(p, it, x, y, Fonte.FORTE, 60f, larg, b.papel.tinta); y += 54f }
-        f.lente?.takeIf { it.isNotBlank() }?.let { cabe(p, it, x, y, Fonte.MEDIA, 38f, larg, b.papel.tintaFraca); y += 54f }
-        val a = f.ajustes()
-        if (a.isNotEmpty()) cabe(p, a.joinToString("   "), x, y, Fonte.MEDIA, 42f, larg, b.papel.tinta)
+        val tinta = b.papel.tinta; val fraca = b.papel.tintaFraca
+        val camera = f.camera.orEmpty(); val lente = f.lente.orEmpty()
+        if (b.lado == Lado.TOPO || b.lado == Lado.BAIXO) {
+            val l = listOf(
+                Linha(camera, Fonte.FORTE, 60f, 54f, tinta), Linha(lente, Fonte.MEDIA, 38f, 54f, fraca), Linha(f.ajustes().joinToString("   "), Fonte.MEDIA, 42f, 54f, tinta),
+            ).filter { it.texto.isNotBlank() }
+            if (l.isEmpty()) return
+            val x = minOf(q.x, LARGURA / 2).toFloat() // alinhado à borda da foto
+            var y = if (b.lado == Lado.BAIXO) minOf(q.y + q.h + 92f, altura - 158f) else q.y - 44f - l.drop(1).sumOf { it.avanco.toDouble() }.toFloat()
+            for (i in l) { cabe(p, i.texto, x, y, i.fonte, i.tamanho, LARGURA - 72 - x, i.cor); y += i.avanco }
+            return
+        }
+        // ao lado: uma informação por linha, terminando na altura da base da foto
+        val larg = COLUNA.toFloat()
+        val l = quebrar(p, camera, Fonte.FORTE, 54f, larg).map { Linha(it, Fonte.FORTE, 54f, 54f, tinta) } +
+            quebrar(p, lente, Fonte.MEDIA, 34f, larg).map { Linha(it, Fonte.MEDIA, 34f, 40f, fraca) } +
+            f.ajustes().mapIndexed { i, t -> Linha(t, Fonte.MEDIA, 42f, if (i == 0) 66f else 50f, tinta) }
+        if (l.isEmpty()) return
+        val total = l.drop(1).sumOf { it.avanco.toDouble() }.toFloat()
+        var y = minOf(maxOf(q.y + q.h - 4f - total, 116f), altura - 60f - total)
+        val x = if (b.lado == Lado.ESQUERDA) 72f else (b.slides * LARGURA - 72 - COLUNA).toFloat()
+        l.forEachIndexed { i, n -> if (i > 0) y += n.avanco; cabe(p, n.texto, x, y, n.fonte, n.tamanho, larg, n.cor) }
+    }
+
+    private fun quebrar(p: Pincel, s: String, f: Fonte, tam: Float, larg: Float): List<String> {
+        val linhas = ArrayList<String>()
+        for (palavra in s.split(' ').filter { it.isNotBlank() }) {
+            val junto = if (linhas.isEmpty()) palavra else linhas.last() + " " + palavra
+            if (linhas.isEmpty() || p.largura(junto, f, tam) > larg) linhas += palavra else linhas[linhas.lastIndex] = junto
+        }
+        return linhas
     }
 
     /** Escreve reduzindo a letra até caber na largura. */

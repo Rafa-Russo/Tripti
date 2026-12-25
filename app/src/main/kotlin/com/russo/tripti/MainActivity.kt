@@ -8,13 +8,17 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -55,6 +59,8 @@ class MainActivity : Activity() {
     private lateinit var projetos: Projetos
     private lateinit var atualizador: Atualizador
     private lateinit var inicio: Inicio
+    private lateinit var configuracoes: Configuracoes
+    private lateinit var prefs: Preferencias
     private lateinit var editor: View
     /** Projeto aberto no editor. Nulo quando a tela inicial está à mostra. */
     private var aberto: Salvo? = null
@@ -71,6 +77,7 @@ class MainActivity : Activity() {
         super.onCreate(estado)
         p = Pecas(this)
         projetos = Projetos(this)
+        prefs = Preferencias(this)
         atualizador = Atualizador(this)
         fotos = Fotos(contentResolver) { mesa.invalidate(); passador.invalidate(); if (aberto != null) painel.redesenhar() else inicio.redesenhar() }
         montarTela()
@@ -78,7 +85,7 @@ class MainActivity : Activity() {
         val volta = estado?.getString(ABERTO)?.let(projetos::abrir)
         if (volta != null) abrir(volta) else irParaInicio()
         if (estado == null) receber(intent)
-        inicio.postDelayed({ if (!isDestroyed) inicio.buscarSozinho() }, 4000)
+        inicio.postDelayed({ if (!isDestroyed) inicio.buscarVersao() }, 4000)
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); receber(i) }
@@ -92,7 +99,7 @@ class MainActivity : Activity() {
     @Deprecated("O gesto de voltar fecha a prévia, depois o projeto, depois o app")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
-        if (passador.visibility == View.VISIBLE) verPrevia(false) else if (aberto != null) irParaInicio() else super.onBackPressed()
+        if (configuracoes.visibility == View.VISIBLE) fecharConfiguracoes() else if (passador.visibility == View.VISIBLE) verPrevia(false) else if (aberto != null) irParaInicio() else super.onBackPressed()
     }
 
     // ---------- projetos ----------
@@ -104,7 +111,7 @@ class MainActivity : Activity() {
         escolhido = if (projeto.blocos.isEmpty()) -1 else 0
         desfazer.clear(); antesDoGesto = null
         passador.visibility = View.GONE
-        inicio.visibility = View.GONE; editor.visibility = View.VISIBLE
+        inicio.visibility = View.GONE; configuracoes.visibility = View.GONE; editor.visibility = View.VISIBLE
         mesa.mostrar(Projeto(), -1) // esquece a rolagem do projeto anterior
         atualizar()
     }
@@ -126,7 +133,10 @@ class MainActivity : Activity() {
 
     private fun comecar() { abrir(projetos.novo(projetos.listar().map { it.nome })) }
 
+    private fun fecharConfiguracoes() { configuracoes.visibility = View.GONE; inicio.mostrar(projetos.listar()) }
+
     private val acoesDoInicio = object : Inicio.Acoes {
+        override fun configurar() { configuracoes.mostrar(); configuracoes.visibility = View.VISIBLE }
         override fun novo() { comecar(); escolherFotos() }
         override fun novoLiso() { comecar(); porLiso(3) }
         override fun abrir(s: Salvo) = this@MainActivity.abrir(s)
@@ -259,19 +269,6 @@ class MainActivity : Activity() {
 
     private fun mudarSolta(f: (Solta) -> Solta) { val s = soltaAtual() ?: return; mudar(projeto.trocar(f(s))) }
 
-    private fun irAoCorte(direcao: Int) {
-        val s = soltaAtual() ?: return
-        val x = projeto.corteVizinho(projeto.centro(s), direcao) ?: return
-        mudarSolta { projeto.posicionar(it, x, it.y) }
-        mesa.irPara(x)
-    }
-
-    private fun mudarOrdem(frente: Boolean) {
-        val s = soltaAtual() ?: return
-        val resto = projeto.soltas.filter { it.id != s.id }
-        mudar(projeto.copy(soltas = if (frente) resto + s else listOf(s) + resto))
-    }
-
     /** O gesto inteiro vira um só passo no Desfazer. */
     private fun enquadrar(p: Projeto, soltou: Boolean) {
         val antes = antesDoGesto ?: projeto.also { antesDoGesto = it }
@@ -283,17 +280,74 @@ class MainActivity : Activity() {
         atualizar()
     }
 
-    private fun trocarLugar(d: Int) {
-        val j = escolhido + d
-        if (escolhido < 0 || j !in projeto.blocos.indices) return
-        mudar(projeto.comBlocos(projeto.blocos.toMutableList().also { val t = it[j]; it[j] = it[escolhido]; it[escolhido] = t }), j)
+    private fun reordenar(de: Int, para: Int) {
+        if (de !in projeto.blocos.indices || para !in projeto.blocos.indices) return
+        aprendeu(DICA_ORDEM)
+        solta = null
+        mudar(projeto.comBlocos(projeto.blocos.toMutableList().also { it.add(para, it.removeAt(de)) }), para)
     }
 
-    private fun remover() {
-        soltaAtual()?.let { s -> solta = null; mudar(projeto.copy(soltas = projeto.soltas.filter { it.id != s.id })); return }
-        if (escolhido < 0) return
-        val l = projeto.blocos.toMutableList().also { it.removeAt(escolhido) }
-        mudar(projeto.comBlocos(l), if (l.isEmpty()) -1 else minOf(escolhido, l.lastIndex))
+    private fun apagarBloco(i: Int) {
+        val b = projeto.blocos.getOrNull(i) ?: return
+        confirmar(if (b.liso) "Apagar este slide?" else "Apagar esta foto?", if (b.liso) "As fotos por cima dele ficam no slide ao lado." else "Ela sai do projeto e continua na galeria.") {
+            val j = projeto.blocos.indexOfFirst { it.id == b.id }
+            if (j < 0) return@confirmar
+            val l = projeto.blocos.toMutableList().also { it.removeAt(j) }
+            solta = null
+            mudar(projeto.comBlocos(l), if (l.isEmpty()) -1 else minOf(j, l.lastIndex))
+        }
+    }
+
+    private fun apagarSolta(id: Long) = confirmar("Apagar esta foto?", "Ela sai do projeto e continua na galeria.") {
+        solta = null
+        mudar(projeto.copy(soltas = projeto.soltas.filter { it.id != id }))
+    }
+
+    /** Pergunta antes de apagar, a não ser que a pessoa tenha pedido para não perguntar mais. */
+    private fun confirmar(titulo: String, detalhe: String, apagar: () -> Unit) {
+        if (!prefs.perguntarAntesDeApagar) { apagar(); return }
+        val nunca = CheckBox(this).apply { text = "Não perguntar de novo"; textSize = 15f; minHeight = dp(48) }
+        AlertDialog.Builder(this).setTitle(titulo).setMessage(detalhe)
+            .setView(FrameLayout(this).apply { setPadding(dp(18), dp(8), dp(18), 0); addView(nunca) })
+            .setPositiveButton("Apagar") { _, _ ->
+                if (nunca.isChecked) { prefs.perguntarAntesDeApagar = false; avisar("Para voltar a perguntar, abra Configurações na tela inicial.") }
+                apagar()
+            }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    /** Escreve uma linha da Polaroid. Os prontos só preenchem o campo, e tudo pode ser mudado antes de salvar. */
+    private fun editarLegenda(emCima: Boolean) {
+        val b = atual() ?: return
+        val l = b.linhas()
+        val campo = EditText(this).apply {
+            setText(if (emCima) l.cima else l.baixo); setSingleLine(); setSelection(text.length)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            filters = arrayOf(InputFilter.LengthFilter(60)); hint = "Escreva algo"; setHintTextColor(0xFF8A8A8A.toInt()); setTextColor(-1)
+            contentDescription = "Texto da linha"
+        }
+        var lugar = false
+        fun por(s: String) { campo.setText(s); campo.setSelection(campo.text.length); campo.requestFocus() }
+        val prontos = p.linha()
+        fun pronto(nome: String, acao: () -> Unit) = prontos.addView(botao(nome, acao = acao).apply { background = p.fundo(0xFF3A3A3A.toInt(), 22) }, LinearLayout.LayoutParams(-2, dp(42)).apply { marginEnd = dp(8) })
+        pronto("Local") { lugar = true; campo.hint = "Ex.: Paraty, RJ"; por(""); getSystemService(InputMethodManager::class.java).showSoftInput(campo, 0) }
+        b.ficha.textoDosAjustes().takeIf { it.isNotBlank() }?.let { t -> pronto("Configs") { lugar = false; por(t) } }
+        b.ficha.textoDoEquipamento().takeIf { it.isNotBlank() }?.let { t -> pronto("Câmera") { lugar = false; por(t) } }
+        for (t in prefs.lugares) pronto(t) { lugar = true; por(t) }
+        val coluna = p.coluna().apply {
+            setPadding(dp(22), dp(10), dp(22), 0); addView(campo)
+            addView(texto("Prontos para usar e editar", 13f, fraco).apply { setPadding(dp(2), dp(12), 0, dp(8)) })
+            addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(prontos) })
+        }
+        val d = AlertDialog.Builder(this).setTitle(if (emCima) "Linha de cima" else "Linha de baixo").setView(coluna)
+            .setPositiveButton("Salvar") { _, _ ->
+                val t = campo.text.toString().trim()
+                if (lugar) prefs.lembrarLugar(t)
+                mudarBloco { it.copy(legenda = it.linhas().let { n -> if (emCima) n.copy(cima = t) else n.copy(baixo = t) }) }
+            }
+            .setNegativeButton("Cancelar", null).create()
+        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        d.show(); campo.requestFocus()
     }
 
     private fun voltarAtras() {
@@ -391,6 +445,7 @@ class MainActivity : Activity() {
         mesa = Mesa(this, pintor).apply {
             aoEscolher = ::escolher
             aoEscolherSolta = ::escolherSolta
+            aoApagarSolta = ::apagarSolta
             aoMudar = ::enquadrar
         }
         passador = Passador(this, pintor).apply { visibility = View.GONE }
@@ -418,8 +473,9 @@ class MainActivity : Activity() {
             addView(barra, LinearLayout.LayoutParams(-1, -2)); addView(palco, LinearLayout.LayoutParams(-1, 0, 1f)); addView(painel, LinearLayout.LayoutParams(-1, -2))
         }
         inicio = Inicio(this, p, pintor, atualizador, acoesDoInicio)
+        configuracoes = Configuracoes(this, p, prefs, atualizador, ::fecharConfiguracoes).apply { visibility = View.GONE }
         val raiz = FrameLayout(this).apply {
-            setBackgroundColor(0xFF000000.toInt()); addView(editor, FrameLayout.LayoutParams(-1, -1)); addView(inicio, FrameLayout.LayoutParams(-1, -1))
+            setBackgroundColor(0xFF000000.toInt()); addView(editor, FrameLayout.LayoutParams(-1, -1)); addView(inicio, FrameLayout.LayoutParams(-1, -1)); addView(configuracoes, FrameLayout.LayoutParams(-1, -1))
             setOnApplyWindowInsetsListener { v, i ->
                 if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let { v.setPadding(it.left, it.top, it.right, it.bottom) }
                 else @Suppress("DEPRECATION") v.setPadding(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
@@ -468,10 +524,9 @@ class MainActivity : Activity() {
         override fun mudarBloco(f: (Bloco) -> Bloco) = this@MainActivity.mudarBloco(f)
         override fun mudarSolta(f: (Solta) -> Solta) = this@MainActivity.mudarSolta(f)
         override fun editarFicha() = this@MainActivity.editarFicha()
-        override fun trocarLugar(d: Int) = this@MainActivity.trocarLugar(d)
-        override fun irAoCorte(direcao: Int) = this@MainActivity.irAoCorte(direcao)
-        override fun mudarOrdem(frente: Boolean) = this@MainActivity.mudarOrdem(frente)
-        override fun remover() = this@MainActivity.remover()
+        override fun editarLegenda(emCima: Boolean) = this@MainActivity.editarLegenda(emCima)
+        override fun reordenar(de: Int, para: Int) = this@MainActivity.reordenar(de, para)
+        override fun apagar(i: Int) = apagarBloco(i)
     }
 
     // Cada dica some para sempre depois que a pessoa faz o gesto uma vez. Falta de pixel sempre avisa.
@@ -497,7 +552,9 @@ class MainActivity : Activity() {
             n >= 1 -> "Ela enche até ${if (n == 1) "1 slide" else "$n slides"}."
             else -> "Tente Moldura ou Mínima."
         }, true)
-        else dica(DICA_FOTO, "Arraste a foto para enquadrar e o fundo cinza para passar.")
+        else if (!dicas.getBoolean(DICA_FOTO, false)) dica(DICA_FOTO, "Arraste a foto para enquadrar e o fundo cinza para passar.")
+        else if (projeto.blocos.size > 1) dica(DICA_ORDEM, "Na fila de baixo, segure uma foto e arraste para mudar a ordem.")
+        else dizer(null, false)
     }
 
     private fun dizer(s: String?, alerta: Boolean) {
@@ -513,6 +570,7 @@ class MainActivity : Activity() {
         const val PEDIDO_FOTOS = 1
         const val DICA_FOTO = "enquadrar"
         const val DICA_SOLTA = "mover"
+        const val DICA_ORDEM = "ordem"
         const val MAX_SOLTAS = 30
         const val ABERTO = "aberto"
         val LOCAL: Locale = Locale.forLanguageTag("pt-BR")

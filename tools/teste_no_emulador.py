@@ -120,6 +120,40 @@ def rolagem():
     print("rolagem: ok")
 
 
+def quantas_fotos():
+    return len([x for x in tela() if re.match("^(Foto|Apagar Foto) \\d", x.get("content-desc") or "")])
+
+
+def fila():
+    """Arrastar muda a ordem; o primeiro toque mostra a lixeira e o segundo pergunta."""
+    a, b = centro(esperar("^(Apagar )?Foto 1")), centro(esperar("^(Apagar )?Foto 3"))
+    adb("shell", "input", "draganddrop", *map(str, (*a, b[0] + 30, b[1], 1800))); time.sleep(2)
+    captura("f1-ordem")
+    assert achar("^Foto 3, 3 slides$") is not None, "arrastar não levou a primeira foto para o fim"
+    tocar("^Desfazer$"); esperar("^Foto 1, 3 slides$")
+    tocar("^Foto 2,"); esperar("^Apagar Foto 2$"); captura("f2-lixeira")
+    tocar("^Apagar Foto 2$"); esperar("^Apagar esta foto\\?$"); captura("f3-pergunta"); tocar("(?i)^cancelar$")
+    assert quantas_fotos() == 3, "cancelar apagou"
+    tocar("^Apagar Foto 2$"); tocar("^Não perguntar de novo$"); tocar("(?i)^apagar$")
+    assert quantas_fotos() == 2, "não apagou"
+    tocar("^Desfazer$"); assert quantas_fotos() == 3, "desfazer não trouxe de volta"
+    tocar("^Foto 2,"); tocar("^Apagar Foto 2$")
+    assert quantas_fotos() == 2 and achar("^Apagar esta foto") is None, "perguntou de novo"
+    tocar("^Desfazer$"); print("fila: ok")
+
+
+def fichas():
+    tocar("^Foto 2,"); tocar("^Aba Estilo$"); tocar("^Estilo Mínima$"); tocar("^Aba Dados$")
+    for l in ("Topo", "Direita", "Esquerda"):
+        tocar(f"^{l}$"); captura(f"f4-{l.lower()}")
+    tocar("^Aba Estilo$"); tocar("^Estilo Polaroid$"); tocar("^Aba Texto$"); captura("f5-texto")
+    tocar("^Editar linha de cima"); tocar("^Local$"); adb("shell", "input", "text", "Paraty,%sRJ"); time.sleep(1); captura("f6-escrever")
+    tocar("(?i)^salvar$"); esperar("^Editar linha de cima: Paraty, RJ$")
+    tocar("^Editar linha de baixo"); tocar("^Configs$"); tocar("(?i)^salvar$"); captura("f7-polaroid")
+    assert achar("^Editar linha de baixo: 30mm, f/1.8, 1/250s, ISO 400$") is not None, "Configs não preencheu"
+    print("fichas: ok")
+
+
 def soltas():
     """Fundo liso com duas fotos soltas sobre os cortes: exporta, arrasta uma, desfaz e confere que o projeto guarda tudo."""
     adb("shell", "content", "delete", "--uri", "content://media/external/images/media", "--where", "\"_display_name LIKE 'tripti-%'\"", ok=True)
@@ -134,15 +168,16 @@ def soltas():
     for p in l[:-3]:
         p.unlink()
     antes = mesa()
-    tocar("^Aba Posição$"); tocar("^Corte antes$"); captura("s3-corte-anterior")
-    assert mesa() != antes, "a foto não foi para o corte anterior"
-    # a foto fica no meio da tela, na parte de cima da mesa
-    antes = mesa(); arrastar(540, 700, 700, 1150, 700); captura("s4-arrastou")
-    assert mesa() != antes and achar("^Aba Borda$") is not None, "a foto solta não se moveu"
+    # segurar perto da borda leva a foto para o slide vizinho
+    arrastar(540, 700, 40, 760, 3500); captura("s3-borda-da-tela")
+    assert mesa() != antes, "a foto não andou"
+    tocar("^Desfazer$"); antes = mesa()
+    adb("shell", "input", "tap", "743", "515"); time.sleep(1.5); captura("s4-apagada")
+    assert achar("^Aba Borda$") is None, "a lixeira da foto por cima não apagou"
+    tocar("^Desfazer$")
     antes = mesa(); arrastar(150, 340, 400, 340, 700)
     assert mesa() != antes, "arrastar o fundo com uma foto solta escolhida não rolou"
-    for _ in range(2):
-        tocar("^Desfazer$")
+    tocar("^Desfazer$")
     time.sleep(1)
     tocar("^Prévia$"); captura("s5-previa"); tocar("^Voltar a editar$")
     tocar("^Voltar aos projetos$"); time.sleep(2); captura("s6-lista")
@@ -161,13 +196,14 @@ def atualizar():
     adb("uninstall", APP, ok=True)
     adb("install", outra)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-    esperar(r"^Versão [\d.]+ disponível$"); captura("u1-aviso")  # busca sozinha depois de 4 s
+    esperar("^Configurações, há uma versão nova$"); captura("u0-ponto")  # busca sozinha depois de 4 s
+    tocar("^Configurações"); esperar(r"^Versão [\d.]+ disponível$"); captura("u1-aviso")
     tocar("^Atualizar$"); esperar("não foi assinada pela mesma chave", 90); captura("u2-recusada")
     assert versao() == "0.0.9"
     adb("uninstall", APP); adb("install", certa)
     adb("shell", "appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow")
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-    tocar("^Buscar atualização$"); esperar("(?i)update this app|atualizar este app", 90); captura("u3-instalador")
+    esperar("há uma versão nova$"); tocar("^Configurações"); tocar("^Atualizar$"); esperar("(?i)update this app|atualizar este app", 90); captura("u3-instalador")
     tocar("(?i)^(update|atualizar)$")
     fim = time.time() + 60
     while versao() == "0.0.9" and time.time() < fim:
@@ -210,9 +246,10 @@ def main():
     for i, e in enumerate(("Moldura", "Mínima", "Polaroid", "Visor")):
         tocar(f"^Estilo {e}$")
         captura(f"5-{i + 1}-{e.lower().replace('í', 'i')}")
-    tocar("^Aba Fundo$"); captura("6a-fundo"); tocar("^Aba Posição$"); captura("6b-posicao"); tocar("^Aba Dados$"); captura("6c-dados"); tocar("^Editar dados da câmera$")
+    tocar("^Aba Fundo$"); captura("6a-fundo"); tocar("^Aba Dados$"); captura("6c-dados"); tocar("^Editar dados da câmera$")
     captura("6-dados")
     tocar("^(Cancelar|CANCELAR)$")
+    fila(); fichas()
     tocar("^Foto 3,"); tocar("^Aba Estilo$"); tocar("^Estilo Moldura$")
     tocar("^Foto 1,"); tocar("^Prévia$")
     captura("7-previa")
@@ -250,6 +287,9 @@ def main():
     tocar("^Abrir Post de"); time.sleep(3); captura("15-reaberto")
     n = len([x for x in tela() if (x.get("content-desc") or "").startswith("Foto ")])
     assert n == 3, f"o primeiro projeto voltou com {n} fotos"
+    tocar("^Voltar aos projetos$"); tocar("^Configurações$"); captura("c1-configuracoes")
+    chave = esperar("^Perguntar antes de apagar$"); assert chave.get("checked") == "false", "a escolha de não perguntar não foi guardada"
+    tocar("^Voltar aos projetos$"); tocar("^Abrir Post de"); time.sleep(2)
     print("projetos: ok")
     adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "slides"))
     log = adb("logcat", "-d")
