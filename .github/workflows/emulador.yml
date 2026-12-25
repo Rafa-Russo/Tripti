@@ -1,0 +1,51 @@
+name: Testar no emulador
+
+on:
+  push:
+    branches: [main, 'feat/**']
+    paths: ['app/**', 'core/src/main/**', 'tools/teste_no_emulador.py', '.github/workflows/emulador.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Compilar
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Ligar o Android
+        env:
+          IMAGEM: system-images;android-35;google_apis;x86_64
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$SDK/sdkmanager" --install "$IMAGEM" emulator platform-tools > /dev/null
+          echo no | "$SDK/avdmanager" create avd -n teste -k "$IMAGEM" -d pixel_6 --force
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd teste -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > /tmp/emulador.log 2>&1 &
+          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 15
+
+      - name: Usar o app
+        run: python3 tools/teste_no_emulador.py app/build/outputs/apk/release/app-release.apk capturas
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: capturas
+          path: capturas
