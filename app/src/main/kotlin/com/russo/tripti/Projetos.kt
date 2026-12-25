@@ -2,12 +2,14 @@ package com.russo.tripti
 
 import android.content.Context
 import com.russo.tripti.core.Bloco
+import com.russo.tripti.core.Borda
 import com.russo.tripti.core.Estilo
 import com.russo.tripti.core.Ficha
 import com.russo.tripti.core.Formato
 import com.russo.tripti.core.Nomeador
 import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
+import com.russo.tripti.core.Solta
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -46,8 +48,9 @@ class Projetos(ctx: Context) {
     /** Grava ao lado e só depois troca, para uma queda no meio não estragar o projeto. */
     fun salvar(s: Salvo): Boolean = runCatching {
         val p = s.projeto
-        val j = JSONObject().put("versao", 2).put("nome", s.nome).put("mudou", s.mudou).put("formato", p.formato.name)
+        val j = JSONObject().put("versao", 3).put("nome", s.nome).put("mudou", s.mudou).put("formato", p.formato.name)
             .put("blocos", JSONArray().apply { p.blocos.forEach { put(gravar(it)) } })
+            .put("soltas", JSONArray().apply { p.soltas.forEach { put(gravar(it)) } })
         val tmp = File(pasta, "${s.id}.tmp")
         tmp.writeText(j.toString())
         tmp.renameTo(File(pasta, "${s.id}.json"))
@@ -63,8 +66,18 @@ class Projetos(ctx: Context) {
 
     private fun lerProjeto(j: JSONObject): Projeto {
         val a = j.getJSONArray("blocos")
-        return Projeto(Formato.valueOf(j.getString("formato")), List(a.length()) { ler(a.getJSONObject(it)) })
+        val s = j.optJSONArray("soltas") ?: JSONArray() // projetos até a 0.2.0 não tinham
+        return Projeto(Formato.valueOf(j.getString("formato")), List(a.length()) { ler(a.getJSONObject(it)) }, List(s.length()) { lerSolta(s.getJSONObject(it)) })
     }
+
+    private fun gravar(s: Solta) = JSONObject()
+        .put("id", s.id).put("uri", s.uri).put("w", s.fotoW).put("h", s.fotoH).put("ancora", s.ancora)
+        .put("x", s.x).put("y", s.y).put("largura", s.largura).put("borda", s.borda.name)
+
+    private fun lerSolta(j: JSONObject) = Solta(
+        j.getLong("id"), j.getString("uri"), j.getInt("w"), j.getInt("h"), j.getLong("ancora"),
+        j.getDouble("x"), j.getDouble("y"), j.getDouble("largura"), Borda.valueOf(j.getString("borda")),
+    )
 
     private fun gravar(b: Bloco) = JSONObject()
         .put("id", b.id).put("uri", b.uri).put("w", b.fotoW).put("h", b.fotoH).put("slides", b.slides)

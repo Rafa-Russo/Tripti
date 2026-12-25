@@ -13,6 +13,7 @@ import android.widget.ScrollView
 class Inicio(private val tela: Activity, private val p: Pecas, private val pintor: PintorDePrevia, private val at: Atualizador, private val acoes: Acoes) : LinearLayout(tela) {
     interface Acoes {
         fun novo()
+        fun novoLiso()
         fun abrir(s: Salvo)
         fun renomear(s: Salvo)
         fun duplicar(s: Salvo)
@@ -39,7 +40,15 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
     private fun montar() {
         topo.removeAllViews(); lista.removeAllViews()
         if (salvos.isNotEmpty()) {
-            topo.addView(p.titulo("Projetos", 28f)); topo.addView(p.folga()); topo.addView(p.botao("Novo", cheio = true) { acoes.novo() })
+            topo.addView(p.titulo("Projetos", 28f)); topo.addView(p.folga()); 
+            topo.addView(p.botao("Novo", cheio = true) {}.apply {
+                setOnClickListener { v ->
+                    PopupMenu(tela, v).apply {
+                        menu.add("Com fotos").setOnMenuItemClickListener { acoes.novo(); true }
+                        menu.add("Com fundo liso").setOnMenuItemClickListener { acoes.novoLiso(); true }
+                    }.show()
+                }
+            })
         }
         if (at.avisar) lista.addView(cartaoDeVersao())
         if (salvos.isEmpty()) lista.addView(vazio(), LayoutParams(-1, 0, 1f)) else salvos.forEach { lista.addView(item(it)) }
@@ -55,6 +64,7 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
         addView(p.titulo("Monte um carrossel sem perder qualidade", 30f))
         addView(p.texto("Cada foto pode ocupar um ou vários slides seguidos. Os originais não são alterados.", 16f, Pecas.BRANCO).apply { setPadding(0, p.dp(12), 0, p.dp(24)) })
         addView(p.botao("Escolher fotos", cheio = true) { acoes.novo() })
+        addView(p.botao("Começar com fundo liso") { acoes.novoLiso() }.apply { setPadding(0, 0, p.dp(14), 0) })
     }
 
     private fun item(s: Salvo): View {

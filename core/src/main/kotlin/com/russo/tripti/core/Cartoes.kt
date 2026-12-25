@@ -31,6 +31,7 @@ object Cartoes {
     fun fundo(p: Pincel, b: Bloco, altura: Int) {
         val w = (b.slides * LARGURA).toFloat()
         val h = altura.toFloat()
+        if (b.liso) { p.retangulo(0f, 0f, w, h, b.papel.cor); return }
         p.retangulo(0f, 0f, w, h, if (b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA) PRETO else b.papel.cor)
         if (b.estilo == Estilo.POLAROID) {
             // o papel da polaroid é sempre branco; o fundo escolhido aparece em volta
@@ -44,12 +45,19 @@ object Cartoes {
 
     /** Marcas e textos, desenhados depois da foto. */
     fun frente(p: Pincel, b: Bloco, altura: Int) {
+        if (b.liso) return
         when (b.estilo) {
             Estilo.VISOR -> visor(p, b, altura)
             Estilo.POLAROID -> polaroid(p, b, altura)
             Estilo.MINIMA -> minima(p, b, altura)
             else -> Unit
         }
+    }
+
+    /** Borda de uma foto solta, desenhada antes dela. */
+    fun borda(p: Pincel, s: Solta, q: Ret) {
+        val m = Layout.borda(s)
+        if (m > 0) p.retangulo((q.x - m).toFloat(), (q.y - m).toFloat(), (q.w + 2 * m).toFloat(), (q.h + 2 * m).toFloat(), s.borda.cor)
     }
 
     private fun visor(p: Pincel, b: Bloco, altura: Int) {

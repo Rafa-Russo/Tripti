@@ -6,7 +6,9 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.RectF
 import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
@@ -16,6 +18,7 @@ import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
 import com.russo.tripti.core.Projeto
+import com.russo.tripti.core.Solta
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -28,17 +31,20 @@ const val COR_FILME = 0xFFFFC533.toInt()
 /**
  * O carrossel aberto sobre a mesa. Arrastar o fundo passa pelas fotos, e a que ficar no meio vira a escolhida,
  * sem puxar a tela de volta. Na escolhida, arrastar e pinçar enquadram. Toque centraliza.
+ * Com uma foto solta escolhida, arrastar move e pinçar muda o tamanho.
  */
 @SuppressLint("ViewConstructor")
 class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     var projeto = Projeto(); private set
     var escolhido = -1; private set
+    /** Foto solta escolhida, ou nulo quando a escolhida é um bloco. */
+    var solta: Long? = null; private set
     var aoEscolher: (Int) -> Unit = {}
+    var aoEscolherSolta: (Long) -> Unit = {}
     /** Chamado a cada movimento; o segundo valor avisa quando o dedo soltou. */
-    var aoEnquadrar: (Bloco, Boolean) -> Unit = { _, _ -> }
+    var aoMudar: (Projeto, Boolean) -> Unit = { _, _ -> }
 
     private val dp = resources.displayMetrics.density
-    private val vao = 8 * dp
     private var escala = 0.1f
     private var rolagem = 0f
     private var animacao: ValueAnimator? = null
@@ -51,17 +57,20 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     private var rolou = false
     private var voando = false
     private var tocouFoto = false
+    private var livreX = 0.0
+    private var livreY = 0.0
+    private var ima = false to false
 
-    fun mostrar(p: Projeto, i: Int) {
+    fun mostrar(p: Projeto, i: Int, s: Long? = null) {
         val mudouLugar = i != escolhido || p.formato != projeto.formato || p.blocos.map { it.id to it.slides } != projeto.blocos.map { it.id to it.slides }
-        projeto = p; escolhido = i
+        projeto = p; escolhido = i; solta = s
         if (mudouLugar) centralizar(animar = isLaidOut)
         invalidate()
     }
 
     private fun largura(b: Bloco, e: Float = escala) = b.slides * LARGURA * e
-    private fun inicio(i: Int, e: Float = escala): Float { var x = 0f; for (k in 0 until i) x += largura(projeto.blocos[k], e) + vao; return x }
-    private fun total(e: Float = escala) = inicio(projeto.blocos.size, e) - vao
+    private fun inicio(i: Int, e: Float = escala): Float { var x = 0f; for (k in 0 until i) x += largura(projeto.blocos[k], e); return x }
+    private fun total(e: Float = escala) = inicio(projeto.blocos.size, e)
     private fun topo() = (height - projeto.formato.altura * escala) / 2
 
     /** Escala em que a foto escolhida cabe inteira, por mais slides que ela ocupe. */
@@ -81,12 +90,24 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
 
     private fun limitar(x: Float, e: Float): Float { val (a, b) = limites(e); return x.coerceIn(a, max(a, b)) }
 
+    /** Centro do que está à vista, em pixels finais contados do começo do carrossel. */
+    fun centroVisivel(): Double = if (escala <= 0) 0.0 else ((rolagem + width / 2f) / escala).toDouble()
+
+    /** Rola até a posição pedida, em pixels finais. */
+    fun irPara(x: Double) {
+        if (width == 0 || projeto.blocos.isEmpty()) return
+        inercia.forceFinished(true); animacao?.cancel(); voando = false
+        val r0 = rolagem; val r1 = limitar((x * escala).toFloat() - width / 2f, escala)
+        if (!ValueAnimator.areAnimatorsEnabled()) { rolagem = r1; invalidate(); return }
+        animacao = ValueAnimator.ofFloat(r0, r1).apply { duration = 220; interpolator = DecelerateInterpolator(); addUpdateListener { rolagem = it.animatedValue as Float; invalidate() }; start() }
+    }
+
     /** A rolagem parou: a foto no meio da tela vira a escolhida e nada se move. */
     private fun parou() {
         voando = false
         val c = rolagem + width / 2f
         val i = projeto.blocos.indices.minByOrNull { val a = inicio(it); max(0f, max(a - c, c - a - largura(projeto.blocos[it]))) } ?: return
-        if (i != escolhido) { escolhido = i; invalidate(); aoEscolher(i) }
+        if (i != escolhido) { escolhido = i; solta = null; invalidate(); aoEscolher(i) }
     }
 
     private fun centralizar(animar: Boolean) {
@@ -114,33 +135,60 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         c.drawColor(COR_MESA)
-        val h = projeto.formato.altura; val y = topo()
-        var x = -rolagem
-        projeto.blocos.forEachIndexed { i, b ->
-            val w = largura(b)
-            if (x + w > 0 && x < width) {
-                pintor.bloco(c, b, h, x, y, escala)
-                for (k in 1 until b.slides) {
-                    val cx = x + k * LARGURA * escala
-                    c.drawLine(cx, y, cx, y + h * escala, corteSombra); c.drawLine(cx, y, cx, y + h * escala, corte)
-                }
-                if (i == escolhido) { val m = borda.strokeWidth / 2; c.drawRect(x - m, y - m, x + w + m, y + h * escala + m, borda) }
-            }
-            x += w + vao
+        val h = projeto.formato.altura * escala; val y = topo()
+        pintor.carrossel(c, projeto, -rolagem, y, escala, width.toFloat())
+        for (k in 1 until projeto.slides) {
+            val cx = k * LARGURA * escala - rolagem
+            if (cx < 0 || cx > width) continue
+            c.drawLine(cx, y, cx, y + h, corteSombra); c.drawLine(cx, y, cx, y + h, corte)
+        }
+        val m = borda.strokeWidth / 2
+        val s = projeto.soltas.firstOrNull { it.id == solta }
+        if (s != null) {
+            val r = naTela(s)
+            c.drawRect(r.left - m, r.top - m, r.right + m, r.bottom + m, borda)
+            if (mexeu && ima.first) c.drawLine(r.centerX(), y, r.centerX(), y + h, borda)
+            if (mexeu && ima.second) c.drawLine(max(0f, -rolagem), r.centerY(), min(width.toFloat(), total() - rolagem), r.centerY(), borda)
+        } else projeto.blocos.getOrNull(escolhido)?.let { b ->
+            val x = inicio(escolhido) - rolagem
+            c.drawRect(x - m, y - m, x + largura(b) + m, y + h + m, borda)
         }
     }
+
+    private fun naTela(s: Solta): RectF {
+        val q = Layout.quadro(projeto, s); val m = Layout.borda(s); val y = topo()
+        return RectF((q.x - m) * escala - rolagem, (q.y - m) * escala + y, (q.x + q.w + m) * escala - rolagem, (q.y + q.h + m) * escala + y)
+    }
+
+    /** Foto solta sob o dedo, da mais da frente para a mais de trás. */
+    private fun soltaEm(x: Float, y: Float): Solta? = projeto.soltas.lastOrNull { naTela(it).contains(x, y) }
 
     private fun em(x: Float, y: Float): Int {
         if (y < topo() || y > topo() + projeto.formato.altura * escala) return -1
         return projeto.blocos.indices.firstOrNull { val a = inicio(it) - rolagem; x >= a && x <= a + largura(projeto.blocos[it]) } ?: -1
     }
 
+    private fun moverSolta(s: Solta, dx: Float, dy: Float, fator: Float) {
+        if (!mexeu) { livreX = projeto.centro(s); livreY = s.y }
+        // a posição livre do dedo é guardada à parte: sem isso o ímã nunca mais soltaria a foto
+        livreX = (livreX + dx / escala).coerceIn(0.0, projeto.larguraTotal.toDouble())
+        livreY = (livreY + dy / escala).coerceIn(0.0, projeto.formato.altura.toDouble())
+        val (x, y) = Layout.ima(projeto, livreX, livreY, (9 * dp / escala).toDouble())
+        val agora = (x != livreX) to (y != livreY)
+        if ((agora.first && !ima.first) || (agora.second && !ima.second)) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        ima = agora; mexeu = true
+        projeto = projeto.trocar(projeto.posicionar(Layout.redimensionar(s, fator.toDouble()), x, y))
+        aoMudar(projeto, false)
+        invalidate()
+    }
+
     private fun mover(dx: Float, dy: Float, fator: Float = 1f) {
-        val b = projeto.blocos.getOrNull(escolhido) ?: return
+        projeto.soltas.firstOrNull { it.id == solta }?.let { moverSolta(it, dx, dy, fator); return }
+        val b = projeto.blocos.getOrNull(escolhido)?.takeIf { !it.liso } ?: return
         val n = Layout.mover(b, projeto.formato.altura, (dx / escala).toDouble(), (dy / escala).toDouble(), fator.toDouble())
         mexeu = true
         projeto = projeto.copy(blocos = projeto.blocos.toMutableList().also { it[escolhido] = n })
-        aoEnquadrar(n, false)
+        aoMudar(projeto, false)
         invalidate()
     }
 
@@ -151,25 +199,27 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             animacao = null
             rolou = voando; voando = false; tocouFoto = false
             inercia.forceFinished(true)
-            enquadrando = escolhido >= 0 && em(e.x, e.y) == escolhido
+            val s = soltaEm(e.x, e.y)
+            enquadrando = if (solta != null) s?.id == solta else s == null && escolhido >= 0 && em(e.x, e.y) == escolhido
             return true
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
+            soltaEm(e.x, e.y)?.let { tocouFoto = true; if (it.id != solta) aoEscolherSolta(it.id); return true }
             val i = em(e.x, e.y)
             if (i < 0) return true
             tocouFoto = true
-            if (i != escolhido) aoEscolher(i) else centralizar(animar = true)
+            if (i != escolhido || solta != null) aoEscolher(i) else centralizar(animar = true)
             return true
         }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             if (pinca.isInProgress) return true
             val b = projeto.blocos.getOrNull(escolhido)
-            if (enquadrando && b != null && !mexeu) {
+            if (enquadrando && solta == null && b != null && !mexeu) {
                 // sem folga na direção do dedo, o gesto rola o carrossel em vez de não fazer nada
                 val r = Layout.recorte(b, projeto.formato.altura)
-                val folgaX = b.fotoW - r.w > 1; val folgaY = b.fotoH - r.h > 1
+                val folgaX = !b.liso && b.fotoW - r.w > 1; val folgaY = !b.liso && b.fotoH - r.h > 1
                 if (if (abs(dx) > abs(dy)) !folgaX else !folgaY) enquadrando = false
             }
             if (enquadrando) mover(-dx, -dy) else { rolou = true; rolagem = limitar(rolagem + dx, escala); invalidate() }
@@ -188,7 +238,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
 
     private val pinca: ScaleGestureDetector = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         private var fx = 0f; private var fy = 0f
-        override fun onScaleBegin(d: ScaleGestureDetector): Boolean { fx = d.focusX; fy = d.focusY; return escolhido >= 0 }
+        override fun onScaleBegin(d: ScaleGestureDetector): Boolean { fx = d.focusX; fy = d.focusY; return escolhido >= 0 || solta != null }
         override fun onScale(d: ScaleGestureDetector): Boolean { mover(d.focusX - fx, d.focusY - fy, d.scaleFactor); fx = d.focusX; fy = d.focusY; return true }
     }).apply { isQuickScaleEnabled = false }
 
@@ -198,9 +248,9 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         pinca.onTouchEvent(e)
         gestos.onTouchEvent(e)
         if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
-            if (mexeu) projeto.blocos.getOrNull(escolhido)?.let { aoEnquadrar(it, true) }
+            if (mexeu) { mexeu = false; aoMudar(projeto, true); invalidate() }
             else if (rolou && !voando && !tocouFoto) parou()
-            mexeu = false; rolou = false
+            mexeu = false; rolou = false; ima = false to false
         }
         return true
     }
@@ -255,12 +305,7 @@ class Passador(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         val h = projeto.formato.altura
         val e = width / LARGURA.toFloat()
         val y = max(0f, (height - h * e) / 2 - 12 * dp)
-        var x = -posicao * width
-        for (b in projeto.blocos) {
-            val w = b.slides * width.toFloat()
-            if (x + w > 0 && x < width) pintor.bloco(c, b, h, x, y, e)
-            x += w
-        }
+        pintor.carrossel(c, projeto, -posicao * width, y, e, width.toFloat())
         val n = projeto.slides; val atual = posicao.roundToInt()
         bola.color = 0xB3000000.toInt()
         c.drawRoundRect(width - 60 * dp, y + 12 * dp, width - 12 * dp, y + 40 * dp, 14 * dp, 14 * dp, bola)
@@ -279,14 +324,8 @@ class Capa(ctx: Context, private val pintor: PintorDePrevia, private val projeto
     override fun onDraw(c: Canvas) {
         c.drawColor(COR_MESA)
         val e = height / projeto.formato.altura.toFloat()
+        pintor.carrossel(c, projeto, 0f, 0f, e, width.toFloat(), leve = true)
         val v = resources.displayMetrics.density * 2
-        var x = 0f
-        for (b in projeto.blocos) {
-            if (x >= width) break
-            pintor.bloco(c, b, projeto.formato.altura, x, 0f, e, leve = true)
-            x += b.slides * LARGURA * e
-            c.drawRect(x, 0f, x + v, height.toFloat(), corte)
-            x += v
-        }
+        for (k in 1..projeto.slides) { val x = k * LARGURA * e; if (x < width) c.drawRect(x - v / 2, 0f, x + v / 2, height.toFloat(), corte) }
     }
 }

@@ -61,7 +61,7 @@ fun main() {
     }
 
     teste("slides encaixam na emenda") {
-        val b = Bloco(1, "", foto.width, foto.height, slides = 3)
+        val b = Bloco(1, "f", foto.width, foto.height, slides = 3)
         val h = 1440; val r = Layout.recorte(b, h)
         val tudo = Redutor.reduzir(fonte, 1, r, 3 * LARGURA, h)
         var mx = 0
@@ -118,7 +118,7 @@ fun main() {
     teste("recorte nunca sai da foto") {
         val rnd = Random(3)
         repeat(20000) {
-            var b = Bloco(1, "", rnd.nextInt(40, 9000), rnd.nextInt(40, 9000), rnd.nextInt(1, 21), Estilo.entries.random(rnd))
+            var b = Bloco(1, "f", rnd.nextInt(40, 9000), rnd.nextInt(40, 9000), rnd.nextInt(1, 21), Estilo.entries.random(rnd))
             val h = Formato.entries.random(rnd).altura
             repeat(3) { b = Layout.mover(b, h, rnd.nextDouble(-3000.0, 3000.0), rnd.nextDouble(-3000.0, 3000.0), rnd.nextDouble(.3, 3.0)) }
             val r = Layout.recorte(b, h); val q = Layout.quadro(b, h)
@@ -130,9 +130,9 @@ fun main() {
     }
 
     teste("aviso de falta de pixel") {
-        val g = Bloco(1, "", 6000, 4000)
+        val g = Bloco(1, "f", 6000, 4000)
         exige(Layout.slidesSemAmpliar(g, 1440) == 5) { "6000 px: ${Layout.slidesSemAmpliar(g, 1440)}" }
-        val hd = Bloco(1, "", 1920, 1080)
+        val hd = Bloco(1, "f", 1920, 1080)
         exige(Layout.faltaPixel(hd, 1440)) { "1920 x 1080 em tela cheia precisa avisar" }
         exige(!Layout.faltaPixel(hd.copy(estilo = Estilo.MOLDURA), 1440)) { "na moldura cabe" }
         "6000 px enche 5 slides"
@@ -158,6 +158,55 @@ fun main() {
         val rnd = Random(5); val a = arq.readBytes().copyOf(4096)
         repeat(20000) { val c = a.copyOf(rnd.nextInt(0, a.size)); repeat(8) { if (c.isNotEmpty()) c[rnd.nextInt(minOf(c.size, 400))] = rnd.nextInt().toByte() }; Exif.ler(c) }
         "20 mil arquivos corrompidos"
+    }
+
+    teste("foto solta atravessa o corte sem emenda") {
+        val h = 1440
+        var p = Projeto(blocos = listOf(Bloco.liso(1, 2), Bloco(2, "a", foto.width, foto.height)))
+        // uma em cada tipo de corte: dentro do bloco liso, entre blocos, e saindo por cima e pela ponta
+        p = p.copy(soltas = listOf(
+            p.posicionar(Solta(10, "a", foto.width, foto.height, 1, 0.0, 0.0, 761.0, Borda.BRANCA), 1080.0, 500.0),
+            p.posicionar(Solta(11, "a", foto.width, foto.height, 1, 0.0, 0.0, 700.0, Borda.PRETA), 2160.0, 1000.0),
+            p.posicionar(Solta(12, "a", foto.width, foto.height, 1, 0.0, 0.0, 900.0), 3240.0, 10.0),
+        ))
+        val tiras = (0..2).map { n -> TelaJava(h, 0).also { Montador.slide(p, n, { Montador.Aberta(fonte, 1) }, it, it::origem) }.img }
+        var mx = 0; var vistos = 0
+        for (s in p.soltas) {
+            val q = Layout.quadro(p, s)
+            val inteira = Redutor.reduzir(fonte, 1, Recorte(0.0, 0.0, foto.width.toDouble(), foto.height.toDouble()), q.w, q.h)
+            for (y in 0 until q.h) for (x in 0 until q.w) {
+                val gx = q.x + x; val gy = q.y + y
+                if (gx !in 0 until 3 * LARGURA || gy !in 0 until h) continue
+                val e = inteira[y * q.w + x]; val o = tiras[gx / LARGURA].getRGB(gx % LARGURA, gy); vistos++
+                for (d in intArrayOf(0, 8, 16)) mx = maxOf(mx, abs((e shr d and 255) - (o shr d and 255)))
+            }
+        }
+        exige(mx <= 1) { "diferença $mx" }
+        exige(tiras[0].getRGB(5, 5) == -1) { "fundo liso" }
+        "$vistos pixels conferidos, diferença máxima $mx"
+    }
+
+    teste("foto solta acompanha o bloco e nunca sai do carrossel") {
+        val a = Bloco.liso(1, 2); val b = Bloco(2, "a", 1800, 1200); val c = Bloco(3, "b", 1800, 1200, 3)
+        val p0 = Projeto(blocos = listOf(a, b, c))
+        val p = p0.copy(soltas = listOf(p0.posicionar(Solta(9, "s", 800, 600, 1, 0.0, 0.0, 500.0), 2500.0, 700.0)))
+        exige(p.soltas[0].ancora == 2L && p.centro(p.soltas[0]) == 2500.0) { "presa ao bloco errado: ${p.soltas[0]}" }
+        p.comBlocos(listOf(b, a, c)).let { exige(it.centro(it.soltas[0]) == 340.0) { "não acompanhou a troca de ordem" } }
+        p.comBlocos(listOf(a, c)).let { exige(it.centro(it.soltas[0]) == 2500.0 && it.soltas[0].ancora == 3L) { "mudou de lugar ao remover o bloco" } }
+        exige(p.comBlocos(emptyList()).soltas.isEmpty()) { "sobrou foto sem bloco" }
+        exige(p.corteVizinho(1080.0, 1) == 2160.0 && p.corteVizinho(1080.0, -1) == null && p.corteVizinho(5400.0, 1) == null) { "corte vizinho" }
+        exige(Layout.ima(p, 1085.0, 725.0, 10.0) == (1080.0 to 720.0) && Layout.ima(p, 1200.0, 600.0, 10.0) == (1200.0 to 600.0)) { "ímã" }
+        val rnd = Random(8); var q = p
+        repeat(20000) {
+            q = when (rnd.nextInt(4)) {
+                0 -> q.comBlocos(q.blocos.shuffled(rnd))
+                1 -> q.comBlocos(q.blocos.map { it.copy(slides = rnd.nextInt(1, 5)) })
+                2 -> q.comFormato(Formato.entries.random(rnd))
+                else -> q.trocar(q.posicionar(q.soltas[0], rnd.nextDouble(-900.0, 20000.0), rnd.nextDouble(-900.0, 3000.0)))
+            }
+            val x = q.centro(q.soltas[0]); exige(x >= 0 && x <= q.larguraTotal && q.soltas[0].y in 0.0..q.formato.altura.toDouble()) { "fora: $x" }
+        }
+        "20 mil mudanças"
     }
 
     teste("só aceita atualização legítima") {
@@ -193,7 +242,7 @@ fun main() {
     teste("ficha comprida cabe no slide") {
         val f = Ficha("Fabricante Modelo Comprido Mark III", "Objetiva 100-400mm F4.5-6.3 DG DN OS Contemporary", "400mm", "f/6.3", "1/8000s", "ISO 102400", -1.0)
         for (e in Estilo.entries) for (n in listOf(1, 3)) {
-            val b = Bloco(1, "", 1800, 1200, n, e, ficha = f)
+            val b = Bloco(1, "f", 1800, 1200, n, e, ficha = f)
             var x2 = 0f
             val t = TelaJava(1350, 0)
             Cartoes.frente(object : Pincel by t {
@@ -209,7 +258,7 @@ fun main() {
 
     teste("tempo de um slide a partir de 24 MP") {
         val g = FonteMemoria(IntArray(6000 * 4000) { it * 31 or (255 shl 24) }, 6000, 4000)
-        val b = Bloco(1, "", 6000, 4000); repeat(2) { Montador.slide(b, 0, 1440, g, 1, TelaJava(1440, 0)) }
+        val b = Bloco(1, "f", 6000, 4000); repeat(2) { Montador.slide(b, 0, 1440, g, 1, TelaJava(1440, 0)) }
         val t0 = System.nanoTime(); val t = TelaJava(1440, 0); Montador.slide(b, 0, 1440, g, 1, t); val t1 = System.nanoTime(); jpeg(pixels(t.img), 1080, 1440); val t2 = System.nanoTime()
         "redução ${(t1 - t0) / 1000000} ms, JPEG ${(t2 - t1) / 1000000} ms"
     }

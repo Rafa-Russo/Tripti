@@ -15,6 +15,8 @@ interface FonteDePixels {
     val altura: Int
     /** Copia a linha [y], colunas [x0] até [x0]+[n], para [destino]. As linhas são pedidas em ordem crescente. */
     fun linha(y: Int, x0: Int, n: Int, destino: IntArray)
+    /** Avisa que a leitura acabou, para liberar memória temporária. */
+    fun soltar() {}
 }
 
 /**
@@ -151,6 +153,7 @@ object Redutor {
             for (x in 0 until w) saida[yo * w + x] =
                 (255 shl 24) or (byte(acc[x * 3]) shl 16) or (byte(acc[x * 3 + 1]) shl 8) or byte(acc[x * 3 + 2])
         }
+        f.soltar()
         return saida
     }
 

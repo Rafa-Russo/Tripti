@@ -196,5 +196,7 @@ private class FonteJpeg(private val d: BitmapRegionDecoder) : FonteDePixels {
         b.getPixels(destino, 0, n, x0 - esquerda, y - topo, n, 1)
     }
 
+    override fun soltar() { faixa?.recycle(); faixa = null; ate = -1 }
+
     private companion object { const val SOBRA = 16; const val MAX_PIXELS = 25_000_000 }
 }

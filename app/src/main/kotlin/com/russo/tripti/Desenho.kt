@@ -14,6 +14,9 @@ import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
 import com.russo.tripti.core.Montador
 import com.russo.tripti.core.Pincel
+import com.russo.tripti.core.Projeto
+import com.russo.tripti.core.Recorte
+import com.russo.tripti.core.Ret
 
 /** Desenha no Canvas do Android as mesmas formas que os testes desenham no computador. */
 open class PincelAndroid(assets: AssetManager) : Pincel {
@@ -43,9 +46,10 @@ class TelaAndroid(assets: AssetManager, altura: Int) : PincelAndroid(assets), Mo
     val bitmap: Bitmap = Bitmap.createBitmap(LARGURA, altura, Bitmap.Config.ARGB_8888)
     private var deslocamento = 0
 
-    fun preparar(parte: Int) {
-        deslocamento = parte * LARGURA
-        canvas = Canvas(bitmap).apply { translate(-deslocamento.toFloat(), 0f) }
+    /** Coloca a origem do desenho [x] pixels à esquerda do slide. */
+    fun origem(x: Int) {
+        deslocamento = x
+        canvas = Canvas(bitmap).apply { translate(-x.toFloat(), 0f) }
     }
 
     override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = bitmap.setPixels(pixels, 0, w, x - deslocamento, y, w, h)
@@ -65,21 +69,48 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos) {
         c.clipRect(0f, 0f, (b.slides * LARGURA).toFloat(), altura.toFloat())
         pincel.canvas = c
         Cartoes.fundo(pincel, b, altura)
+        if (b.liso) { c.restore(); return }
         val q = Layout.quadro(b, altura)
-        val previa = (if (leve) null else fotos.previa(b.uri)) ?: fotos.miniatura(b.uri)
+        foto(c, b.uri, Layout.recorte(b, altura), b.fotoW, b.fotoH, q, leve)
+        Cartoes.frente(pincel, b, altura)
+        c.restore()
+    }
+
+    /** O carrossel inteiro, com as fotos soltas por cima. Desenha só o que cai entre [x] zero e [largura]. */
+    fun carrossel(c: Canvas, p: Projeto, x: Float, y: Float, escala: Float, largura: Float, leve: Boolean = false) {
+        var bx = x
+        for (b in p.blocos) {
+            val w = b.slides * LARGURA * escala
+            if (bx + w > 0 && bx < largura) bloco(c, b, p.formato.altura, bx, y, escala, leve)
+            bx += w
+        }
+        if (p.soltas.isEmpty()) return
+        c.save()
+        c.translate(x, y)
+        c.scale(escala, escala)
+        c.clipRect(0f, 0f, p.larguraTotal.toFloat(), p.formato.altura.toFloat())
+        pincel.canvas = c
+        for (s in p.soltas) {
+            val q = Layout.quadro(p, s); val m = Layout.borda(s)
+            if (x + (q.x + q.w + m) * escala < 0 || x + (q.x - m) * escala > largura) continue
+            Cartoes.borda(pincel, s, q)
+            foto(c, s.uri, Recorte(0.0, 0.0, s.fotoW.toDouble(), s.fotoH.toDouble()), s.fotoW, s.fotoH, q, leve)
+        }
+        c.restore()
+    }
+
+    private fun foto(c: Canvas, uri: String, r: Recorte, fotoW: Int, fotoH: Int, q: Ret, leve: Boolean) {
+        val previa = (if (leve) null else fotos.previa(uri)) ?: fotos.miniatura(uri)
         if (previa != null) {
-            val r = Layout.recorte(b, altura)
-            val kx = previa.width.toDouble() / b.fotoW
-            val ky = previa.height.toDouble() / b.fotoH
+            val kx = previa.width.toDouble() / fotoW
+            val ky = previa.height.toDouble() / fotoH
             origem.set((r.x * kx).toInt(), (r.y * ky).toInt(), Math.ceil((r.x + r.w) * kx).toInt(), Math.ceil((r.y + r.h) * ky).toInt())
             destino.set(q.x.toFloat(), q.y.toFloat(), (q.x + q.w).toFloat(), (q.y + q.h).toFloat())
             c.drawBitmap(previa, origem, destino, filtro)
         } else {
             pincel.retangulo(q.x.toFloat(), q.y.toFloat(), q.w.toFloat(), q.h.toFloat(), 0xFF4A4A4A.toInt())
-            val s = if (fotos.falhou(b.uri)) "Foto não encontrada" else "Abrindo a foto"
-            pincel.texto(s, q.x + 60f, q.y + q.h / 2f, Fonte.MEDIA, 64f, 0xFFFFFFFF.toInt())
+            val s = if (fotos.falhou(uri)) "Foto não encontrada" else "Abrindo a foto"
+            pincel.texto(s, q.x + 40f, q.y + q.h / 2f, Fonte.MEDIA, minOf(64f, q.w / 9f), 0xFFFFFFFF.toInt())
         }
-        Cartoes.frente(pincel, b, altura)
-        c.restore()
     }
 }

@@ -56,10 +56,59 @@ data class Bloco(
     val centroX: Double = 0.5,
     val centroY: Double = 0.5,
     val ficha: Ficha = Ficha(),
+) {
+    /** Bloco sem foto: só a cor de fundo, para receber fotos soltas. */
+    val liso get() = uri.isEmpty()
+
+    companion object {
+        fun liso(id: Long, slides: Int, papel: Papel = Papel.BRANCO) = Bloco(id, "", 1, 1, slides, Estilo.MOLDURA, papel)
+    }
+}
+
+enum class Borda(val rotulo: String, val cor: Int) { SEM("Sem borda", 0), BRANCA("Branca", 0xFFFFFFFF.toInt()), PRETA("Preta", 0xFF000000.toInt()) }
+
+/**
+ * Foto solta por cima do carrossel, inteira e em tamanho livre. Pode ficar sobre um corte e continuar no slide seguinte.
+ * O centro é contado a partir do bloco [ancora], para ela acompanhar esse bloco quando a ordem muda.
+ */
+data class Solta(
+    val id: Long, val uri: String, val fotoW: Int, val fotoH: Int,
+    val ancora: Long, val x: Double, val y: Double, val largura: Double, val borda: Borda = Borda.SEM,
 )
 
-data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> = emptyList()) {
+data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> = emptyList(), val soltas: List<Solta> = emptyList()) {
     val slides get() = blocos.sumOf { it.slides }
+    val larguraTotal get() = slides * LARGURA
+
+    /** Centro da foto solta contado do começo do carrossel. */
+    fun centro(s: Solta): Double = inicio(blocos.indexOfFirst { it.id == s.ancora }.coerceAtLeast(0)) * LARGURA + s.x
+
+    /** Leva o centro para a posição pedida, sempre dentro do carrossel, e prende ao bloco que está embaixo. */
+    fun posicionar(s: Solta, cx: Double, cy: Double): Solta {
+        if (blocos.isEmpty()) return s
+        val x = cx.coerceIn(0.0, larguraTotal.toDouble())
+        var ini = 0
+        val b = blocos.firstOrNull { b -> (x < ini + b.slides * LARGURA).also { if (!it) ini += b.slides * LARGURA } }
+            ?: blocos.last().also { ini -= it.slides * LARGURA }
+        return s.copy(ancora = b.id, x = x - ini, y = cy.coerceIn(0.0, formato.altura.toDouble()))
+    }
+
+    /** Troca os blocos e mantém cada foto solta no lugar que faz sentido: junto do bloco dela ou, se ele saiu, onde estava. */
+    fun comBlocos(novos: List<Bloco>): Projeto {
+        val p = copy(blocos = novos)
+        if (novos.isEmpty()) return p.copy(soltas = emptyList())
+        return p.copy(soltas = soltas.map { s -> p.posicionar(s, if (novos.any { it.id == s.ancora }) p.centro(s) else centro(s), s.y) })
+    }
+
+    fun comFormato(f: Formato): Projeto = copy(formato = f, soltas = soltas.map { it.copy(y = it.y * f.altura / formato.altura) })
+
+    fun trocar(s: Solta) = copy(soltas = soltas.map { if (it.id == s.id) s else it })
+
+    /** Corte mais próximo na direção pedida, contado do começo do carrossel. Nulo se não houver. */
+    fun corteVizinho(cx: Double, direcao: Int): Double? {
+        val c = (1 until slides).map { it * LARGURA.toDouble() }
+        return if (direcao > 0) c.firstOrNull { it > cx + 1 } else c.lastOrNull { it < cx - 1 }
+    }
 
     fun inicio(indice: Int) = blocos.take(indice).sumOf { it.slides }
 
@@ -88,6 +137,7 @@ object Layout {
 
     /** Onde a foto aparece. Moldura e Mínima seguem a proporção da foto, então nada é cortado sem zoom. */
     fun quadro(b: Bloco, altura: Int): Ret {
+        if (b.liso) return Ret(0, 0, b.slides * LARGURA, altura)
         val a = area(b, altura)
         if (b.estilo != Estilo.MOLDURA && b.estilo != Estilo.MINIMA) return a
         val s = min(a.w.toDouble() / b.fotoW, a.h.toDouble() / b.fotoH)
@@ -109,7 +159,7 @@ object Layout {
     /** Quantas vezes a foto precisa ser ampliada. Até 1 há pixel de sobra; acima disso ela perde nitidez. */
     fun ampliacao(b: Bloco, altura: Int): Double = quadro(b, altura).w / recorte(b, altura).w
 
-    fun faltaPixel(b: Bloco, altura: Int) = ampliacao(b, altura) > 1.005
+    fun faltaPixel(b: Bloco, altura: Int) = !b.liso && ampliacao(b, altura) > 1.005
 
     /** Maior número de slides que a foto preenche no estilo atual sem ampliar. Zero se nem um. */
     fun slidesSemAmpliar(b: Bloco, altura: Int): Int =
@@ -126,4 +176,31 @@ object Layout {
         val cy = (r0.y + r0.h / 2 - dy * s).coerceIn(r.h / 2, max(r.h / 2, b.fotoH - r.h / 2))
         return n.copy(centroX = cx / b.fotoW, centroY = cy / b.fotoH)
     }
+
+    const val SOLTA_MIN = 160.0
+    const val SOLTA_MAX = 3.0 * LARGURA
+
+    /** Lugar da foto solta em pixels inteiros, contado do começo do carrossel, sem a borda. */
+    fun quadro(p: Projeto, s: Solta): Ret {
+        val w = Math.round(s.largura).toInt().coerceAtLeast(1)
+        val h = Math.round(w.toDouble() * s.fotoH / s.fotoW).toInt().coerceAtLeast(1)
+        return Ret(Math.round(p.centro(s) - w / 2.0).toInt(), Math.round(s.y - h / 2.0).toInt(), w, h)
+    }
+
+    fun borda(s: Solta): Int = if (s.borda == Borda.SEM) 0 else (minOf(s.largura, s.largura * s.fotoH / s.fotoW) * 0.035).toInt().coerceIn(8, 48)
+
+    fun redimensionar(s: Solta, fator: Double) = s.copy(largura = (s.largura * fator).coerceIn(SOLTA_MIN, SOLTA_MAX))
+
+    fun ampliacao(s: Solta) = s.largura / s.fotoW
+    fun faltaPixel(s: Solta) = ampliacao(s) > 1.005
+
+    /** Prende o centro ao corte, ao meio do slide ou ao meio da altura quando ele passa perto. */
+    fun ima(p: Projeto, cx: Double, cy: Double, alcance: Double): Pair<Double, Double> {
+        val x = Math.round(cx / (LARGURA / 2.0)) * (LARGURA / 2.0)
+        val y = p.formato.altura / 2.0
+        return (if (kotlin.math.abs(x - cx) <= alcance) x else cx) to (if (kotlin.math.abs(y - cy) <= alcance) y else cy)
+    }
+
+    /** Tamanho inicial: confortável sobre um corte e, quando dá, sem ampliar a foto. */
+    fun larguraInicial(fotoW: Int, fotoH: Int): Double = min(if (fotoW >= fotoH) 760.0 else 560.0, fotoW.toDouble()).coerceAtLeast(SOLTA_MIN)
 }

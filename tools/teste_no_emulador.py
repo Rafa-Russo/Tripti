@@ -113,6 +113,34 @@ def rolagem():
     print("rolagem: ok")
 
 
+def soltas():
+    """Fundo liso com duas fotos soltas sobre os cortes: exporta, arrasta uma, desfaz e confere que o projeto guarda tudo."""
+    tocar("^Voltar aos projetos$"); tocar("^Novo$"); tocar("^Com fundo liso$"); esperar("^Slide liso 1, 3 slides$")
+    tocar("^Adicionar$"); captura("s0-menu"); tocar("^Foto solta por cima$"); escolher_no_seletor(2)
+    esperar("^Foto solta. Arraste"); captura("s1-soltas")
+    tocar("^Branca$"); tocar("^Próximo corte$", opcional=True); captura("s2-borda")
+    tocar("^Exportar$"); esperar("^3 slides na galeria$"); tocar("(?i)^fechar$")
+    adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "soltas"))
+    l = sorted((SAIDA / "soltas").rglob("*.jpg"))
+    for p in l[:-3]:
+        p.unlink()
+    antes = mesa()
+    x, y = 540, 700
+    tocar("^Corte anterior$"); captura("s3-corte-anterior")
+    assert mesa() != antes, "a foto não foi para o corte anterior"
+    arrastar(x, 780, x + 120, 1000, 600); captura("s4-arrastou")
+    for _ in range(2):
+        tocar("^Desfazer$")
+    time.sleep(1)
+    tocar("^Prévia$"); captura("s5-previa"); tocar("^Voltar a editar$")
+    tocar("^Voltar aos projetos$"); time.sleep(2); captura("s6-lista")
+    print("fotos soltas: ok")
+
+
+def mesa():
+    return adb("exec-out", "screencap", bruto=True)[16 + 1080 * 4 * 300:16 + 1080 * 4 * 1600]
+
+
 def atualizar():
     """Usa a Release publicada no GitHub: recusa com a chave errada e instala com a certa."""
     outra, certa = sys.argv[2], sys.argv[3]
@@ -198,7 +226,7 @@ def main():
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     esperar("^Projetos$"); time.sleep(2)
     captura("11-projetos")
-    tocar("^Novo$"); escolher_no_seletor(1)
+    tocar("^Novo$"); tocar("^Com fotos$"); escolher_no_seletor(1)
     tocar("^Polaroid$"); tocar("^Voltar aos projetos$")
     tocar("^Opções de Post de .* \\(2\\)$"); captura("12-opcoes"); tocar("^Renomear$")
     for _ in range(25):
@@ -224,6 +252,7 @@ def main():
         b = p.read_bytes(); i = b.index(b"\xff\xc0")
         h, w = int.from_bytes(b[i + 5:i + 7], "big"), int.from_bytes(b[i + 7:i + 9], "big")
         assert (w, h) == (1080, 1440), f"{p.name}: {w} x {h}"
+    soltas()
     print("tudo certo")
 
 

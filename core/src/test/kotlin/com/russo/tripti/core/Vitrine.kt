@@ -33,4 +33,9 @@ fun main(a: Array<String>) {
     }
     tira(slides.take(3), 14, "continuo.jpg")
     tira(slides.drop(3), 14, "estilos.jpg")
+    // fotos soltas sobre os cortes de um fundo liso
+    var p = Projeto(blocos = listOf(Bloco.liso(1, 3, Papel.CINZA)))
+    fun solta(i: Int, x: Double, y: Double, w: Double) = p.posicionar(Solta(10L + i, "$i", foto(i).largura, foto(i).altura, 1, 0.0, 0.0, w, Borda.BRANCA), x, y)
+    p = p.copy(soltas = listOf(solta(1, 1080.0, 460.0, 980.0), solta(2, 2160.0, 860.0, 700.0), solta(2, 330.0, 960.0, 420.0), solta(0, 2830.0, 330.0, 620.0)))
+    tira((0..2).map { n -> TelaJava(h, 0).also { t -> Montador.slide(p, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }, 14, "soltas.jpg")
 }

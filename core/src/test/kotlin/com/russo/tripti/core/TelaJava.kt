@@ -21,7 +21,9 @@ class TelaJava(altura: Int, deslocamento: Int) : Montador.Tela {
         setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
         translate(-deslocamento, 0)
     }
-    private val desl = deslocamento
+    private var desl = deslocamento
+
+    fun origem(x: Int) { g.translate(desl - x, 0); desl = x }
 
     override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) { g.color = Color(cor, true); g.fill(Rectangle2D.Float(x, y, w, h)) }
     override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) {
