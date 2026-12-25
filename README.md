@@ -7,8 +7,10 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 
 ## O que tem
 
+- **Modelos prontos:** seis layouts montados (Passeio, Folha de contato, Revista, Horizonte, Postais, Foto e ficha). É só escolher as fotos, e depois tudo pode ser mudado.
+- **Cores da foto:** o fundo sugere tons claros, escuros e marcantes tirados da própria imagem.
 - **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
-- **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro.
+- **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro. Dá para mudar o formato do quadro, enquadrar por dentro e trocar a foto.
 - **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
 - **Cinco estilos:** Cheia, Moldura, Visor, Polaroid e Mínima. Os três últimos levam a ficha da câmera.
 - **Texto na Polaroid:** duas linhas livres, com local, configs e câmera prontos para usar e editar.
@@ -24,20 +26,22 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 
 ![Três slides vazios com fotos por cima atravessando os cortes](docs/img/soltas.jpg)
 
+![Os modelos Passeio, Folha de contato e Revista](docs/img/modelos.jpg)
+
 ![Os estilos Mínima, Visor, Polaroid, Moldura e Mínima com fundo preto](docs/img/estilos.jpg)
 
 <p>
+  <img src="docs/img/tela-modelos.jpg" width="23%" alt="Galeria de modelos prontos">
+  <img src="docs/img/tela-cores.jpg" width="23%" alt="Aba Fundo com as cores tiradas das fotos">
   <img src="docs/img/tela-estilos.jpg" width="23%" alt="Polaroid com o local e as configurações escritos à mão">
   <img src="docs/img/tela-minima.jpg" width="23%" alt="Estilo Mínima com as informações à direita da foto">
-  <img src="docs/img/tela-fila.jpg" width="23%" alt="Fila de fotos com a lixeira na foto escolhida">
-  <img src="docs/img/tela-adicionar.jpg" width="23%" alt="Opções de adicionar explicadas por desenhos">
 </p>
 
 Os exemplos usam ilustrações no lugar de fotos.
 
 ## Como usar
 
-1. Toque em **Escolher fotos**, ou compartilhe fotos da galeria com o Tripti.
+1. Toque em **Novo** e comece por um modelo pronto, por fotos ou por slides vazios, ou compartilhe fotos da galeria com o Tripti.
 2. Arraste o fundo cinza para passar pelas fotos. Na foto escolhida, arraste para enquadrar e use dois dedos para o zoom.
 3. Nas abas de baixo, escolha o estilo, o fundo, os dados da câmera e quantos slides a foto ocupa.
 4. Na fila de fotos, segure e arraste para mudar a ordem. Um toque mostra a lixeira e o segundo apaga.
@@ -83,18 +87,19 @@ Para gerar o APK, `./gradlew :app:assembleRelease`. No GitHub isso acontece sozi
 
 ## Situação
 
-Versão 0.5.0. Testada no computador, em um Android 15 emulado e em uso no celular.
+Versão 0.6.0. Testada no computador, em um Android 15 emulado e em uso no celular.
 
 Próximos passos:
 
-1. Colagens com foto, a partir de templates desenhados no Canva
-2. Colagens que misturam foto e vídeo
-3. Prévia do perfil, stories e recorte de pessoa
+1. Desenhos de fundo nos modelos, a começar pelo Passeio, e texturas como papel rasgado e fita
+2. Rotação leve nas fotos por cima
+3. Prévia do perfil
+4. Colagens que misturam foto e vídeo
 
 ## Documentação
 
 - [Qualidade](docs/qualidade.md): o que é feito com a foto, o que é medido e os limites
-- [Estilos](docs/estilos.md): como criar um estilo novo
+- [Estilos](docs/estilos.md): como criar um estilo ou um modelo novo
 - [Lançamento](docs/lancamento.md): versão, assinatura, APK e atualização pelo app
 
 ## Créditos

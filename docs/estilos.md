@@ -27,7 +27,19 @@ Na exportação, cada slide recebe só o pedaço que cai nele, calculado com a p
 ./gradlew :core:vitrine --args="/tmp/saida foto1.jpg foto2.jpg foto3.jpg"
 ```
 
+## Modelos prontos
+
+Ficam em `Modelos.kt`. Um modelo é uma lista de bases (slides vazios ou fotos em um estilo) e de vagas para fotos por cima, com posição, largura e forma do quadro.
+As medidas são em slides, então a mesma descrição serve para 3:4 e 4:5. Depois de aplicado, o resultado é um projeto comum.
+
+O teste "modelos cabem no carrossel" confere, nos dois formatos, que nenhum quadro sai do carrossel, cobre outro ou estica a foto.
+
+## Cores da foto
+
+`Cores.daFoto` agrupa os pixels de uma miniatura em OKLab, um espaço de cor em que distância acompanha o que o olho vê, e devolve até seis fundos.
+O texto sobre a cor escolhida fica claro ou escuro conforme o contraste.
+
 ## Templates do Canva
 
-Vão entrar na próxima etapa: o desenho nasce no Canva e o app recebe as camadas e um arquivo com a posição das fotos e dos textos.
+Ideia para as texturas e os desenhos de fundo: o desenho nasce no Canva e o app recebe as camadas e um arquivo com a posição das fotos e dos textos.
 Use só elementos próprios. Os elementos Pro do Canva não podem ser distribuídos fora dele como template.
