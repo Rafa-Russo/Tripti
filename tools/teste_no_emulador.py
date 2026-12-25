@@ -85,7 +85,9 @@ def escolher_no_seletor(quantas):
     # marca uma por vez e só segue quando o botão mostra a contagem: tocar de novo às cegas desmarcaria
     for k, n in enumerate(nos[:quantas] if quantas > 1 else nos[1:2], 1):
         for _ in range(4):
-            adb("shell", "input", "tap", *map(str, centro(n)))
+            # o painel cresce depois da primeira marca, então a posição é lida de novo a cada toque
+            agora = next((x for x in tela() if x.get("content-desc") == n.get("content-desc")), n)
+            adb("shell", "input", "tap", *map(str, centro(agora)))
             fim = time.time() + 8
             while time.time() < fim and achar(rf"\({k}\)") is None:
                 time.sleep(0.7)
