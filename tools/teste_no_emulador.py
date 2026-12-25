@@ -77,7 +77,7 @@ def selecionada():
 
 
 def escolher_no_seletor(quantas):
-    time.sleep(5)
+    time.sleep(8)
     nos = [n for n in tela() if re.search(r"(?i)^(photo|foto|image).*(taken|tirada|on )", n.get("content-desc") or "")]
     if len(nos) < quantas:
         captura("erro")
@@ -85,6 +85,13 @@ def escolher_no_seletor(quantas):
     for n in nos[:quantas] if quantas > 1 else nos[1:2]:
         adb("shell", "input", "tap", *map(str, centro(n)))
         time.sleep(1)
+    if quantas > 1 and achar(rf"\({quantas}\)") is None:
+        # um toque se perdeu enquanto o seletor abria: marca o que falta, pelo estado de cada foto
+        for n in [x for x in tela() if x.get("content-desc") in [y.get("content-desc") for y in nos[:quantas]] and x.get("selected") != "true" and x.get("checked") != "true"][:quantas]:
+            if achar(rf"\({quantas}\)") is None:
+                adb("shell", "input", "tap", *map(str, centro(n))); time.sleep(1)
+        captura("seletor-repetido")
+        assert achar(rf"\({quantas}\)") is not None, "o seletor não marcou todas as fotos"
     tocar(r"(?i)^(add|adicionar|done|concluído)( \(\d+\))?$")
     esperar("^Prévia$")
     time.sleep(3)
