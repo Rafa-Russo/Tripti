@@ -10,7 +10,7 @@ enum class TabelaDeCor(private val kr: Double, private val kb: Double) {
     private val rgb = (1 - kr - kb).let { kg -> doubleArrayOf(1.0, 0.0, 2 * (1 - kr), 1.0, -2 * kb * (1 - kb) / kg, -2 * kr * (1 - kr) / kg, 1.0, 2 * (1 - kb), 0.0) }
     private val yuv = (1 - kr - kb).let { kg -> doubleArrayOf(kr, kg, kb, -kr / (2 * (1 - kb)), -kg / (2 * (1 - kb)), 0.5, 0.5, -kg / (2 * (1 - kr)), -kb / (2 * (1 - kr))) }
 
-    fun paraRgb(y: Int, u: Int, v: Int, cheio: Boolean): Int {
+    fun paraRgb(y: Double, u: Double, v: Double, cheio: Boolean): Int {
         val a = if (cheio) y / 255.0 else (y - 16) / 219.0
         val b = (u - 128) / if (cheio) 255.0 else 224.0; val c = (v - 128) / if (cheio) 255.0 else 224.0
         return juntar { l -> rgb[l * 3] * a + rgb[l * 3 + 1] * b + rgb[l * 3 + 2] * c }
@@ -23,8 +23,10 @@ enum class TabelaDeCor(private val kr: Double, private val kb: Double) {
     fun correcao(certas: IntArray, vieram: IntArray): DoubleArray? {
         fun erro(m: DoubleArray?) = certas.indices.sumOf { i ->
             val v = if (m == null) vieram[i] else aplicar(m, vieram[i])
-            abs((v shr 16 and 255) - (certas[i] shr 16 and 255)) + abs((v shr 8 and 255) - (certas[i] shr 8 and 255)) + abs((v and 255) - (certas[i] and 255))
-        } / (3.0 * certas.size)
+            // só a diferença entre os canais: detalhe fino muda os três juntos e esconderia o engano de cor
+            fun rg(c: Int) = (c shr 16 and 255) - (c shr 8 and 255); fun bg(c: Int) = (c and 255) - (c shr 8 and 255)
+            abs(rg(v) - rg(certas[i])) + abs(bg(v) - bg(certas[i]))
+        } / (2.0 * certas.size)
         val agora = erro(null)
         val (m, melhor) = entries.filter { it != this }.map { x -> vezes(rgb, x.yuv).let { it to erro(it) } }.minBy { it.second }
         return m.takeIf { agora > 1.0 && melhor < agora * 0.6 }

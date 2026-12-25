@@ -88,10 +88,10 @@ def conferir(p, lugar, recorte, origem, tam, nome, numerado=True, tampa=0):
     exige(all(b - c == 1 for c, b in zip(ns, ns[1:])), f"{nome}: quadros {ns[0]} a {ns[-1]}, em ordem e sem falta")
     orig = {}
     for n, f in enumerate(quadros(origem, *tam)):
-        if n in (ns[1], ns[len(ns) // 2]):
+        if n in (ns[0], ns[len(ns) // 2]):
             orig[n] = f
     psnr = []; cor = []
-    for i in (1, len(ns) // 2):
+    for i in (0, len(ns) // 2):
         certo = reduzir(orig[ns[i]], recorte, w, h); veio = fs[i][y:y + h, x:x + w].astype(float)
         certo, veio = certo[:, tampa:], veio[:, tampa:]  # o que uma foto cobre fica de fora
         psnr.append(10 * np.log10(65025 / ((certo - veio) ** 2).mean()))

@@ -1,5 +1,6 @@
 package com.russo.tripti
 
+import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
@@ -46,9 +47,16 @@ object Acerto {
                 }
                 val cheio = saida.getInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED) == MediaFormat.COLOR_RANGE_FULL
                 val cores = IntArray(PONTOS * PONTOS) { k ->
-                    val px = r.left + ((k % PONTOS + 0.5) / PONTOS * r.width()).toInt(); val py = r.top + ((k / PONTOS + 0.5) / PONTOS * r.height()).toInt()
-                    fun b(p: android.media.Image.Plane, x: Int, l: Int) = p.buffer.get(l * p.rowStride + x * p.pixelStride).toInt() and 255
-                    tabela.paraRgb(b(y, px, py), b(u, px / 2, py / 2), b(v, px / 2, py / 2), cheio)
+                    // mistura os quatro vizinhos, como a placa de vídeo faz, para a comparação não depender de detalhe fino
+                    fun b(p: Image.Plane, d: Int): Double {
+                        val w = r.width() / d; val h = r.height() / d
+                        val fx = ((k % PONTOS + 0.5) / PONTOS * w - 0.5).coerceIn(0.0, w - 1.0); val fy = ((k / PONTOS + 0.5) / PONTOS * h - 0.5).coerceIn(0.0, h - 1.0)
+                        val x0 = fx.toInt(); val y0 = fy.toInt(); val x1 = minOf(x0 + 1, w - 1); val y1 = minOf(y0 + 1, h - 1)
+                        fun q(x: Int, l: Int) = (p.buffer.get((l + r.top / d) * p.rowStride + (x + r.left / d) * p.pixelStride).toInt() and 255).toDouble()
+                        val cima = q(x0, y0) + (q(x1, y0) - q(x0, y0)) * (fx - x0); val baixo = q(x0, y1) + (q(x1, y1) - q(x0, y1)) * (fx - x0)
+                        return cima + (baixo - cima) * (fy - y0)
+                    }
+                    tabela.paraRgb(b(y, 1), b(u, 2), b(v, 2), cheio)
                 }
                 return Certo(tabela, cores)
             }

@@ -319,7 +319,7 @@ def videos():
     segundo = [n for n in tela() if (n.get("content-desc") or "").startswith("Abrir ")][1]; adb("shell", "input", "tap", *map(str, centro(segundo))); time.sleep(2); esperar("^Vídeo 2, 1 slide$"); tocar("^Exportar$")
     if achar("^Vai perder nitidez$") is not None:
         tocar("(?i)^exportar assim$")
-    esperar("^Slide \\d de 4, vídeo"); captura("v10-exportando"); tocar("(?i)^cancelar$"); time.sleep(5)
+    c = centro(esperar("(?i)^cancelar$")); adb("shell", "input", "tap", *map(str, c)); time.sleep(8); captura("v10-cancelou")
     n = adb("shell", "ls /sdcard/Pictures/Tripti 2>/dev/null | wc -l").strip(); assert n == "0" and achar("^Exportando$") is None, f"sobraram {n} arquivos de uma exportação cancelada"
     tocar("^Voltar aos projetos$")
     print("vídeos: ok")

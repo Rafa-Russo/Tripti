@@ -94,6 +94,8 @@ class Vidro(saida: Surface) : Closeable {
         val fy = max(1.0, r.h / q.h)
         // primeira passada: largura final, só as linhas que a segunda vai usar
         val l0 = max(0, floor(r.y - 3 * fy).toInt() - 1); val l1 = min(l.altura, ceil(r.y + r.h + 3 * fy).toInt() + 1)
+        // antes de ligar qualquer textura: criar uma nova no meio do desenho tomaria o lugar da imagem
+        val pesosX = pesos("largura", r.x, r.w, q.w, l.largura); val pesosY = pesos("altura", r.y - l0, r.h, q.h, l1 - l0)
         prepararMeio(q.w, l1 - l0)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, quadroDoMeio)
         GLES30.glViewport(0, 0, q.w, l1 - l0); GLES30.glDisable(GLES30.GL_BLEND)
@@ -101,7 +103,7 @@ class Vidro(saida: Surface) : Closeable {
         preparar(l.largura, l.altura, giro)
         programa("largura", LARGURA_FS).usar {
             externa("video", textura); matriz("m", m); v2("tam", l.largura.toFloat(), l.altura.toFloat())
-            textura("pesos", pesos("largura", r.x, r.w, q.w, l.largura)); f("linha0", l0.toDouble()); i("cor", cor.ordinal); m3("acerto", acerto)
+            textura("pesos", pesosX); f("linha0", l0.toDouble()); i("cor", cor.ordinal); m3("acerto", acerto)
         }
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, LARGURA, altura)
@@ -109,7 +111,7 @@ class Vidro(saida: Surface) : Closeable {
         GLES30.glEnable(GLES30.GL_SCISSOR_TEST); GLES30.glScissor(q.x, altura - q.y - q.h, q.w, q.h)
         programa("altura", ALTURA_FS).usar {
             textura("meio", meio); f("alt", altura.toDouble()); v2("canto", q.x.toFloat(), q.y.toFloat())
-            textura("pesos", pesos("altura", r.y - l0, r.h, q.h, l1 - l0))
+            textura("pesos", pesosY)
         }
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
         GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
