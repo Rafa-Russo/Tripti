@@ -39,7 +39,8 @@ object Acerto {
                 val img = c.getOutputImage(i) ?: throw IOException("sem acesso aos pixels")
                 val r = img.cropRect; val (y, u, v) = img.planes
                 val saida = c.outputFormat
-                val tabela = when (saida.getInteger(MediaFormat.KEY_COLOR_STANDARD, 0)) {
+                // vale o que o arquivo declara: o que o decodificador diz na saída pode já ser o engano
+                val tabela = when (original.getInteger(MediaFormat.KEY_COLOR_STANDARD, 0)) {
                     MediaFormat.COLOR_STANDARD_BT2020 -> TabelaDeCor.BT2020
                     MediaFormat.COLOR_STANDARD_BT601_NTSC, MediaFormat.COLOR_STANDARD_BT601_PAL -> TabelaDeCor.BT601
                     MediaFormat.COLOR_STANDARD_BT709 -> TabelaDeCor.BT709
@@ -58,6 +59,7 @@ object Acerto {
                     }
                     tabela.paraRgb(b(y, 1), b(u, 2), b(v, 2), cheio)
                 }
+                Log.i("Tripti", "cor do vídeo: arquivo ${original.getInteger(MediaFormat.KEY_COLOR_STANDARD, 0)}, decodificador ${saida.getInteger(MediaFormat.KEY_COLOR_STANDARD, 0)}, vale $tabela")
                 return Certo(tabela, cores)
             }
         } finally { runCatching { c.stop() }; c.release() }
