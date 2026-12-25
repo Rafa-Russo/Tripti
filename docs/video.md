@@ -20,7 +20,7 @@ Os quadros por segundo do original são mantidos, até 60. Câmera lenta gravada
 ## Cor
 
 - **HDR vira SDR**, para combinar com as fotos e não sair lavado. Quando o decodificador do celular sabe converter, ele faz isso. Se não, a conversão é do app.
-- **Tabela de cor errada:** alguns decodificadores leem vídeo HD com a tabela de cor dos vídeos antigos, e o vermelho e a pele mudam de tom. O app abre um quadro por dois caminhos, compara e desfaz o engano no vídeo inteiro.
+- **Tabela de cor errada:** alguns decodificadores leem vídeo HD com a tabela de cor dos vídeos antigos, e o vermelho e a pele mudam de tom. O app abre um quadro por dois caminhos, compara e, quando a diferença é clara, desfaz o engano no vídeo inteiro. No emulador, que tem esse defeito, a correção age no HDR, mas ainda não no vídeo comum de teste: o vermelho sai com diferença de 15 em 255.
 
 ## O que o Instagram faz
 
@@ -29,6 +29,18 @@ Testado com um carrossel de foto e vídeo postado de verdade, em 25/12/2026, em 
 - os dois formatos passam sem corte, e foto e vídeo entram juntos pelo botão Compartilhar;
 - a cor não muda na emenda entre a foto e o vídeo;
 - **até o vídeo carregar, o Instagram mostra o quadrado do meio dele, esticado na altura.** Uma foto que entra nesse slide vinda do anterior dá um pulo. O app avisa quando isso vai acontecer.
+
+## O que foi medido
+
+`tools/conferir_video.py` compara os MP4 exportados no Android 15 emulado com uma conta feita à parte:
+
+| Item | Resultado |
+| --- | --- |
+| Quadros | todos, em ordem, sem falta nem repetição |
+| Imagem | 35 a 36 dB contra a redução ideal, já com a compressão do vídeo |
+| Som | diferença de até 0,03 s |
+| Emenda entre a foto em JPEG e a mesma foto no MP4 | diferença típica de 2 em 255 |
+| HDR convertido pelo app | diferença de até 2,3 em 255 |
 
 ## Limites
 
