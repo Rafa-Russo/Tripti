@@ -251,6 +251,85 @@ fun main() {
         "25 mil mudanças"
     }
 
+    teste("vídeo fica inteiro em um slide só") {
+        val rnd = Random(21); val v = Video(20_000)
+        val p0 = Projeto(blocos = listOf(Bloco.liso(1, 2), Bloco(2, "a", 1800, 1200), Bloco(3, "v", 1080, 1920, video = v)))
+        var p = p0.copy(soltas = listOf(p0.posicionar(Solta(9, "v", 1920, 1080, 1, 0.0, 0.0, 700.0, video = v), 1080.0, 700.0)))
+        repeat(20000) {
+            var s = p.soltas[0]
+            when (rnd.nextInt(5)) {
+                0 -> p = p.comBlocos(p.blocos.shuffled(rnd))
+                1 -> s = p.posicionar(Layout.redimensionar(s, rnd.nextDouble(.5, 2.0)), rnd.nextDouble(-500.0, 6000.0), rnd.nextDouble(0.0, 1440.0))
+                2 -> s = s.copy(borda = Borda.entries.random(rnd))
+                3 -> s = s.copy(proporcao = rnd.nextDouble(.5, 2.0))
+                else -> p = p.comFormato(Formato.entries.random(rnd))
+            }
+            s = p.encaixar(if (rnd.nextBoolean()) s else p.soltas[0]); p = p.trocar(s)
+            val q = Layout.quadro(p, s); val m = Layout.borda(s)
+            exige((q.x - m + 1).floorDiv(LARGURA) == (q.x + q.w + m - 2).floorDiv(LARGURA) && p.slideDo(s) == (q.x + q.w / 2) / LARGURA) { "atravessou o corte: $q, borda $m" }
+            exige(p.videosPorSlide().sum() == 2) { "contagem" }
+        }
+        "20 mil mudanças"
+    }
+
+    teste("aviso da emenda com vídeo") {
+        val v = Video(9_000); val b = listOf(Bloco.liso(1, 1), Bloco(2, "v", 1080, 1920, video = v), Bloco(3, "a", 6000, 1200, 2))
+        val p = Projeto(blocos = b)
+        fun com(x: Double, video: Video? = null) = p.copy(soltas = listOf(p.posicionar(Solta(9, "s", 800, 600, 1, 0.0, 0.0, 500.0, video = video), x, 700.0)))
+        exige(p.emendasComVideo().isEmpty()) { "avisou sem emenda" }
+        exige(com(1080.0).emendasComVideo() == listOf(1)) { "não viu a foto entrando no vídeo" }
+        exige(com(2160.0).emendasComVideo().isEmpty()) { "saindo do vídeo não tem pulo" }
+        exige(com(3500.0, v).emendasComVideo() == listOf(3)) { "vídeo por cima de foto larga" }
+        exige(com(1500.0, v).videosPorSlide().toList() == listOf(0, 2, 0, 0)) { "dois no mesmo slide" }
+        "ok"
+    }
+
+    teste("trecho do vídeo respeita 3 s, 60 s e o arquivo") {
+        val rnd = Random(4)
+        repeat(20000) {
+            var v = Video(rnd.nextLong(500, 200_000))
+            repeat(5) { val t = rnd.nextLong(-9_000, 210_000); v = when (rnd.nextInt(3)) { 0 -> v.comecarEm(t); 1 -> v.terminarEm(t); else -> v.andarPara(t) } }
+            exige(v.inicio >= 0 && v.fim <= v.duracao && v.trecho <= Video.MAX && v.trecho >= minOf(v.duracao, Video.MIN)) { "$v" }
+        }
+        val r = Filme.Ritmo(1_000_000, 2_000_000)
+        val saem = (0 until 720).map { r.aceitar(it * 1_000_000L / 240) }.filter { it >= 0 }
+        exige(saem.size == 60 && saem[0] == 0L && saem.zipWithNext().all { (a, b) -> b > a }) { "240 quadros por segundo viraram ${saem.size}" }
+        exige(Filme.tempo(7_449, true) == "0:07,4" && Filme.tempo(83_000) == "1:23" && Filme.tempo(59_960, true) == "1:00,0") { "texto do tempo" }
+        exige(Filme.taxa(1440, 30.0) in 15_000_000..18_000_000 && Filme.taxa(1440, 60.0) == Filme.TAXA_MAX) { "taxa" }
+        "20 mil cortes"
+    }
+
+    teste("camadas em volta do vídeo formam o mesmo slide") {
+        // com uma foto no lugar do vídeo, juntar as camadas tem que dar o slide desenhado direto
+        val h = 1440; val v = Video(9_000); var mx = 0
+        for (estilo in Estilo.entries) for (noBloco in listOf(true, false)) {
+            fun montar(video: Video?): Projeto {
+                val p = Projeto(blocos = listOf(Bloco.liso(1, 1), Bloco(2, "a", foto.width, foto.height, estilo = estilo, papel = Papel.CINZA, zoom = 1.3, centroX = .4, ficha = Ficha("Sony a6400", iso = "ISO 400"), video = video.takeIf { noBloco })))
+                return p.copy(soltas = listOf(
+                    p.posicionar(Solta(10, "a", foto.width, foto.height, 2, 0.0, 0.0, 600.0, Borda.BRANCA, proporcao = 0.8, zoom = 1.5, video = video.takeIf { !noBloco }), 1600.0, 300.0),
+                    p.posicionar(Solta(11, "a", foto.width, foto.height, 2, 0.0, 0.0, 400.0, Borda.PRETA), 1500.0, 620.0)))
+            }
+            val certo = TelaJava(h, 0).also { Montador.slide(montar(null), 1, { Montador.Aberta(fonte, 1) }, it, it::origem) }.img
+            val baixo = TelaJava(h, 0); val cima = TelaJava(h, 0, transparente = true); var agora = baixo; var l: Montador.Lugar? = null
+            val tela = object : Montador.Tela {
+                override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = agora.foto(pixels, x, y, w, h)
+                override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) = agora.retangulo(x, y, w, h, cor)
+                override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) = agora.texto(s, x, base, fonte, tamanho, cor)
+                override fun largura(s: String, fonte: Fonte, tamanho: Float) = agora.largura(s, fonte, tamanho)
+            }
+            Montador.slide(montar(v), 1, { Montador.Aberta(fonte, 1) }, tela, { agora.origem(it) }) { l = it; agora = cima }
+            val q = l!!.destino
+            val px = Redutor.reduzir(fonte, 1, l!!.recorte, q.w, q.h)
+            for (y in 0 until h) for (x in 0 until LARGURA) {
+                val fundo = if (x in q.x until q.x + q.w && y in q.y until q.y + q.h) px[(y - q.y) * q.w + x - q.x] else baixo.img.getRGB(x, y)
+                val c = cima.img.getRGB(x, y); val a = (c ushr 24) / 255.0; val o = certo.getRGB(x, y)
+                for (d in intArrayOf(0, 8, 16)) mx = maxOf(mx, abs(((c shr d and 255) * a + (fundo shr d and 255) * (1 - a)).toInt() - (o shr d and 255)))
+            }
+        }
+        exige(mx <= 3) { "diferença $mx" }
+        "5 estilos, diferença máxima $mx"
+    }
+
     teste("só aceita atualização legítima") {
         val h = "a".repeat(64); val g = "b".repeat(64)
         val u = "https://github.com/Rafa-Russo/Tripti/releases/download/v1.2.3/Tripti-1.2.3.apk"

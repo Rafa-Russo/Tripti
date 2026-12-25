@@ -20,8 +20,8 @@ import android.widget.LinearLayout
 
 /** O que dá para adicionar. O desenho mostra o resultado: cinza é o que já existe, amarelo é o que entra. */
 enum class Novidade(val titulo: String, val explicacao: String) {
-    SLIDE_COM_FOTO("Slide com foto", "A foto ocupa um slide inteiro ou vários seguidos"),
-    FOTO_POR_CIMA("Foto por cima", "Menor e em qualquer lugar, até entre dois slides"),
+    SLIDE_COM_FOTO("Slide com foto ou vídeo", "A foto ocupa um slide ou vários; o vídeo, um só"),
+    FOTO_POR_CIMA("Foto ou vídeo por cima", "Menor e em qualquer lugar. Foto cabe até entre dois slides"),
     SLIDE_VAZIO("Slide vazio", "Só a cor de fundo, para montar com fotos por cima"),
     MODELO("Modelo pronto", "Um layout montado: você só escolhe as fotos"),
 }

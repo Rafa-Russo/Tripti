@@ -318,6 +318,9 @@ class Passador(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         set(v) { field = v; descrever(); invalidate() }
     private val dp = resources.displayMetrics.density
     private val rolo = OverScroller(ctx, DecelerateInterpolator(1.6f))
+    /** Chamado quando a tela para em um slide. */
+    var aoPousar: (Int) -> Unit = {}
+    private var indo = false
     private var partida = 0
     private val bola = Paint(Paint.ANTI_ALIAS_FLAG)
     private val conta = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 14 * dp; textAlign = Paint.Align.CENTER }
@@ -327,11 +330,11 @@ class Passador(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     private fun ir(n: Int) {
         val alvo = n.coerceIn(0, max(0, projeto.slides - 1)) * width
         val x = (posicao * width).roundToInt()
-        rolo.startScroll(x, 0, alvo - x, 0, 280); postInvalidateOnAnimation()
+        rolo.startScroll(x, 0, alvo - x, 0, 280); indo = true; postInvalidateOnAnimation()
     }
 
     private val gestos = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent): Boolean { rolo.forceFinished(true); partida = posicao.roundToInt(); return true }
+        override fun onDown(e: MotionEvent): Boolean { rolo.forceFinished(true); indo = false; partida = posicao.roundToInt(); return true }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             posicao = (posicao + dx / width).coerceIn(0f, max(0, projeto.slides - 1).toFloat()); return true
         }
@@ -350,7 +353,10 @@ class Passador(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         return true
     }
 
-    override fun computeScroll() { if (rolo.computeScrollOffset()) { posicao = rolo.currX / width.toFloat(); postInvalidateOnAnimation() } }
+    override fun computeScroll() {
+        if (rolo.computeScrollOffset()) { posicao = rolo.currX / width.toFloat(); postInvalidateOnAnimation() }
+        else if (indo) { indo = false; aoPousar(posicao.roundToInt()) }
+    }
 
     override fun onDraw(c: Canvas) {
         c.drawColor(0xFF000000.toInt())

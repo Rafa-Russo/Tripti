@@ -10,6 +10,7 @@ from pathlib import Path
 SAIDA = Path(sys.argv[-1])
 SAIDA.mkdir(parents=True, exist_ok=True)
 FOTOS = Path("core/src/test/resources/fotos")
+VIDEOS = Path("core/src/test/resources/videos")
 APP = "com.russo.tripti"
 
 
@@ -182,7 +183,7 @@ def soltas():
     adb("shell", "content", "delete", "--uri", "content://media/external/images/media", "--where", "\"_display_name LIKE 'tripti-%'\"", ok=True)
     adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True)
     tocar("^Novo$"); tocar("^Slide vazio"); esperar("^Slide vazio 1, 3 slides$")
-    tocar("^Adicionar$"); time.sleep(1); captura("s0-menu"); tocar("^Foto por cima"); escolher_no_seletor(2)
+    tocar("^Adicionar$"); time.sleep(1); captura("s0-menu"); tocar("^Foto ou vídeo por cima"); escolher_no_seletor(2)
     esperar("^Aba Borda$"); captura("s1-soltas")
     tocar("^Aba Borda$"); tocar("^Branca$"); captura("s2-borda")
     tocar("^Exportar$"); esperar("^3 slides na galeria$"); tocar("(?i)^fechar$")
@@ -238,6 +239,89 @@ def modelos():
     assert len(list((SAIDA / "modelo").rglob("*.jpg"))) == 3
     tocar("^Voltar aos projetos$"); time.sleep(2); captura("m9-lista")
     print("modelos: ok")
+
+
+def por_na_galeria(arquivo, destino):
+    os.utime(arquivo); adb("push", str(arquivo), destino)
+    adb("shell", "content", "call", "--method", "scan_file", "--uri", "content://media", "--arg", destino, ok=True); time.sleep(2)
+
+
+def escolher_video(qual=0):
+    """Vídeos aparecem no seletor com outra descrição. [qual] conta do mais novo para o mais antigo."""
+    fim = time.time() + 60
+    while time.time() < fim:
+        time.sleep(4)
+        l = [n for n in tela() if re.search(r"(?i)^video.*(taken|tirad|on )", n.get("content-desc") or "")]
+        if len(l) > qual:
+            break
+    else:
+        captura("erro"); raise SystemExit(f"o seletor não mostrou vídeos: {[n.get('content-desc') for n in tela() if n.get('content-desc')]}")
+    adb("shell", "input", "tap", *map(str, centro(l[qual])))
+    tocar(r"(?i)^(add|adicionar|done|concluído)( \(\d+\))?$", prazo=60); esperar("^Prévia$"); time.sleep(4)
+
+
+def limpar_exportados():
+    adb("shell", "content", "delete", "--uri", "content://media/external/file", "--where", "\"_display_name LIKE 'tripti-%'\"", ok=True)
+    adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True)
+
+
+def exportar_slides(quantos, pasta, limpar=True):
+    limpar_exportados()
+    t = time.time(); tocar("^Exportar$")
+    if achar("^Vai perder nitidez$") is not None:
+        tocar("(?i)^exportar assim$")
+    fim = time.time() + 240
+    while achar("(slides?) na galeria$") is None:
+        e = achar("^Nada foi salvo")
+        if e is not None:
+            captura("erro-exportar"); raise SystemExit(f"exportação falhou: {e.get('text')}")
+        if time.time() > fim:
+            captura("erro-exportar"); raise SystemExit("a exportação não terminou")
+        time.sleep(1)
+    print(f"{pasta}: exportou em até {time.time() - t:.0f} s"); tocar("(?i)^fechar$")
+    adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / pasta))
+    l = sorted(p.name[-6:] for p in (SAIDA / pasta).rglob("tripti-*"))
+    assert len(l) == quantos, f"{pasta}: {l}"
+    if limpar:
+        limpar_exportados()  # senão eles aparecem antes das fotos de teste no seletor
+    return l
+
+
+def videos():
+    """Vídeo por cima e vídeo em um slide: corta, toca, mistura com foto que atravessa e exporta. O conteúdo é conferido por conferir_video.py."""
+    por_na_galeria(VIDEOS / "hdr.mp4", "/sdcard/Movies/hdr.mp4"); por_na_galeria(VIDEOS / "retrato.mp4", "/sdcard/Movies/retrato.mp4")
+    tocar("^Novo$"); tocar("^Slide vazio"); esperar("^Slide vazio 1, 3 slides$")
+    tocar("^Adicionar$"); tocar("^Foto ou vídeo por cima"); escolher_video(0)
+    esperar("^Aba Vídeo$"); time.sleep(4); captura("v1-por-cima")
+    # corta uns dois segundos do começo e confere que o resto não mudou
+    a = list(map(int, re.findall(r"\d+", esperar("^Corte do vídeo, de 0:00,0 a 0:08,0$").get("bounds")))); y = (a[1] + a[3]) // 2
+    arrastar(a[0] + 72, y, a[0] + 72 + 225, y, 900); time.sleep(2); captura("v2-cortou")
+    m = re.search(r"de 0:(\d+),(\d) a 0:08,0", esperar("^Corte do vídeo").get("content-desc")); assert m and 1.5 < int(m[1]) + int(m[2]) / 10 < 2.5, "o corte não mudou o começo"
+    antes = mesa(); tocar("^Tocar$"); captura("v3-tocando"); assert mesa() != antes, "o vídeo não tocou"
+    tocar("^Pausar$"); time.sleep(1); antes = mesa(); time.sleep(1); assert mesa() == antes, "o vídeo não pausou"
+    tocar("^Aba Borda$"); tocar("^Branca$")
+    assert exportar_slides(3, "video-por-cima") == ["01.jpg", "02.mp4", "03.jpg"]
+    # slide de vídeo com uma foto entrando pelo corte
+    tocar("^Slide vazio 1"); tocar("^Adicionar$"); tocar("^Slide com foto ou vídeo"); escolher_video(0)
+    esperar("^Vídeo 2, 1 slide$"); tocar("^Aba Estilo$"); time.sleep(2); captura("v4-estilos"); tocar("^Estilo Cheia$")
+    tocar("^Adicionar$"); tocar("^Foto ou vídeo por cima"); escolher_no_seletor(1); captura("v5-emenda")
+    tocar("^Prévia$"); time.sleep(3); captura("v6-previa"); antes = mesa(); time.sleep(1); assert mesa() != antes, "a prévia não tocou"
+    tocar("^Voltar a editar$")
+    assert exportar_slides(4, "video-e-foto") == ["01.jpg", "02.mp4", "03.jpg", "04.mp4"]
+    tocar("^Voltar aos projetos$"); time.sleep(2); captura("v7-lista"); tocar("^Abrir Post de"); time.sleep(3); captura("v8-reaberto")
+    assert achar("^Vídeo 2, 1 slide$") is not None, "o vídeo sumiu do projeto"
+    tocar("^Voltar aos projetos$")
+    # HDR em Polaroid: precisa sair em SDR com as mesmas cores
+    tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_video(1); esperar("^Vídeo 1, 1 slide$"); tocar("^Aba Estilo$"); tocar("^Estilo Polaroid$"); time.sleep(2); captura("v9-hdr")
+    assert exportar_slides(1, "video-hdr", limpar=False) == ["01.mp4"]
+    # cancelar não deixa nada para trás
+    tocar("^Exportar$")
+    if achar("^Vai perder nitidez$") is not None:
+        tocar("(?i)^exportar assim$")
+    if tocar("(?i)^cancelar$", prazo=8, opcional=True):
+        time.sleep(4); n = adb("shell", "ls /sdcard/Pictures/Tripti | wc -l").strip(); print("arquivos depois de cancelar:", n); assert n == "1", "sobrou arquivo de uma exportação cancelada"
+    tocar("^Voltar aos projetos$")
+    print("vídeos: ok")
 
 
 def cor(x, y):
@@ -314,6 +398,8 @@ def main():
     time.sleep(2)
     captura("1-inicio")
     aquecer_seletor()
+    if os.environ.get("ETAPAS") == "videos":
+        tocar("^Voltar aos projetos$", prazo=4, opcional=True); videos(); print("tudo certo"); return
     tocar("^Escolher fotos$")
     escolher_no_seletor(3)
     captura("3-editor")
@@ -382,7 +468,7 @@ def main():
         h, w = int.from_bytes(b[i + 5:i + 7], "big"), int.from_bytes(b[i + 7:i + 9], "big")
         assert (w, h) == (1080, 1440), f"{p.name}: {w} x {h}"
     falhas = []
-    for etapa in (modelos, soltas):
+    for etapa in (modelos, soltas, videos):
         # cada etapa começa da lista de projetos, e uma falha não impede a outra de rodar
         adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity"); esperar("^Projetos$")
         try:

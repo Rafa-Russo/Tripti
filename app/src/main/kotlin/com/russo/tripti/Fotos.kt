@@ -8,6 +8,7 @@ import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.graphics.Rect
 import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +20,7 @@ import com.russo.tripti.core.Exif
 import com.russo.tripti.core.Ficha
 import com.russo.tripti.core.FonteDePixels
 import com.russo.tripti.core.Nomes
+import com.russo.tripti.core.Video
 import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -28,7 +30,7 @@ import kotlin.math.min
 private val SRGB: ColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
 
 /** Abre as fotos. A tela usa uma cópia leve em memória; a exportação sempre volta ao arquivo original. */
-class Fotos(private val cr: ContentResolver, private val aoMudar: () -> Unit) {
+class Fotos(private val cr: ContentResolver, private val filmador: Filmador, private val aoMudar: () -> Unit) {
     private val fila = Executors.newFixedThreadPool(2)
     private val principal = Handler(Looper.getMainLooper())
     private val pedidas = HashSet<String>()
@@ -91,12 +93,13 @@ class Fotos(private val cr: ContentResolver, private val aoMudar: () -> Unit) {
             var erros = 0
             val blocos = uris.mapIndexedNotNull { i, u ->
                 try {
+                    if (ehVideo(u)) return@mapIndexedNotNull filmador.ler(u.toString()).let { Bloco(primeiroId + i, u.toString(), it.largura, it.altura, video = it.video) }
                     val d = dados(u.toString())
                     val (w, h) = tamanho(u.toString(), d.orientacao)
                     Bloco(primeiroId + i, u.toString(), w, h, ficha = d.ficha)
                 } catch (_: Exception) { erros++; null }
             }
-            val c = if (comCores) blocos.associate { it.uri to paleta(it.uri) } else emptyMap()
+            val c = if (comCores) blocos.associate { it.uri to paleta(capa(it.uri, it.video)) } else emptyMap()
             principal.post { paletas += c; pronto(blocos, erros, c) }
         }
     }
@@ -146,13 +149,48 @@ class Fotos(private val cr: ContentResolver, private val aoMudar: () -> Unit) {
         return t
     }
 
-    private fun decodificar(uri: String, lado: Int, naMemoria: Boolean = false): Bitmap =
+    fun ehVideo(u: Uri) = cr.getType(u)?.startsWith("video/") == true
+
+    private fun decodificar(uri: String, lado: Int, naMemoria: Boolean = false): Bitmap = if (uri.startsWith(QUADRO)) {
+        val (ms, u) = uri.removePrefix(QUADRO).split(':', limit = 2)
+        comQuadros(u) { it(ms.toLong(), lado, true) }
+    } else
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(cr, Uri.parse(uri))) { d, info, _ ->
             if (naMemoria) d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val m = max(info.size.width, info.size.height)
             if (m > lado) { val k = lado.toFloat() / m; d.setTargetSize(max(1, (info.size.width * k).toInt()), max(1, (info.size.height * k).toInt())) }
             d.setTargetColorSpace(SRGB)
         }
+
+    /** Lê quadros parados de um vídeo. O primeiro número é o instante; o segundo, o lado maior da imagem. */
+    private fun <T> comQuadros(uri: String, usar: ((Long, Int, Boolean) -> Bitmap) -> T): T {
+        val r = MediaMetadataRetriever()
+        try {
+            cr.openFileDescriptor(Uri.parse(uri), "r")!!.use { r.setDataSource(it.fileDescriptor) }
+            fun n(k: Int) = r.extractMetadata(k)?.toIntOrNull() ?: 0
+            val deitado = n(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0
+            val w = n(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH); val h = n(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            return usar { ms, lado, exato ->
+                val k = min(1f, lado / max(1, max(w, h)).toFloat())
+                val a = max(1, (w * k).toInt()); val b = max(1, (h * k).toInt())
+                r.getScaledFrameAtTime(ms * 1000, if (exato) MediaMetadataRetriever.OPTION_CLOSEST else MediaMetadataRetriever.OPTION_CLOSEST_SYNC, if (deitado) b else a, if (deitado) a else b)
+                    ?: throw IOException("Vídeo ilegível")
+            }
+        } finally { runCatching { r.release() } }
+    }
+
+    private val tiras = LruCache<String, List<Bitmap>>(4)
+
+    /** [n] quadros pequenos espalhados pelo vídeo, para a faixa de corte. Nulo enquanto lê. Só na thread da tela. */
+    fun tira(uri: String, duracao: Long, n: Int): List<Bitmap>? {
+        tiras.get(uri)?.let { return it }
+        if (!pedidas.add("tira $uri")) return null
+        fila.execute {
+            val l = runCatching { comQuadros(uri) { q -> List(n) { i -> q(duracao * (2 * i + 1) / (2 * n), 200, false) } } }.getOrDefault(emptyList())
+            principal.post { pedidas -= "tira $uri"; tiras.put(uri, l); aoMudar() }
+        }
+        return null
+    }
 
     /** Abre o original para exportar. Quem chama fecha. */
     fun original(uri: String): Original {
@@ -171,7 +209,12 @@ class Fotos(private val cr: ContentResolver, private val aoMudar: () -> Unit) {
 
     fun fechar() = fila.shutdown()
 
-    companion object { private const val LADO_PREVIA = 2048; private const val LADO_MINI = 640 }
+    companion object { private const val LADO_PREVIA = 2048; private const val LADO_MINI = 640
+        private const val QUADRO = "quadro:"
+
+        /** Nome da imagem que representa o arquivo: ele mesmo ou, em um vídeo, o quadro em que o trecho começa. */
+        fun capa(uri: String, v: Video?) = if (v == null) uri else "$QUADRO${v.inicio}:$uri"
+    }
 }
 
 class Original(val fonte: FonteDePixels, val orientacao: Int, private val fechar: () -> Unit) : Closeable {

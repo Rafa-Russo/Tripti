@@ -59,10 +59,13 @@ jobs:
           sleep 15
 
       - name: Usar o app
+        env:
+          # mensagem de commit com [videos] roda só a etapa de vídeo, para testar mais rápido
+          ETAPAS: ${{ contains(github.event.head_commit.message, '[videos]') && 'videos' || '' }}
         run: python3 tools/teste_no_emulador.py atual.apk capturas
 
       - name: Atualizar o app pela Release do GitHub
-        if: always() && hashFiles('velho-chave-certa.apk') != ''
+        if: always() && hashFiles('velho-chave-certa.apk') != '' && !contains(github.event.head_commit.message, '[videos]')
         run: |
           # o GitHub limita consultas anônimas por endereço, e os servidores de teste dividem o mesmo
           curl -s https://api.github.com/rate_limit | python3 -c "import json,sys; print('consultas anônimas restantes:', json.load(sys.stdin)['resources']['core'])"

@@ -1,0 +1,291 @@
+package com.russo.tripti
+
+import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLExt
+import android.opengl.GLES11Ext
+import android.opengl.GLES30
+import android.opengl.GLUtils
+import android.opengl.Matrix
+import android.view.Surface
+import com.russo.tripti.core.LARGURA
+import com.russo.tripti.core.Montador
+import java.io.Closeable
+import java.io.IOException
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToLong
+
+/** Como as cores do vídeo estão guardadas. HDR precisa virar SDR para casar com as fotos e não sair lavado. */
+enum class CorDoVideo { SDR, HLG, PQ }
+
+/**
+ * Desenha quadros de vídeo em uma superfície, usando a placa de vídeo. Tudo na mesma thread.
+ *
+ * A redução é a mesma das fotos: Lanczos 3 em luz linear, primeiro na largura e depois na altura.
+ */
+class Vidro(saida: Surface) : Closeable {
+    private val tela = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+    private val contexto: android.opengl.EGLContext
+    private val alvo: android.opengl.EGLSurface
+    private val programas = HashMap<String, Programa>()
+    private var baixo = 0
+    private var cima = 0
+    private var meio = 0
+    private var quadroDoMeio = 0
+    private var tamanhoDoMeio = 0 to 0
+    private val flutuante: Boolean
+
+    /** Onde o vídeo deve chegar. */
+    val textura: Int
+    private val st = FloatArray(16)
+    private val m = FloatArray(16)
+
+    init {
+        val v = IntArray(2)
+        exige(EGL14.eglInitialize(tela, v, 0, v, 1), "EGL")
+        val configs = arrayOfNulls<EGLConfig>(1)
+        val pedido = intArrayOf(
+            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR, EGL_RECORDABLE_ANDROID, 1, EGL14.EGL_NONE,
+        )
+        exige(EGL14.eglChooseConfig(tela, pedido, 0, configs, 0, 1, v, 0) && v[0] > 0, "configuração")
+        contexto = EGL14.eglCreateContext(tela, configs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
+        exige(contexto != EGL14.EGL_NO_CONTEXT, "contexto")
+        alvo = EGL14.eglCreateWindowSurface(tela, configs[0], saida, intArrayOf(EGL14.EGL_NONE), 0)
+        exige(alvo != EGL14.EGL_NO_SURFACE && EGL14.eglMakeCurrent(tela, alvo, alvo, contexto), "superfície")
+        val ext = GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty()
+        flutuante = "GL_EXT_color_buffer_float" in ext || "GL_EXT_color_buffer_half_float" in ext
+        textura = novaTextura(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_LINEAR)
+        GLES30.glDisable(GLES30.GL_DITHER)
+    }
+
+    private fun exige(ok: Boolean, oque: String) { if (!ok) throw IOException("A placa de vídeo recusou: $oque (${EGL14.eglGetError()})") }
+
+    private fun novaTextura(tipo: Int, filtro: Int): Int {
+        val t = IntArray(1); GLES30.glGenTextures(1, t, 0)
+        GLES30.glBindTexture(tipo, t[0])
+        GLES30.glTexParameteri(tipo, GLES30.GL_TEXTURE_MIN_FILTER, filtro); GLES30.glTexParameteri(tipo, GLES30.GL_TEXTURE_MAG_FILTER, filtro)
+        GLES30.glTexParameteri(tipo, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE); GLES30.glTexParameteri(tipo, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        return t[0]
+    }
+
+    /** O que fica parado em volta do vídeo: [fundo] atrás e [frente] por cima. */
+    fun camadas(fundo: Bitmap, frente: Bitmap) {
+        baixo = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST); GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, fundo, 0)
+        cima = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST); GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, frente, 0)
+    }
+
+    private fun programa(nome: String, fragmento: String) = programas.getOrPut(nome) { Programa(fragmento) }
+
+    /** Um slide completo: fundo, o quadro atual do vídeo reduzido para o lugar dele, e a frente. */
+    fun slide(l: Montador.Lugar, quadro: SurfaceTexture, giro: Int, cor: CorDoVideo, altura: Int) {
+        val q = l.destino; val r = l.recorte
+        val px = r.w / q.w; val py = r.h / q.h
+        val fx = max(1.0, px); val fy = max(1.0, py)
+        // primeira passada: largura final, só as linhas que a segunda vai usar
+        val l0 = max(0, floor(r.y - 3 * fy).toInt() - 1); val l1 = min(l.altura, ceil(r.y + r.h + 3 * fy).toInt() + 1)
+        prepararMeio(q.w, l1 - l0)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, quadroDoMeio)
+        GLES30.glViewport(0, 0, q.w, l1 - l0); GLES30.glDisable(GLES30.GL_BLEND)
+        quadro.getTransformMatrix(st)
+        val (cw, ch) = if (giro % 180 == 0) l.largura to l.altura else l.altura to l.largura
+        semMargem(st, 0, 12, cw); semMargem(st, 5, 13, ch)
+        Matrix.multiplyMM(m, 0, st, 0, giros.getValue(giro), 0)
+        programa("largura", LARGURA_FS).usar {
+            externa("video", textura); matriz("m", m); v2("tam", l.largura.toFloat(), l.altura.toFloat())
+            f("x0", r.x); f("passo", px); f("filtro", fx); f("linha0", l0.toDouble()); i("cor", cor.ordinal)
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glViewport(0, 0, LARGURA, altura)
+        programa("camada", CAMADA_FS).usar { textura("t", baixo); f("alt", altura.toDouble()) }
+        GLES30.glEnable(GLES30.GL_SCISSOR_TEST); GLES30.glScissor(q.x, altura - q.y - q.h, q.w, q.h)
+        programa("altura", ALTURA_FS).usar {
+            textura("meio", meio); f("alt", altura.toDouble()); v2("canto", q.x.toFloat(), q.y.toFloat())
+            f("y0", r.y - l0); f("passo", py); f("filtro", fy); i("linhas", l1 - l0)
+        }
+        GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+        GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        programa("camada", CAMADA_FS).usar { textura("t", cima); f("alt", altura.toDouble()) }
+        conferir()
+    }
+
+    /** O vídeo sozinho em [w] x [h], para a prévia. O giro já vem na matriz, porque quem toca é o MediaPlayer. */
+    fun simples(quadro: SurfaceTexture, w: Int, h: Int, cor: CorDoVideo) {
+        quadro.getTransformMatrix(st)
+        Matrix.multiplyMM(m, 0, st, 0, giros.getValue(0), 0)
+        GLES30.glViewport(0, 0, w, h); GLES30.glDisable(GLES30.GL_BLEND)
+        programa("simples", SIMPLES_FS).usar { externa("video", textura); matriz("m", m); v2("tam", w.toFloat(), h.toFloat()); i("cor", cor.ordinal) }
+        conferir()
+    }
+
+    fun entregar(ns: Long) {
+        EGLExt.eglPresentationTimeANDROID(tela, alvo, ns)
+        exige(EGL14.eglSwapBuffers(tela, alvo), "entrega do quadro")
+    }
+
+    private fun prepararMeio(w: Int, h: Int) {
+        if (tamanhoDoMeio == w to h) return
+        tamanhoDoMeio = w to h
+        if (meio != 0) { GLES30.glDeleteTextures(1, intArrayOf(meio), 0); GLES30.glDeleteFramebuffers(1, intArrayOf(quadroDoMeio), 0) }
+        meio = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST)
+        // sem ponto flutuante, o formato sRGB guarda luz linear com precisão parecida com a do olho
+        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, if (flutuante) GLES30.GL_RGBA16F else GLES30.GL_SRGB8_ALPHA8, w, h)
+        val f = IntArray(1); GLES30.glGenFramebuffers(1, f, 0); quadroDoMeio = f[0]
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, quadroDoMeio)
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, meio, 0)
+        val e = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+        if (e != GLES30.GL_FRAMEBUFFER_COMPLETE) throw IOException("A placa de vídeo recusou o tamanho $w x $h ($e)")
+    }
+
+    private fun conferir() { val e = GLES30.glGetError(); if (e != GLES30.GL_NO_ERROR) throw IOException("Erro da placa de vídeo: $e") }
+
+    /**
+     * O Android encolhe a área lida em um pixel de cada lado quando o quadro tem sobra. Aqui, cada leitura cai no centro
+     * exato de um pixel, então essa folga só deslocaria a imagem. Se der para descobrir o tamanho real, ela é desfeita.
+     */
+    private fun semMargem(t: FloatArray, escala: Int, desvio: Int, visivel: Int) {
+        val s = abs(t[escala]).toDouble()
+        if (s >= 1 || s < 0.5) return
+        for (folga in doubleArrayOf(1.0, 0.5)) {
+            val total = (visivel - 2 * folga) / s; val certo = total.roundToLong()
+            if (abs(total - certo) > 0.02 || certo % 2 != 0L || certo < visivel) continue
+            val sinal = if (t[escala] < 0) -1 else 1
+            t[escala] = (sinal * visivel.toDouble() / certo).toFloat(); t[desvio] -= (sinal * folga / certo).toFloat()
+            return
+        }
+    }
+
+    override fun close() {
+        EGL14.eglMakeCurrent(tela, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+        EGL14.eglDestroySurface(tela, alvo); EGL14.eglDestroyContext(tela, contexto); EGL14.eglReleaseThread()
+    }
+
+    private class Programa(fragmento: String) {
+        private val id = GLES30.glCreateProgram()
+        private val lugares = HashMap<String, Int>()
+        private var unidade = 0
+
+        init {
+            for ((tipo, fonte) in listOf(GLES30.GL_VERTEX_SHADER to VERTICES, GLES30.GL_FRAGMENT_SHADER to fragmento)) {
+                val s = GLES30.glCreateShader(tipo); GLES30.glShaderSource(s, fonte); GLES30.glCompileShader(s)
+                val ok = IntArray(1); GLES30.glGetShaderiv(s, GLES30.GL_COMPILE_STATUS, ok, 0)
+                if (ok[0] == 0) throw IOException("Filtro de vídeo: ${GLES30.glGetShaderInfoLog(s)}")
+                GLES30.glAttachShader(id, s); GLES30.glDeleteShader(s)
+            }
+            GLES30.glLinkProgram(id)
+            val ok = IntArray(1); GLES30.glGetProgramiv(id, GLES30.GL_LINK_STATUS, ok, 0)
+            if (ok[0] == 0) throw IOException("Filtro de vídeo: ${GLES30.glGetProgramInfoLog(id)}")
+        }
+
+        private fun lugar(n: String) = lugares.getOrPut(n) { GLES30.glGetUniformLocation(id, n) }
+        fun f(n: String, v: Double) = GLES30.glUniform1f(lugar(n), v.toFloat())
+        fun i(n: String, v: Int) = GLES30.glUniform1i(lugar(n), v)
+        fun v2(n: String, a: Float, b: Float) = GLES30.glUniform2f(lugar(n), a, b)
+        fun matriz(n: String, v: FloatArray) = GLES30.glUniformMatrix4fv(lugar(n), 1, false, v, 0)
+        fun textura(n: String, t: Int) = ligar(n, GLES30.GL_TEXTURE_2D, t)
+        fun externa(n: String, t: Int) = ligar(n, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, t)
+        private fun ligar(n: String, tipo: Int, t: Int) { GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unidade); GLES30.glBindTexture(tipo, t); i(n, unidade++) }
+
+        fun usar(valores: Programa.() -> Unit) {
+            GLES30.glUseProgram(id); unidade = 0; valores()
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        }
+    }
+
+    private companion object {
+        const val EGL_RECORDABLE_ANDROID = 0x3142
+
+        /** Do vídeo em pé, contado do canto de cima, para o quadro como foi gravado, contado do canto de baixo. Matrizes por coluna. */
+        fun giro(ux: Float, uy: Float, vx: Float, vy: Float, dx: Float, dy: Float) = floatArrayOf(ux, uy, 0f, 0f, vx, vy, 0f, 0f, 0f, 0f, 1f, 0f, dx, dy, 0f, 1f)
+        val giros = mapOf(
+            0 to giro(1f, 0f, 0f, -1f, 0f, 1f), 90 to giro(0f, 1f, 1f, 0f, 0f, 0f),
+            180 to giro(-1f, 0f, 0f, 1f, 1f, 0f), 270 to giro(0f, -1f, -1f, 0f, 1f, 1f),
+        )
+
+        const val VERTICES = """#version 300 es
+void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }"""
+
+        const val CABECALHO = """#version 300 es
+#extension GL_OES_EGL_image_external_essl3 : require
+precision highp float;
+precision highp int;
+precision highp samplerExternalOES;
+out vec4 saida;
+"""
+
+        /** HDR: volta para a luz da cena, leva o branco comum (203 nits) para o branco da tela e comprime só o que passa dele. */
+        const val CORES = """
+float peso(float x) { x = abs(x); if (x < 1e-5) return 1.0; if (x >= 3.0) return 0.0; float p = 3.14159265358979 * x; return 3.0 * sin(p) * sin(p / 3.0) / (p * p); }
+vec3 paraSrgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, lessThanEqual(c, vec3(0.0031308))); }
+vec3 paraLinear(vec3 c, int cor) {
+  if (cor == 0) return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
+  c = clamp(c, 0.0, 1.0);
+  vec3 l;
+  if (cor == 1) {
+    l = mix((exp((c - 0.55991073) / 0.17883277) + 0.28466892) / 12.0, c * c / 3.0, lessThanEqual(c, vec3(0.5)));
+    l *= pow(max(dot(l, vec3(0.2627, 0.6780, 0.0593)), 1e-6), 0.2) * 1000.0 / 203.0;
+  } else {
+    vec3 p = pow(c, vec3(1.0 / 78.84375));
+    l = pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), vec3(1.0 / 0.1593017578125)) * 10000.0 / 203.0;
+  }
+  const float joelho = 0.7;
+  float topo = max(l.r, max(l.g, l.b));
+  if (topo > joelho) { float e = (topo - joelho) / (1.0 - joelho); l *= (joelho + (1.0 - joelho) * e / (1.0 + e)) / topo; }
+  return clamp(mat3(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187) * l, 0.0, 1.0);
+}
+"""
+
+        const val LARGURA_FS = CABECALHO + CORES + """
+uniform samplerExternalOES video;
+uniform mat4 m;
+uniform vec2 tam;
+uniform float x0, passo, filtro, linha0;
+uniform int cor;
+void main() {
+  float c = x0 + gl_FragCoord.x * passo;
+  float y = (linha0 + gl_FragCoord.y) / tam.y;
+  int a = max(0, int(ceil(c - 3.0 * filtro - 0.5))), b = min(int(tam.x) - 1, int(floor(c + 3.0 * filtro - 0.5)));
+  vec3 s = vec3(0.0); float t = 0.0;
+  for (int i = a; i <= b; i++) {
+    float u = float(i) + 0.5, w = peso((u - c) / filtro);
+    s += w * paraLinear(texture(video, (m * vec4(u / tam.x, y, 0.0, 1.0)).xy).rgb, cor); t += w;
+  }
+  saida = vec4(s / t, 1.0);
+}"""
+
+        const val ALTURA_FS = CABECALHO + CORES + """
+uniform highp sampler2D meio;
+uniform float alt, y0, passo, filtro;
+uniform vec2 canto;
+uniform int linhas;
+void main() {
+  int x = int(gl_FragCoord.x - canto.x);
+  float c = y0 + (alt - gl_FragCoord.y - canto.y) * passo;
+  int a = max(0, int(ceil(c - 3.0 * filtro - 0.5))), b = min(linhas - 1, int(floor(c + 3.0 * filtro - 0.5)));
+  vec3 s = vec3(0.0); float t = 0.0;
+  for (int i = a; i <= b; i++) { float w = peso((float(i) + 0.5 - c) / filtro); s += w * texelFetch(meio, ivec2(x, i), 0).rgb; t += w; }
+  saida = vec4(paraSrgb(s / t), 1.0);
+}"""
+
+        const val CAMADA_FS = CABECALHO + """
+uniform highp sampler2D t;
+uniform float alt;
+void main() { saida = texelFetch(t, ivec2(int(gl_FragCoord.x), int(alt - gl_FragCoord.y)), 0); }"""
+
+        const val SIMPLES_FS = CABECALHO + CORES + """
+uniform samplerExternalOES video;
+uniform mat4 m;
+uniform vec2 tam;
+uniform int cor;
+void main() {
+  vec3 c = texture(video, (m * vec4(gl_FragCoord.x / tam.x, 1.0 - gl_FragCoord.y / tam.y, 0.0, 1.0)).xy).rgb;
+  saida = vec4(cor == 0 ? c : paraSrgb(paraLinear(c, cor)), 1.0);
+}"""
+    }
+}

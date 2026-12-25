@@ -51,6 +51,24 @@ data class Ficha(
     fun vazia() = ajustes().isEmpty() && camera.isNullOrBlank() && lente.isNullOrBlank()
 }
 
+/**
+ * O que um vídeo tem a mais que uma foto: o trecho usado e o som. Tempos em milissegundos do arquivo original.
+ * No carrossel, cada slide é um arquivo e começa a tocar sozinho, então um vídeo nunca passa de um slide para outro.
+ */
+data class Video(val duracao: Long, val inicio: Long = 0, val fim: Long = minOf(duracao, MAX), val som: Boolean = true, val temSom: Boolean = true) {
+    val trecho get() = fim - inicio
+    val comSom get() = som && temSom
+
+    /** Muda o começo do trecho e, se for preciso, empurra o fim para respeitar o mínimo e o máximo. */
+    fun comecarEm(t: Long): Video { val i = t.coerceIn(0, maxOf(0, duracao - MIN)); return copy(inicio = i, fim = fim.coerceIn(minOf(duracao, i + MIN), minOf(duracao, i + MAX))) }
+    fun terminarEm(t: Long): Video { val f = t.coerceIn(minOf(duracao, MIN), duracao); return copy(fim = f, inicio = inicio.coerceIn(maxOf(0, f - MAX), maxOf(0, f - MIN))) }
+
+    /** Leva o trecho inteiro para outro ponto do vídeo, com a mesma duração. */
+    fun andarPara(t: Long): Video { val d = trecho; val i = t.coerceIn(0, duracao - d); return copy(inicio = i, fim = i + d) }
+
+    companion object { const val MIN = 3_000L; const val MAX = 60_000L }
+}
+
 /** Um bloco é uma foto que ocupa um ou mais slides seguidos. A sequência de blocos é o carrossel. */
 data class Bloco(
     val id: Long,
@@ -69,6 +87,8 @@ data class Bloco(
     val cor: Int? = null,
     /** Texto da Polaroid. Nulo enquanto a pessoa não mexe: aí valem os dados da câmera. */
     val legenda: Legenda? = null,
+    /** Preenchido quando o arquivo é um vídeo. Aí o bloco ocupa sempre um slide só. */
+    val video: Video? = null,
 ) {
     val fundo get() = cor ?: papel.cor
     val tinta get() = cor?.let(Cores::tintaSobre) ?: papel.tinta
@@ -95,6 +115,8 @@ data class Solta(
     val ancora: Long, val x: Double, val y: Double, val largura: Double, val borda: Borda = Borda.SEM,
     /** Largura dividida pela altura do quadro. Nula mostra a foto inteira; com valor, ela preenche o quadro. */
     val proporcao: Double? = null, val centroX: Double = 0.5, val centroY: Double = 0.5, val zoom: Double = 1.0,
+    /** Preenchido quando o arquivo é um vídeo. Aí o quadro fica inteiro dentro de um slide. */
+    val video: Video? = null,
 ) {
     val formaDoQuadro get() = proporcao ?: (fotoW.toDouble() / fotoH)
 }
@@ -109,7 +131,11 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     /** Leva o centro para a posição pedida, sempre dentro do carrossel, e prende ao bloco que está embaixo. */
     fun posicionar(s: Solta, cx: Double, cy: Double): Solta {
         if (blocos.isEmpty()) return s
-        val x = cx.coerceIn(0.0, larguraTotal.toDouble())
+        val x = if (s.video == null) cx.coerceIn(0.0, larguraTotal.toDouble()) else {
+            val meia = s.largura / 2 + Layout.borda(s)
+            val n = (cx / LARGURA).toInt().coerceIn(0, slides - 1) * LARGURA
+            if (meia * 2 >= LARGURA) n + LARGURA / 2.0 else cx.coerceIn(n + meia, n + LARGURA - meia)
+        }
         var ini = 0
         val b = blocos.firstOrNull { b -> (x < ini + b.slides * LARGURA).also { if (!it) ini += b.slides * LARGURA } }
             ?: blocos.last().also { ini -= it.slides * LARGURA }
@@ -125,10 +151,42 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
 
     fun comFormato(f: Formato): Projeto = copy(formato = f, soltas = soltas.map { it.copy(y = it.y * f.altura / formato.altura) })
 
-    /** Fotos do carrossel, na ordem em que aparecem, sem repetir. */
-    fun fotos(): List<String> = (blocos.filter { !it.liso }.map { it.uri } + soltas.map { it.uri }).distinct()
+    /** Fotos do carrossel, na ordem em que aparecem, sem repetir e sem os vídeos. */
+    fun fotos(): List<String> = (blocos.filter { !it.liso && it.video == null }.map { it.uri } + soltas.filter { it.video == null }.map { it.uri }).distinct()
+
+    /** Depois de mudar tamanho, borda ou arquivo, devolve o vídeo para dentro de um slide. Fotos passam como estão. */
+    fun encaixar(s: Solta): Solta {
+        if (s.video == null) return s
+        val n = s.copy(largura = minOf(s.largura, LARGURA - 2.0 * Layout.borda(s)))
+        return posicionar(n, centro(n), n.y)
+    }
 
     fun trocar(s: Solta) = copy(soltas = soltas.map { if (it.id == s.id) s else it })
+
+    /** Slide em que está um vídeo por cima. */
+    fun slideDo(s: Solta) = (centro(s) / LARGURA).toInt().coerceIn(0, maxOf(0, slides - 1))
+
+    /** Quantos vídeos há em cada slide. */
+    fun videosPorSlide(): IntArray {
+        val n = IntArray(slides)
+        var i = 0
+        for (b in blocos) { if (b.video != null) n[i]++; i += b.slides }
+        for (s in soltas) if (s.video != null) n[slideDo(s)]++
+        return n
+    }
+
+    /**
+     * Slides com vídeo em que uma foto entra vinda do slide anterior. Até o vídeo carregar, o Instagram mostra
+     * o meio dele esticado, e nesse instante a foto que atravessa dá um pulo. Testado no aparelho em 25/12/2026.
+     */
+    fun emendasComVideo(): List<Int> {
+        val v = videosPorSlide()
+        return (1 until slides).filter { n ->
+            val corte = n * LARGURA
+            v[n] > 0 && (noSlide(n).let { (b, parte) -> parte > 0 && !b.liso } ||
+                soltas.any { s -> val q = Layout.quadro(this, s); val m = Layout.borda(s); q.x - m < corte && q.x + q.w + m > corte })
+        }
+    }
 
     fun inicio(indice: Int) = blocos.take(indice).sumOf { it.slides }
 
