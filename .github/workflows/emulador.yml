@@ -63,7 +63,10 @@ jobs:
 
       - name: Atualizar o app pela Release do GitHub
         if: always() && hashFiles('velho-chave-certa.apk') != ''
-        run: python3 tools/teste_no_emulador.py --atualizar velho-outra-chave.apk velho-chave-certa.apk atual-chave-certa.apk capturas
+        run: |
+          # o GitHub limita consultas anônimas por endereço, e os servidores de teste dividem o mesmo
+          curl -s https://api.github.com/rate_limit | python3 -c "import json,sys; print('consultas anônimas restantes:', json.load(sys.stdin)['resources']['core'])"
+          python3 tools/teste_no_emulador.py --atualizar velho-outra-chave.apk velho-chave-certa.apk atual-chave-certa.apk capturas
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

@@ -194,10 +194,14 @@ def soltas():
     # segurar perto da borda leva a foto para o slide vizinho
     arrastar(540, 700, 40, 760, 3500); captura("s3-borda-da-tela")
     assert mesa() != antes, "a foto não andou"
-    tocar("^Desfazer$"); antes = mesa()
-    adb("shell", "input", "tap", "743", "515"); time.sleep(1.5); captura("s4-apagada")
-    assert achar("^Aba Borda$") is None, "a lixeira da foto por cima não apagou"
     tocar("^Desfazer$")
+    # escolher a foto a traz para o meio da tela, com a lixeira no canto
+    tocar("^Slide vazio 1"); adb("shell", "input", "tap", "702", "883"); esperar("^Aba Borda$"); time.sleep(1); captura("s3b-escolhida")
+    assert cor(540, 800) != (255, 255, 255), "a foto por cima não está no meio da tela"
+    adb("shell", "input", "tap", "743", "515"); time.sleep(1.5); captura("s4-apagada")
+    assert cor(540, 800) == (255, 255, 255) and achar("^Aba Borda$") is None, "a lixeira da foto por cima não apagou"
+    tocar("^Desfazer$"); time.sleep(1)
+    assert cor(540, 800) != (255, 255, 255), "desfazer não trouxe a foto por cima de volta"
     antes = mesa(); arrastar(150, 340, 400, 340, 700)
     assert mesa() != antes, "arrastar o fundo com uma foto solta escolhida não rolou"
     tocar("^Desfazer$")
@@ -207,8 +211,30 @@ def soltas():
     print("fotos soltas: ok")
 
 
+def cor(x, y):
+    b = adb("exec-out", "screencap", bruto=True); i = 16 + (y * 1080 + x) * 4
+    return tuple(b[i:i + 3])
+
+
 def mesa():
     return adb("exec-out", "screencap", bruto=True)[16 + 1080 * 4 * 300:16 + 1080 * 4 * 1600]
+
+
+def esperar_versao_nova():
+    """Se a busca sozinha falhar (limite de consultas do GitHub), insiste pelo botão, como uma pessoa faria."""
+    fim = time.time() + 25
+    while time.time() < fim:
+        if achar("^Configurações, há uma versão nova$") is not None:
+            captura("u0-ponto"); tocar("^Configurações"); return
+        time.sleep(1)
+    print("a busca sozinha não respondeu; tentando pelo botão")
+    tocar("^Configurações"); captura("u0-sem-ponto")
+    for _ in range(12):
+        tocar("^Procurar$", prazo=10, opcional=True); time.sleep(5)
+        if achar("^Atualizar$") is not None:
+            return
+        captura("u0-procurou"); time.sleep(45)
+    raise SystemExit("a busca de versão não respondeu")
 
 
 def atualizar():
@@ -219,14 +245,13 @@ def atualizar():
     adb("uninstall", APP, ok=True)
     adb("install", outra)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-    esperar("^Configurações, há uma versão nova$"); captura("u0-ponto")  # busca sozinha depois de 4 s
-    tocar("^Configurações"); esperar(r"^Versão [\d.]+ disponível$"); captura("u1-aviso")
+    esperar_versao_nova(); esperar(r"^Versão [\d.]+ disponível$"); captura("u1-aviso")
     tocar("^Atualizar$"); esperar("não foi assinada pela mesma chave", 90); captura("u2-recusada")
     assert versao() == "0.0.9"
     adb("uninstall", APP); adb("install", certa)
     adb("shell", "appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow")
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-    esperar("há uma versão nova$"); tocar("^Configurações"); tocar("^Atualizar$"); esperar("(?i)update this app|atualizar este app", 90); captura("u3-instalador")
+    esperar_versao_nova(); tocar("^Atualizar$"); esperar("(?i)update this app|atualizar este app", 90); captura("u3-instalador")
     tocar("(?i)^(update|atualizar)$")
     fim = time.time() + 60
     while versao() == "0.0.9" and time.time() < fim:
