@@ -73,7 +73,11 @@ def esperar(padrao, prazo=60):
 
 
 def selecionada():
-    return next((n.get("content-desc") for n in tela() if n.get("selected") == "true" and (n.get("content-desc") or "").startswith("Foto ")), None)
+    for n in tela():
+        d = (n.get("content-desc") or "").removeprefix("Apagar ")
+        if n.get("selected") == "true" and d.startswith("Foto "):
+            return d.split(",")[0]
+    return ""
 
 
 def escolher_no_seletor(quantas):
