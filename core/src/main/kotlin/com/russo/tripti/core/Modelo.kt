@@ -65,9 +65,15 @@ data class Bloco(
     val centroY: Double = 0.5,
     val ficha: Ficha = Ficha(),
     val lado: Lado = Lado.BAIXO,
+    /** Cor de fundo tirada da foto. Nula quando vale o [papel]. */
+    val cor: Int? = null,
     /** Texto da Polaroid. Nulo enquanto a pessoa não mexe: aí valem os dados da câmera. */
     val legenda: Legenda? = null,
 ) {
+    val fundo get() = cor ?: papel.cor
+    val tinta get() = cor?.let(Cores::tintaSobre) ?: papel.tinta
+    val tintaFraca get() = cor?.let { Cores.misturar(it, Cores.tintaSobre(it), 0.68) } ?: papel.tintaFraca
+
     fun linhas(): Legenda = legenda ?: Legenda(ficha.textoDosAjustes(), ficha.textoDoEquipamento())
 
     /** Bloco sem foto: só a cor de fundo, para receber fotos soltas. */
@@ -87,7 +93,11 @@ enum class Borda(val rotulo: String, val cor: Int) { SEM("Sem borda", 0), BRANCA
 data class Solta(
     val id: Long, val uri: String, val fotoW: Int, val fotoH: Int,
     val ancora: Long, val x: Double, val y: Double, val largura: Double, val borda: Borda = Borda.SEM,
-)
+    /** Largura dividida pela altura do quadro. Nula mostra a foto inteira; com valor, ela preenche o quadro. */
+    val proporcao: Double? = null, val centroX: Double = 0.5, val centroY: Double = 0.5, val zoom: Double = 1.0,
+) {
+    val formaDoQuadro get() = proporcao ?: (fotoW.toDouble() / fotoH)
+}
 
 data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> = emptyList(), val soltas: List<Solta> = emptyList()) {
     val slides get() = blocos.sumOf { it.slides }
@@ -195,15 +205,23 @@ object Layout {
     /** Lugar da foto solta em pixels inteiros, contado do começo do carrossel, sem a borda. */
     fun quadro(p: Projeto, s: Solta): Ret {
         val w = Math.round(s.largura).toInt().coerceAtLeast(1)
-        val h = Math.round(w.toDouble() * s.fotoH / s.fotoW).toInt().coerceAtLeast(1)
+        val h = Math.round(w / s.formaDoQuadro).toInt().coerceAtLeast(1)
         return Ret(Math.round(p.centro(s) - w / 2.0).toInt(), Math.round(s.y - h / 2.0).toInt(), w, h)
     }
 
-    fun borda(s: Solta): Int = if (s.borda == Borda.SEM) 0 else (minOf(s.largura, s.largura * s.fotoH / s.fotoW) * 0.035).toInt().coerceIn(8, 48)
+    fun borda(s: Solta): Int = if (s.borda == Borda.SEM) 0 else (minOf(s.largura, s.largura / s.formaDoQuadro) * 0.035).toInt().coerceIn(8, 48)
 
     fun redimensionar(s: Solta, fator: Double) = s.copy(largura = (s.largura * fator).coerceIn(SOLTA_MIN, SOLTA_MAX))
 
-    fun ampliacao(s: Solta) = s.largura / s.fotoW
+    /** Parte da foto que aparece no quadro [q]. */
+    fun recorte(s: Solta, q: Ret): Recorte {
+        if (s.proporcao == null) return Recorte(0.0, 0.0, s.fotoW.toDouble(), s.fotoH.toDouble())
+        val e = min(s.fotoW.toDouble() / q.w, s.fotoH.toDouble() / q.h) / s.zoom
+        val w = q.w * e; val h = q.h * e
+        return Recorte((s.centroX * s.fotoW - w / 2).coerceIn(0.0, max(0.0, s.fotoW - w)), (s.centroY * s.fotoH - h / 2).coerceIn(0.0, max(0.0, s.fotoH - h)), w, h)
+    }
+
+    fun ampliacao(s: Solta) = s.largura * s.zoom / min(s.fotoW.toDouble(), s.fotoH * s.formaDoQuadro)
     fun faltaPixel(s: Solta) = ampliacao(s) > 1.005
 
     /** Prende o centro ao corte, ao meio do slide ou ao meio da altura quando ele passa perto. */

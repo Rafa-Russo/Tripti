@@ -154,6 +154,35 @@ fun main() {
         "${f.camera}, ${f.ajustes().joinToString(", ")}"
     }
 
+    teste("cores da foto") {
+        val mini = Redutor.reduzir(fonte, 1, Recorte(0.0, 0.0, foto.width.toDouble(), foto.height.toDouble()), 64, 64)
+        val c = Cores.daFoto(mini)
+        exige(c == Cores.daFoto(mini)) { "a mesma foto deu cores diferentes" }
+        exige(c.size in 3..6 && c.toSet().size == c.size && c.all { it ushr 24 == 255 }) { "$c" }
+        fun luz(k: Int) = (k shr 16 and 255) * .3 + (k shr 8 and 255) * .59 + (k and 255) * .11
+        exige(luz(c[0]) > 215 && luz(c[1]) < 70) { "claro ${luz(c[0])}, escuro ${luz(c[1])}" }
+        exige(Cores.daFoto(IntArray(500) { 0xFF808080.toInt() }).isNotEmpty() && Cores.daFoto(IntArray(0)).isEmpty()) { "foto lisa ou vazia" }
+        "${c.size} cores"
+    }
+
+    teste("modelos cabem no carrossel, sem esticar foto") {
+        for (m in Modelos.todos) for (h in Formato.entries) for (n in listOf(1, 2, m.fotos)) {
+            val p = m.montar(List(n) { FotoDoModelo("f$it", listOf(6000, 3000, 1800)[it % 3], listOf(4000, 4000, 1200)[it % 3]) }, h, 50)
+            exige(p.slides == m.slides && p.slides <= MAX_SLIDES && p.soltas.size == m.vagas.size) { "${m.id}: quantidade" }
+            val ids = p.blocos.map { it.id } + p.soltas.map { it.id }; exige(ids.toSet().size == ids.size) { "${m.id}: ids repetidos" }
+            val qs = p.soltas.map { Layout.quadro(p, it) }
+            for ((s, q) in p.soltas.zip(qs)) {
+                val r = Layout.recorte(s, q)
+                exige(r.x >= -1e-6 && r.y >= -1e-6 && r.x + r.w <= s.fotoW + 1e-6 && r.y + r.h <= s.fotoH + 1e-6) { "${m.id}: recorte fora da foto" }
+                exige(abs(r.w / q.w - r.h / q.h) < 1e-6 * r.w) { "${m.id}: foto esticada" }
+                exige(q.x >= 0 && q.x + q.w <= p.larguraTotal && q.y >= -1 && q.y + q.h <= h.altura + 1) { "${m.id} em ${h.rotulo}: quadro fora, $q" }
+            }
+            for (i in qs.indices) for (j in 0 until i) { val a = qs[i]; val b = qs[j]
+                exige(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h) { "${m.id} em ${h.rotulo}: quadros ${j + 1} e ${i + 1} se cobrem" } }
+        }
+        "${Modelos.todos.size} modelos, nos dois formatos"
+    }
+
     teste("legenda da Polaroid") {
         val b = Bloco(1, "f", 100, 100, estilo = Estilo.POLAROID, ficha = Ficha("Sony a6400", null, "30mm", "f/1.8"))
         exige(b.linhas() == Legenda("30mm, f/1.8", "Sony a6400")) { "${b.linhas()}" }

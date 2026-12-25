@@ -50,9 +50,10 @@ object Montador {
             val x0 = maxOf(q.x, n * LARGURA); val x1 = minOf(q.x + q.w, (n + 1) * LARGURA)
             val y0 = maxOf(q.y, 0); val y1 = minOf(q.y + q.h, altura)
             if (x1 <= x0 || y1 <= y0) continue
-            val sx = s.fotoW.toDouble() / q.w; val sy = s.fotoH.toDouble() / q.h
+            val c = Layout.recorte(s, q)
+            val sx = c.w / q.w; val sy = c.h / q.h
             val f = abrir(s.uri)
-            val r = Recorte((x0 - q.x) * sx, (y0 - q.y) * sy, (x1 - x0) * sx, (y1 - y0) * sy)
+            val r = Recorte(c.x + (x0 - q.x) * sx, c.y + (y0 - q.y) * sy, (x1 - x0) * sx, (y1 - y0) * sy)
             tela.foto(Redutor.reduzir(f.fonte, f.orientacao, r, x1 - x0, y1 - y0), x0, y0, x1 - x0, y1 - y0)
         }
     }

@@ -33,13 +33,13 @@ object Cartoes {
     fun fundo(p: Pincel, b: Bloco, altura: Int) {
         val w = (b.slides * LARGURA).toFloat()
         val h = altura.toFloat()
-        if (b.liso) { p.retangulo(0f, 0f, w, h, b.papel.cor); return }
-        p.retangulo(0f, 0f, w, h, if (b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA) PRETO else b.papel.cor)
+        if (b.liso) { p.retangulo(0f, 0f, w, h, b.fundo); return }
+        p.retangulo(0f, 0f, w, h, if (b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA) PRETO else b.fundo)
         if (b.estilo == Estilo.POLAROID) {
             // o papel da polaroid é sempre branco; o fundo escolhido aparece em volta
             val q = Layout.quadro(b, altura)
             val m = 48f
-            val borda = when (b.papel) { Papel.BRANCO -> 0xFFDDDDDD.toInt(); Papel.CINZA -> 0xFFBDBDBD.toInt(); Papel.PRETO -> BRANCO }
+            val borda = if (b.cor != null) Cores.misturar(b.cor, PRETO, 0.12) else when (b.papel) { Papel.BRANCO -> 0xFFDDDDDD.toInt(); Papel.CINZA -> 0xFFBDBDBD.toInt(); Papel.PRETO -> BRANCO }
             p.retangulo(q.x - m - 2, q.y - m - 2, q.w + 2 * m + 4, q.h + m + 262 + 4, borda)
             p.retangulo(q.x - m, q.y - m, q.w + 2 * m, q.h + m + 262, BRANCO)
         }
@@ -119,7 +119,7 @@ object Cartoes {
     private fun minima(p: Pincel, b: Bloco, altura: Int) {
         val q = Layout.quadro(b, altura)
         val f = b.ficha
-        val tinta = b.papel.tinta; val fraca = b.papel.tintaFraca
+        val tinta = b.tinta; val fraca = b.tintaFraca
         val camera = f.camera.orEmpty(); val lente = f.lente.orEmpty()
         if (b.lado == Lado.TOPO || b.lado == Lado.BAIXO) {
             val l = listOf(
