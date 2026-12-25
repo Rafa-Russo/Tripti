@@ -241,7 +241,14 @@ fun main() {
             }
             val x = q.centro(q.soltas[0]); exige(x >= 0 && x <= q.larguraTotal && q.soltas[0].y in 0.0..q.formato.altura.toDouble()) { "fora: $x" }
         }
-        "20 mil mudanças"
+        repeat(5000) {
+            val s = Solta(1, "a", rnd.nextInt(200, 8000), rnd.nextInt(200, 8000), 1, 0.0, 0.0, 500.0, proporcao = rnd.nextDouble(.4, 3.0))
+            val k = Ret(0, 0, 500, Math.round(500 / s.proporcao!!).toInt()); var z = s
+            repeat(4) { z = Layout.enquadrar(z, k, rnd.nextDouble(-900.0, 900.0), rnd.nextDouble(-900.0, 900.0), rnd.nextDouble(.4, 2.5)) }
+            val r = Layout.recorte(z, k)
+            exige(r.x >= -1e-6 && r.y >= -1e-6 && r.x + r.w <= s.fotoW + 1e-6 && r.y + r.h <= s.fotoH + 1e-6 && z.largura == 500.0) { "enquadramento saiu da foto: $z" }
+        }
+        "25 mil mudanças"
     }
 
     teste("só aceita atualização legítima") {

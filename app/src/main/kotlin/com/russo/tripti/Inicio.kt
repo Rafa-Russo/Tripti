@@ -17,6 +17,7 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
     interface Acoes {
         fun novo()
         fun novoLiso()
+        fun modelos()
         fun abrir(s: Salvo)
         fun renomear(s: Salvo)
         fun duplicar(s: Salvo)
@@ -49,7 +50,7 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
         })
         if (salvos.isEmpty()) { lista.addView(vazio(), LayoutParams(-1, 0, 1f)); return }
         topo.addView(p.botao("Novo", cheio = true) {
-            Folha.abrir(tela, p, "Como você quer começar?", listOf(Novidade.SLIDE_COM_FOTO to acoes::novo, Novidade.SLIDE_VAZIO to acoes::novoLiso))
+            Folha.abrir(tela, p, "Como você quer começar?", listOf(Novidade.MODELO to acoes::modelos, Novidade.SLIDE_COM_FOTO to acoes::novo, Novidade.SLIDE_VAZIO to acoes::novoLiso))
         }.apply { (layoutParams as LayoutParams).marginStart = p.dp(6) })
         salvos.forEach { lista.addView(item(it)) }
     }
@@ -60,6 +61,7 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
         addView(p.titulo("Monte um carrossel sem perder qualidade", 30f))
         addView(p.texto("Cada foto pode ocupar um ou vários slides seguidos. Os originais não são alterados.", 16f, Pecas.BRANCO).apply { setPadding(0, p.dp(12), 0, p.dp(24)) })
         addView(p.botao("Escolher fotos", cheio = true) { acoes.novo() })
+        addView(p.botao("Usar um modelo pronto") { acoes.modelos() }.apply { setPadding(0, 0, p.dp(14), 0) }, LayoutParams(-2, p.dp(48)).apply { topMargin = p.dp(6) })
         addView(p.botao("Começar com slides vazios") { acoes.novoLiso() }.apply { setPadding(0, 0, p.dp(14), 0) })
     }
 
@@ -90,7 +92,7 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
 
     fun buscarVersao() = at.procurarSozinho { if (isAttachedToWindow) montar() }
 
-    private companion object {
+    companion object {
         val CANTOS = object : android.view.ViewOutlineProvider() {
             override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, 14 * v.resources.displayMetrics.density)
         }

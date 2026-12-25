@@ -59,6 +59,7 @@ class TelaAndroid(assets: AssetManager, altura: Int) : PincelAndroid(assets), Mo
 class PintorDePrevia(assets: AssetManager, private val fotos: Fotos) {
     private val pincel = PincelAndroid(assets)
     private val filtro = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val exemplo = Exemplo()
     private val origem = Rect()
     private val destino = RectF()
 
@@ -94,12 +95,13 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos) {
             val q = Layout.quadro(p, s); val m = Layout.borda(s)
             if (x + (q.x + q.w + m) * escala < 0 || x + (q.x - m) * escala > largura) continue
             Cartoes.borda(pincel, s, q)
-            foto(c, s.uri, Recorte(0.0, 0.0, s.fotoW.toDouble(), s.fotoH.toDouble()), s.fotoW, s.fotoH, q, leve)
+            foto(c, s.uri, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve)
         }
         c.restore()
     }
 
     private fun foto(c: Canvas, uri: String, r: Recorte, fotoW: Int, fotoH: Int, q: Ret, leve: Boolean) {
+        if (uri.startsWith(Exemplo.PREFIXO)) { exemplo.desenhar(c, uri, q); return }
         val previa = (if (leve) null else fotos.previa(uri)) ?: fotos.miniatura(uri)
         if (previa != null) {
             val kx = previa.width.toDouble() / fotoW

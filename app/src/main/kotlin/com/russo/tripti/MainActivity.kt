@@ -26,9 +26,12 @@ import android.widget.Toast
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Ficha
 import com.russo.tripti.core.Formato
+import com.russo.tripti.core.FotoDoModelo
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
 import com.russo.tripti.core.MAX_SLIDES
+import com.russo.tripti.core.Modelo
+import com.russo.tripti.core.Modelos
 import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
@@ -48,8 +51,10 @@ class MainActivity : Activity() {
     private var projeto = Projeto()
     private var escolhido = -1
     private var solta: Long? = null
-    /** O seletor aberto agora vai trazer fotos soltas, e não slides. */
-    private var pedindoSoltas = false
+    /** Para onde vão as fotos do seletor aberto agora. */
+    private enum class Destino { SLIDES, SOLTAS, TROCA, MODELO }
+    private var destino = Destino.SLIDES
+    private var modelo: Modelo? = null
     private val desfazer = ArrayDeque<Projeto>()
     private var antesDoGesto: Projeto? = null
     private var ocupado = false
@@ -60,6 +65,7 @@ class MainActivity : Activity() {
     private lateinit var atualizador: Atualizador
     private lateinit var inicio: Inicio
     private lateinit var configuracoes: Configuracoes
+    private lateinit var galeria: Galeria
     private lateinit var prefs: Preferencias
     private lateinit var editor: View
     /** Projeto aberto no editor. Nulo quando a tela inicial está à mostra. */
@@ -81,6 +87,9 @@ class MainActivity : Activity() {
         atualizador = Atualizador(this)
         fotos = Fotos(contentResolver) { mesa.invalidate(); passador.invalidate(); if (aberto != null) painel.redesenhar() else inicio.redesenhar() }
         montarTela()
+        fotos.aoTerCores = { if (aberto != null) painel.coresProntas() }
+        estado?.getString(DESTINO)?.let { destino = Destino.valueOf(it) }
+        modelo = estado?.getString(MODELO)?.let { id -> Modelos.todos.firstOrNull { it.id == id } }
         // volta ao projeto aberto se o Android tiver encerrado o app em segundo plano
         val volta = estado?.getString(ABERTO)?.let(projetos::abrir)
         if (volta != null) abrir(volta) else irParaInicio()
@@ -90,7 +99,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); receber(i) }
 
-    override fun onSaveInstanceState(e: Bundle) { super.onSaveInstanceState(e); guardar(); e.putString(ABERTO, aberto?.id) }
+    override fun onSaveInstanceState(e: Bundle) { super.onSaveInstanceState(e); guardar(); e.putString(ABERTO, aberto?.id); e.putString(DESTINO, destino.name); e.putString(MODELO, modelo?.id) }
 
     override fun onStop() { super.onStop(); guardar() }
 
@@ -99,7 +108,7 @@ class MainActivity : Activity() {
     @Deprecated("O gesto de voltar fecha a prévia, depois o projeto, depois o app")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
-        if (configuracoes.visibility == View.VISIBLE) fecharConfiguracoes() else if (passador.visibility == View.VISIBLE) verPrevia(false) else if (aberto != null) irParaInicio() else super.onBackPressed()
+        if (configuracoes.visibility == View.VISIBLE) fecharConfiguracoes() else if (galeria.visibility == View.VISIBLE) galeria.visibility = View.GONE else if (passador.visibility == View.VISIBLE) verPrevia(false) else if (aberto != null) irParaInicio() else super.onBackPressed()
     }
 
     // ---------- projetos ----------
@@ -111,7 +120,7 @@ class MainActivity : Activity() {
         escolhido = if (projeto.blocos.isEmpty()) -1 else 0
         desfazer.clear(); antesDoGesto = null
         passador.visibility = View.GONE
-        inicio.visibility = View.GONE; configuracoes.visibility = View.GONE; editor.visibility = View.VISIBLE
+        inicio.visibility = View.GONE; configuracoes.visibility = View.GONE; galeria.visibility = View.GONE; editor.visibility = View.VISIBLE
         mesa.mostrar(Projeto(), -1) // esquece a rolagem do projeto anterior
         atualizar()
     }
@@ -138,6 +147,7 @@ class MainActivity : Activity() {
     private val acoesDoInicio = object : Inicio.Acoes {
         override fun configurar() { configuracoes.mostrar(); configuracoes.visibility = View.VISIBLE }
         override fun novo() { comecar(); escolherFotos() }
+        override fun modelos() { galeria.visibility = View.VISIBLE }
         override fun novoLiso() { comecar(); porLiso(3) }
         override fun abrir(s: Salvo) = this@MainActivity.abrir(s)
         override fun duplicar(s: Salvo) { projetos.duplicar(s, projetos.listar().map { it.nome }); inicio.mostrar(projetos.listar()) }
@@ -159,15 +169,23 @@ class MainActivity : Activity() {
 
     // ---------- fotos ----------
 
-    private fun escolherFotos(soltas: Boolean = false) {
-        pedindoSoltas = soltas
-        val livres = if (soltas) MAX_SOLTAS - projeto.soltas.size else MAX_SLIDES - projeto.slides
+    private fun usarModelo(m: Modelo) { comecar(); modelo = m; escolherFotos(Destino.MODELO) }
+
+    private fun escolherFotos(para: Destino = Destino.SLIDES) {
+        destino = para
+        val soltas = para == Destino.SOLTAS
+        val livres = when (para) {
+            Destino.SOLTAS -> MAX_SOLTAS - projeto.soltas.size
+            Destino.TROCA -> 1
+            Destino.MODELO -> modelo?.fotos ?: 1
+            Destino.SLIDES -> MAX_SLIDES - projeto.slides
+        }
         if (soltas && livres <= 0) { avisar("São no máximo $MAX_SOLTAS fotos por cima em cada carrossel."); return }
         if (livres <= 0) { avisar("O carrossel já tem $MAX_SLIDES slides, o máximo do Instagram."); return }
         val i = if (Build.VERSION.SDK_INT >= 33) {
-            Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*").apply { if (livres > 1) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, livres) }
+            Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*").apply { if (livres > 1) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, livres); putExtra("android.provider.extra.PICK_IMAGES_IN_ORDER", true) }
         } else {
-            Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, livres > 1)
         }
         @Suppress("DEPRECATION")
         startActivityForResult(i, PEDIDO_FOTOS)
@@ -176,7 +194,10 @@ class MainActivity : Activity() {
     @Deprecated("Suficiente aqui e evita uma biblioteca inteira")
     override fun onActivityResult(pedido: Int, resultado: Int, d: Intent?) {
         if (pedido != PEDIDO_FOTOS) return
-        if (resultado != RESULT_OK || d == null) { if (projeto.blocos.isEmpty() && desfazer.isEmpty()) irParaInicio(); return }
+        if (resultado != RESULT_OK || d == null) {
+            if (projeto.blocos.isEmpty() && desfazer.isEmpty()) { irParaInicio(); if (destino == Destino.MODELO) galeria.visibility = View.VISIBLE }
+            return
+        }
         if (aberto == null) comecar() // o Android encerrou o app enquanto o seletor estava aberto
         val c = d.clipData
         adicionar(if (c != null) List(c.itemCount) { c.getItemAt(it).uri } else listOfNotNull(d.data))
@@ -193,6 +214,7 @@ class MainActivity : Activity() {
         // só endereços de conteúdo: um file:// de outro app poderia apontar para arquivos internos do Tripti
         if (l.isEmpty()) return
         if (aberto == null) comecar()
+        destino = Destino.SLIDES
         adicionar(l.filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true })
     }
 
@@ -203,6 +225,22 @@ class MainActivity : Activity() {
         val papel = projeto.blocos.lastOrNull { it.liso }?.papel ?: Papel.BRANCO
         solta = null
         mudar(projeto.comBlocos(projeto.blocos.toMutableList().also { it.add(i, Bloco.liso(proximoId++, n, papel)) }), i)
+    }
+
+    private fun aplicar(m: Modelo, novas: List<Bloco>, cores: Map<String, List<Int>>) {
+        solta = null
+        val p = m.montar(novas.map { FotoDoModelo(it.uri, it.fotoW, it.fotoH, it.ficha, cores[it.uri].orEmpty()) }, projeto.formato, proximoId)
+        proximoId = (p.blocos.map { it.id } + p.soltas.map { it.id }).max() + 1
+        mudar(p, 0)
+        if (novas.size < m.fotos) avisar("O modelo tem ${m.fotos} lugares. Repeti suas fotos para completar; toque em uma e em Trocar para mudar.")
+    }
+
+    /** Põe outra foto no mesmo lugar, com o mesmo tamanho, estilo e texto. */
+    private fun trocarPor(n: Bloco) {
+        if (solta != null) mudarSolta { s ->
+            // foto inteira muda de altura junto com a foto; em um quadro, a nova preenche o mesmo espaço
+            s.copy(uri = n.uri, fotoW = n.fotoW, fotoH = n.fotoH, centroX = 0.5, centroY = 0.5, zoom = 1.0)
+        } else mudarBloco { it.copy(uri = n.uri, fotoW = n.fotoW, fotoH = n.fotoH, zoom = 1.0, centroX = 0.5, centroY = 0.5, ficha = n.ficha) }
     }
 
     /** Põe as fotos novas sobre os cortes mais próximos do que está à vista, em alturas alternadas. */
@@ -223,20 +261,32 @@ class MainActivity : Activity() {
     }
 
     private fun adicionar(uris: List<Uri>) {
-        val soltas = pedindoSoltas && projeto.blocos.isNotEmpty()
-        pedindoSoltas = false
-        val livres = if (soltas) MAX_SOLTAS - projeto.soltas.size else MAX_SLIDES - projeto.slides
+        // foto por cima e troca só fazem sentido com um carrossel aberto
+        val para = if (projeto.blocos.isEmpty() && destino != Destino.MODELO || destino == Destino.MODELO && modelo == null) Destino.SLIDES else destino
+        destino = Destino.SLIDES
+        val soltas = para == Destino.SOLTAS
+        val livres = when (para) {
+            Destino.SOLTAS -> MAX_SOLTAS - projeto.soltas.size
+            Destino.TROCA -> 1
+            Destino.MODELO -> modelo!!.fotos
+            Destino.SLIDES -> MAX_SLIDES - projeto.slides
+        }
         val l = uris.take(livres)
         if (l.isEmpty()) return
         l.forEach { runCatching { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         fotos.esquecerFalhas()
         val id = proximoId; proximoId += l.size
         val dono = aberto?.id
-        fotos.importar(l, id) { novos, erros ->
+        fotos.importar(l, id, comCores = para == Destino.MODELO) { novos, erros, cores ->
             if (isDestroyed || aberto?.id != dono) return@importar
-            val cabem = if (soltas) novos else novos.take(MAX_SLIDES - projeto.slides)
+            val cabem = if (para == Destino.SLIDES) novos.take(MAX_SLIDES - projeto.slides) else novos
             if (cabem.isNotEmpty()) {
-                if (soltas) soltar(cabem) else { val n = projeto.blocos.size; solta = null; mudar(projeto.comBlocos(projeto.blocos + cabem), n) }
+                when (para) {
+                    Destino.SOLTAS -> soltar(cabem)
+                    Destino.TROCA -> trocarPor(cabem[0])
+                    Destino.MODELO -> aplicar(modelo!!, cabem, cores)
+                    Destino.SLIDES -> { val n = projeto.blocos.size; solta = null; mudar(projeto.comBlocos(projeto.blocos + cabem), n) }
+                }
                 guardar()
             }
             when {
@@ -275,7 +325,7 @@ class MainActivity : Activity() {
         projeto = p
         if (!soltou) { informar(); return }
         antesDoGesto = null
-        aprendeu(if (solta != null) DICA_SOLTA else DICA_FOTO)
+        if (!mesa.dentroDoQuadro) aprendeu(if (solta != null) DICA_SOLTA else DICA_FOTO)
         desfazer.addLast(antes); if (desfazer.size > 40) desfazer.removeFirst()
         atualizar()
     }
@@ -467,7 +517,8 @@ class MainActivity : Activity() {
             addView(vazio, FrameLayout.LayoutParams(-1, -1)); addView(passador, FrameLayout.LayoutParams(-1, -1))
         }
         barra = p.linha().apply { setPadding(dp(8), dp(4), dp(8), dp(4)) }
-        painel = Painel(this, p, pintor, acoesDoPainel)
+        painel = Painel(this, p, pintor, fotos, acoesDoPainel)
+        galeria = Galeria(this, p, pintor, { galeria.visibility = View.GONE }, ::usarModelo).apply { visibility = View.GONE }
         editor = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(barra, LinearLayout.LayoutParams(-1, -2)); addView(palco, LinearLayout.LayoutParams(-1, 0, 1f)); addView(painel, LinearLayout.LayoutParams(-1, -2))
@@ -475,7 +526,7 @@ class MainActivity : Activity() {
         inicio = Inicio(this, p, pintor, atualizador, acoesDoInicio)
         configuracoes = Configuracoes(this, p, prefs, atualizador, ::fecharConfiguracoes).apply { visibility = View.GONE }
         val raiz = FrameLayout(this).apply {
-            setBackgroundColor(0xFF000000.toInt()); addView(editor, FrameLayout.LayoutParams(-1, -1)); addView(inicio, FrameLayout.LayoutParams(-1, -1)); addView(configuracoes, FrameLayout.LayoutParams(-1, -1))
+            setBackgroundColor(0xFF000000.toInt()); addView(editor, FrameLayout.LayoutParams(-1, -1)); addView(inicio, FrameLayout.LayoutParams(-1, -1)); addView(configuracoes, FrameLayout.LayoutParams(-1, -1)); addView(galeria, FrameLayout.LayoutParams(-1, -1))
             setOnApplyWindowInsetsListener { v, i ->
                 if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let { v.setPadding(it.left, it.top, it.right, it.bottom) }
                 else @Suppress("DEPRECATION") v.setPadding(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
@@ -519,7 +570,7 @@ class MainActivity : Activity() {
     private val acoesDoPainel = object : Painel.Acoes {
         override fun escolher(i: Int) = this@MainActivity.escolher(i)
         override fun adicionar() = Folha.abrir(this@MainActivity, p, "O que você quer adicionar?", listOf(
-            Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(soltas = true) }, Novidade.SLIDE_VAZIO to { porLiso(1) },
+            Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(Destino.SOLTAS) }, Novidade.SLIDE_VAZIO to { porLiso(1) },
         ))
         override fun mudarBloco(f: (Bloco) -> Bloco) = this@MainActivity.mudarBloco(f)
         override fun mudarSolta(f: (Solta) -> Solta) = this@MainActivity.mudarSolta(f)
@@ -527,6 +578,8 @@ class MainActivity : Activity() {
         override fun editarLegenda(emCima: Boolean) = this@MainActivity.editarLegenda(emCima)
         override fun reordenar(de: Int, para: Int) = this@MainActivity.reordenar(de, para)
         override fun apagar(i: Int) = apagarBloco(i)
+        override fun trocarFoto() = escolherFotos(Destino.TROCA)
+        override fun enquadrar(ligado: Boolean) { mesa.dentroDoQuadro = ligado; informar() }
     }
 
     // Cada dica some para sempre depois que a pessoa faz o gesto uma vez. Falta de pixel sempre avisa.
@@ -538,6 +591,7 @@ class MainActivity : Activity() {
     private fun informar() {
         val f = soltaAtual()
         if (f != null) {
+            if (mesa.dentroDoQuadro && !Layout.faltaPixel(f)) { dizer("Arraste e use dois dedos para mexer na foto dentro do quadro.", false); return }
             if (Layout.faltaPixel(f)) dizer("Faltam pixels: a foto seria ampliada %.1f vezes. Diminua com dois dedos.".format(LOCAL, Layout.ampliacao(f)), true)
             else dica(DICA_SOLTA, "Arraste para mover e use dois dedos para o tamanho. A foto gruda de leve nos cortes.")
             return
@@ -573,6 +627,8 @@ class MainActivity : Activity() {
         const val DICA_ORDEM = "ordem"
         const val MAX_SOLTAS = 30
         const val ABERTO = "aberto"
+        const val DESTINO = "destino"
+        const val MODELO = "modelo"
         val LOCAL: Locale = Locale.forLanguageTag("pt-BR")
     }
 }

@@ -44,6 +44,9 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     var aoEscolher: (Int) -> Unit = {}
     var aoEscolherSolta: (Long) -> Unit = {}
     var aoApagarSolta: (Long) -> Unit = {}
+    /** Ligado, os gestos na foto solta mexem na foto dentro do quadro, e não no quadro. */
+    var dentroDoQuadro = false
+        set(v) { field = v; invalidate() }
     /** Chamado a cada movimento; o segundo valor avisa quando o dedo soltou. */
     var aoMudar: (Projeto, Boolean) -> Unit = { _, _ -> }
 
@@ -153,7 +156,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         if (s != null) {
             val r = naTela(s)
             c.drawRoundRect(r.left - m, r.top - m, r.right + m, r.bottom + m, 5 * dp, 5 * dp, borda)
-            if (!mexeu) desenharLixo(c, r)
+            if (!mexeu && !dentroDoQuadro) desenharLixo(c, r)
             if (mexeu && ima.first) c.drawLine(r.centerX(), y, r.centerX(), y + h, borda)
             if (mexeu && ima.second) c.drawLine(max(0f, -rolagem), r.centerY(), min(width.toFloat(), total() - rolagem), r.centerY(), borda)
         } else projeto.blocos.getOrNull(escolhido)?.let { b ->
@@ -178,6 +181,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     }
 
     private fun noLixo(x: Float, y: Float): Boolean {
+        if (dentroDoQuadro) return false
         val r = naTela(projeto.soltas.firstOrNull { it.id == solta } ?: return false)
         if (r.right < 0 || r.left > width) return false
         val (lx, ly) = lugarDoLixo(r)
@@ -206,6 +210,12 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     }
 
     private fun moverSolta(s: Solta, dx: Float, dy: Float, fator: Float) {
+        if (dentroDoQuadro) {
+            mexeu = true
+            projeto = projeto.trocar(Layout.enquadrar(s, Layout.quadro(projeto, s), (dx / escala).toDouble(), (dy / escala).toDouble(), fator.toDouble()))
+            aoMudar(projeto, false); invalidate()
+            return
+        }
         if (!mexeu) {
             livreX = projeto.centro(s); livreY = s.y
             projeto = projeto.copy(soltas = projeto.soltas.filter { it.id != s.id } + s) // quem se mexe vem para a frente

@@ -23,6 +23,7 @@ enum class Novidade(val titulo: String, val explicacao: String) {
     SLIDE_COM_FOTO("Slide com foto", "A foto ocupa um slide inteiro ou vários seguidos"),
     FOTO_POR_CIMA("Foto por cima", "Menor e em qualquer lugar, até entre dois slides"),
     SLIDE_VAZIO("Slide vazio", "Só a cor de fundo, para montar com fotos por cima"),
+    MODELO("Modelo pronto", "Um layout montado: você só escolhe as fotos"),
 }
 
 private class Ilustracao(ctx: Context, private val n: Novidade) : View(ctx) {
@@ -34,6 +35,10 @@ private class Ilustracao(ctx: Context, private val n: Novidade) : View(ctx) {
         c.scale(e, e)
         when (n) {
             Novidade.SLIDE_COM_FOTO -> { slide(c, 4f); foto(c, 55f, 8f, 42f, 56f, 7f) }
+            Novidade.MODELO -> {
+                slide(c, 9f); slide(c, 54f)
+                foto(c, 14f, 14f, 27f, 36f, 4f); foto(c, 46f, 14f, 30f, 20f, 4f); foto(c, 46f, 38f, 20f, 20f, 4f); foto(c, 71f, 38f, 20f, 20f, 4f)
+            }
             Novidade.FOTO_POR_CIMA -> { slide(c, 9f); slide(c, 54f); foto(c, 29f, 21f, 48f, 32f, 6f) }
             Novidade.SLIDE_VAZIO -> {
                 slide(c, 4f)

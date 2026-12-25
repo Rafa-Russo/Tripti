@@ -60,7 +60,7 @@ class MiniBloco(ctx: Context, private val pintor: PintorDePrevia, private val b:
  * As abas mudam conforme o que está escolhido, e a altura é sempre a mesma para a foto não pular de tamanho.
  */
 @SuppressLint("ViewConstructor")
-class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePrevia, private val acoes: Acoes) : LinearLayout(ctx) {
+class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePrevia, private val fotos: Fotos, private val acoes: Acoes) : LinearLayout(ctx) {
     interface Acoes {
         fun escolher(i: Int)
         fun adicionar()
@@ -70,11 +70,13 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         fun editarLegenda(emCima: Boolean)
         fun reordenar(de: Int, para: Int)
         fun apagar(i: Int)
+        fun trocarFoto()
+        fun enquadrar(ligado: Boolean)
     }
 
     private enum class Aba(val rotulo: String, val icone: Int) {
         ESTILO("Estilo", R.drawable.ic_estilo), FUNDO("Fundo", R.drawable.ic_fundo), DADOS("Dados", R.drawable.ic_camera),
-        TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Borda", R.drawable.ic_estilo),
+        TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Borda", R.drawable.ic_estilo), FOTO("Foto", R.drawable.ic_foto), FORMA("Formato", R.drawable.ic_forma),
     }
 
     private val filme = p.linha()
@@ -86,6 +88,9 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
     /** Bloco que mostra a lixeira na fila. Só depois de um toque nele, nunca por ter sido escolhido na mesa. */
     private var comLixeira: Long? = null
     private var tocouAgora = false
+    private var ultimaSolta: Long? = null
+    /** A pessoa está mexendo na foto por dentro do quadro. */
+    var enquadrando = false; private set
     private val meta = p.dp(6)
 
     init {
@@ -107,10 +112,12 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         if (!tocouAgora) comLixeira = null
         tocouAgora = false
         montarFilme(projeto, escolhido, solta, mudouEscolha)
+        if (enquadrando && (solta == null || solta != ultimaSolta)) { enquadrando = false; acoes.enquadrar(false) }
+        ultimaSolta = solta
         val s = projeto.soltas.firstOrNull { it.id == solta }
         val b = projeto.blocos.getOrNull(escolhido)
         val lista = when {
-            s != null -> listOf(Aba.BORDA)
+            s != null -> listOf(Aba.FOTO, Aba.FORMA, Aba.BORDA)
             b == null -> emptyList()
             b.liso -> listOf(Aba.FUNDO, Aba.SLIDES)
             else -> listOf(Aba.ESTILO, Aba.FUNDO, if (b.estilo == Estilo.POLAROID) Aba.TEXTO else Aba.DADOS, Aba.SLIDES)
@@ -120,10 +127,10 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         for (a in lista) abas.addView(p.aba(a.icone, a.rotulo, a == atual) { aba = a; ultimo?.let { mostrar(it.first, it.second, it.third) } }, if (lista.size > 3) LayoutParams(0, -1, 1f) else LayoutParams(p.dp(92), -1))
         conteudo.removeAllViews()
         val v = when {
-            s != null -> bordas(s)
+            s != null -> when (atual) { Aba.FOTO -> fotoSolta(); Aba.FORMA -> formas(s); else -> bordas(s) }
             else -> when (atual) {
                 Aba.ESTILO -> estilos(projeto, b!!)
-                Aba.FUNDO -> fundos(b!!)
+                Aba.FUNDO -> fundos(projeto, b!!)
                 Aba.DADOS -> dados(b!!)
                 Aba.TEXTO -> textos(b!!)
                 else -> slides(projeto, b!!)
@@ -219,9 +226,43 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         return faixa(l)
     }
 
-    private fun fundos(b: Bloco): View {
+    /** Refaz a aba aberta quando as cores de uma foto ficam prontas. */
+    fun coresProntas() { if (aba == Aba.FUNDO) ultimo?.let { mostrar(it.first, it.second, it.third) } }
+
+    private fun fundos(projeto: Projeto, b: Bloco): View {
         if (!b.liso && (b.estilo == Estilo.CHEIA || b.estilo == Estilo.VISOR)) return recado("No estilo ${b.estilo.rotulo} a foto cobre o fundo. Ele aparece em Moldura, Polaroid e Mínima.")
-        return centro(*Papel.entries.map { c -> p.cor(c.cor, c.rotulo, c == b.papel) { acoes.mudarBloco { it.copy(papel = c) } } }.toTypedArray())
+        val l = p.linha().apply { gravity = Gravity.CENTER_VERTICAL }
+        fun por(v: View) = l.addView(v, LayoutParams(p.dp(66), -2))
+        for (c in Papel.entries) por(p.cor(c.cor, c.rotulo, b.cor == null && c == b.papel) { acoes.mudarBloco { it.copy(papel = c, cor = null) } })
+        // um slide com foto usa as cores dela; um vazio, as das fotos que estão por cima dele e, se não houver, as do carrossel
+        val origem = if (!b.liso) listOf(b.uri) else projeto.soltas.filter { it.ancora == b.id }.map { it.uri }.distinct().ifEmpty { projeto.fotos() }.take(3)
+        val prontas = origem.map { fotos.cores(it) }
+        l.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(56)).apply { setMargins(p.dp(6), 0, p.dp(6), p.dp(16)) })
+        if (origem.isEmpty() || prontas.any { it == null }) l.addView(p.texto(if (origem.isEmpty()) "Com fotos no carrossel,\nas cores delas aparecem aqui." else "Lendo as cores da foto", 13f, Pecas.FRACO).apply { setPadding(p.dp(8), 0, p.dp(8), p.dp(12)) })
+        else {
+            val nomes = listOf("Claro", "Escuro", "Cor 1", "Cor 2", "Cor 3", "Cor 4")
+            val porFoto = if (origem.size == 1) 6 else 4
+            prontas.filterNotNull().flatMap { it.take(porFoto).mapIndexed { i, c -> c to nomes[i] } }.distinctBy { it.first }
+                .forEach { (c, nome) -> por(p.cor(c, nome, b.cor == c) { acoes.mudarBloco { it.copy(cor = c) } }) }
+        }
+        return faixa(l)
+    }
+
+    private fun fotoSolta() = centro(
+        p.azulejo(R.drawable.ic_trocar, "Trocar") { acoes.trocarFoto() }.apply { contentDescription = "Trocar foto" },
+        p.azulejo(R.drawable.ic_enquadrar, "Enquadrar", marcado = enquadrando) { enquadrando = !enquadrando; acoes.enquadrar(enquadrando); ultimo?.let { mostrar(it.first, it.second, it.third) } },
+    )
+
+    private fun formas(s: Solta): View {
+        val l = p.linha()
+        for ((nome, r) in listOf<Pair<String, Double?>>("Inteira" to null, "1:1" to 1.0, "4:5" to 0.8, "3:4" to 0.75, "3:2" to 1.5, "16:9" to 16 / 9.0)) {
+            val m = if (r == null) s.proporcao == null else s.proporcao != null && kotlin.math.abs(s.proporcao!! - r) < 0.02
+            l.addView(p.forma(r ?: (s.fotoW.toFloat() / s.fotoH).toDouble(), nome, m) {
+                // a área do quadro fica parecida, para a foto não crescer de repente
+                acoes.mudarSolta { val nova = r ?: (it.fotoW.toDouble() / it.fotoH); it.copy(proporcao = r, zoom = if (r == null) 1.0 else it.zoom, largura = (it.largura * kotlin.math.sqrt(nova / it.formaDoQuadro)).coerceIn(Layout.SOLTA_MIN, Layout.SOLTA_MAX)) }
+            }, LayoutParams(p.dp(68), -2))
+        }
+        return faixa(l.apply { gravity = Gravity.CENTER_VERTICAL })
     }
 
     /** As duas linhas da Polaroid. Tocar em uma abre a escrita, com textos prontos. */
@@ -254,12 +295,15 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
 
     private fun slides(projeto: Projeto, b: Bloco): View = p.coluna().apply {
         gravity = Gravity.CENTER
-        addView(p.linha().apply {
+        val linha = p.linha()
+        addView(linha, LayoutParams(-2, -2))
+        linha.addView(p.linha().apply {
             background = p.fundo(CAIXA, 26)
             addView(p.icone(R.drawable.ic_menos, "Ocupar um slide a menos", ativo = b.slides > 1) { acoes.mudarBloco { it.copy(slides = it.slides - 1) } })
             addView(p.texto(contar(b.slides), 16f, Pecas.BRANCO).apply { gravity = Gravity.CENTER; minWidth = p.dp(84) })
             addView(p.icone(R.drawable.ic_mais_um, "Ocupar um slide a mais", ativo = projeto.slides < MAX_SLIDES) { acoes.mudarBloco { it.copy(slides = it.slides + 1) } })
         }, LayoutParams(-2, p.dp(52)))
+        if (!b.liso) linha.addView(p.botao("Trocar foto") { acoes.trocarFoto() }.apply { background = p.fundo(CAIXA, 26) }, LayoutParams(-2, p.dp(52)).apply { marginStart = p.dp(10) })
         val n = if (b.liso) 0 else Layout.slidesSemAmpliar(b, projeto.formato.altura)
         val s = when {
             b.liso -> "Um fundo só, contínuo"

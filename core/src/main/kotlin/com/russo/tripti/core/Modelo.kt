@@ -125,6 +125,9 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
 
     fun comFormato(f: Formato): Projeto = copy(formato = f, soltas = soltas.map { it.copy(y = it.y * f.altura / formato.altura) })
 
+    /** Fotos do carrossel, na ordem em que aparecem, sem repetir. */
+    fun fotos(): List<String> = (blocos.filter { !it.liso }.map { it.uri } + soltas.map { it.uri }).distinct()
+
     fun trocar(s: Solta) = copy(soltas = soltas.map { if (it.id == s.id) s else it })
 
     fun inicio(indice: Int) = blocos.take(indice).sumOf { it.slides }
@@ -219,6 +222,15 @@ object Layout {
         val e = min(s.fotoW.toDouble() / q.w, s.fotoH.toDouble() / q.h) / s.zoom
         val w = q.w * e; val h = q.h * e
         return Recorte((s.centroX * s.fotoW - w / 2).coerceIn(0.0, max(0.0, s.fotoW - w)), (s.centroY * s.fotoH - h / 2).coerceIn(0.0, max(0.0, s.fotoH - h)), w, h)
+    }
+
+    /** Move ou amplia a foto dentro do quadro, sem mexer no quadro. */
+    fun enquadrar(s: Solta, q: Ret, dx: Double, dy: Double, fator: Double): Solta {
+        val n = s.copy(proporcao = s.formaDoQuadro, zoom = (s.zoom * fator).coerceIn(1.0, ZOOM_MAX))
+        val r0 = recorte(s, q); val r = recorte(n, q); val e = r.w / q.w
+        val cx = (r0.x + r0.w / 2 - dx * e).coerceIn(r.w / 2, max(r.w / 2, s.fotoW - r.w / 2))
+        val cy = (r0.y + r0.h / 2 - dy * e).coerceIn(r.h / 2, max(r.h / 2, s.fotoH - r.h / 2))
+        return n.copy(centroX = cx / s.fotoW, centroY = cy / s.fotoH)
     }
 
     fun ampliacao(s: Solta) = s.largura * s.zoom / min(s.fotoW.toDouble(), s.fotoH * s.formaDoQuadro)

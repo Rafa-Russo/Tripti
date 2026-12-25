@@ -211,6 +211,35 @@ def soltas():
     print("fotos soltas: ok")
 
 
+def modelos():
+    """Monta um carrossel a partir de um modelo, muda a cor, enquadra, muda o formato, troca uma foto e exporta."""
+    adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True)
+    adb("shell", "content", "delete", "--uri", "content://media/external/images/media", "--where", "\"_display_name LIKE 'tripti-%'\"", ok=True)
+    tocar("^Novo$"); time.sleep(1); captura("m0-novo"); tocar("^Modelo pronto"); esperar("^Modelos$"); time.sleep(1); captura("m1-galeria")
+    arrastar(540, 2000, 540, 500, 600); captura("m1b-galeria"); arrastar(540, 500, 540, 2100, 600)
+    tocar("^Usar modelo Passeio"); escolher_no_seletor(3); captura("m2-montado")
+    tocar("^Aba Fundo$"); esperar("^Escuro$", 20); captura("m3-cores"); tocar("^Escuro$"); captura("m4-escuro")
+    adb("shell", "input", "tap", "679", "978"); esperar("^Aba Foto$"); tocar("^Aba Foto$"); captura("m5-foto")
+    antes = mesa(); tocar("^Enquadrar$"); captura("m6-enquadrar"); arrastar(540, 850, 640, 1000, 700); captura("m6b-enquadrou")
+    assert mesa() != antes, "enquadrar não mexeu na foto"
+    tocar("^Enquadrar$"); tocar("^Aba Formato$"); tocar("^Formato 1:1$"); captura("m7-quadrada")
+    tocar("^Aba Foto$"); antes = mesa(); tocar("^Trocar foto$"); time.sleep(8)
+    n = [x for x in tela() if re.search(r"(?i)^photo taken", x.get("content-desc") or "")][2]
+    adb("shell", "input", "tap", *map(str, centro(n)))
+    if achar(r"(?i)^(add|done)") is not None:
+        tocar(r"(?i)^(add|done)")
+    esperar("^Prévia$"); time.sleep(3); captura("m8-trocada")
+    assert mesa() != antes, "a foto não foi trocada"
+    tocar("^Exportar$"); time.sleep(1)
+    if achar("^Vai perder nitidez$") is not None:
+        tocar("(?i)^exportar assim$")
+    esperar("^3 slides na galeria$"); tocar("(?i)^fechar$")
+    adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "modelo"))
+    assert len(list((SAIDA / "modelo").rglob("*.jpg"))) == 3
+    tocar("^Voltar aos projetos$"); time.sleep(2); captura("m9-lista")
+    print("modelos: ok")
+
+
 def cor(x, y):
     b = adb("exec-out", "screencap", bruto=True); i = 16 + (y * 1080 + x) * 4
     return tuple(b[i:i + 3])
@@ -353,6 +382,7 @@ def main():
         h, w = int.from_bytes(b[i + 5:i + 7], "big"), int.from_bytes(b[i + 7:i + 9], "big")
         assert (w, h) == (1080, 1440), f"{p.name}: {w} x {h}"
     soltas()
+    modelos()
     print("tudo certo")
 
 

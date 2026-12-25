@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import com.russo.tripti.core.Bloco
+import com.russo.tripti.core.Cores
 import com.russo.tripti.core.DadosDaFoto
 import com.russo.tripti.core.Exif
 import com.russo.tripti.core.Ficha
@@ -64,10 +65,28 @@ class Fotos(private val cr: ContentResolver, private val aoMudar: () -> Unit) {
         return null
     }
 
+    private val paletas = HashMap<String, List<Int>>()
+
+    /** Cores de fundo tiradas da foto. Nulo enquanto calcula; quando fica pronto, chama [aoTerCores]. Só na thread da tela. */
+    fun cores(uri: String): List<Int>? {
+        paletas[uri]?.let { return it }
+        if (!pedidas.add("cores $uri")) return null
+        fila.execute { val c = paleta(uri); principal.post { pedidas -= "cores $uri"; paletas[uri] = c; aoTerCores() } }
+        return null
+    }
+
+    var aoTerCores: () -> Unit = {}
+
+    /** Fora da thread da tela. */
+    fun paleta(uri: String): List<Int> = try {
+        val b = decodificar(uri, 96, naMemoria = true)
+        Cores.daFoto(IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }).also { b.recycle() }
+    } catch (_: Exception) { emptyList() }
+
     fun esquecerFalhas() = perdidas.clear()
 
     /** Lê tamanho e dados da câmera fora da thread da tela. Fotos que não abrem são contadas à parte. */
-    fun importar(uris: List<Uri>, primeiroId: Long, pronto: (List<Bloco>, Int) -> Unit) {
+    fun importar(uris: List<Uri>, primeiroId: Long, comCores: Boolean = false, pronto: (List<Bloco>, Int, Map<String, List<Int>>) -> Unit) {
         fila.execute {
             var erros = 0
             val blocos = uris.mapIndexedNotNull { i, u ->
@@ -77,7 +96,8 @@ class Fotos(private val cr: ContentResolver, private val aoMudar: () -> Unit) {
                     Bloco(primeiroId + i, u.toString(), w, h, ficha = d.ficha)
                 } catch (_: Exception) { erros++; null }
             }
-            principal.post { pronto(blocos, erros) }
+            val c = if (comCores) blocos.associate { it.uri to paleta(it.uri) } else emptyMap()
+            principal.post { paletas += c; pronto(blocos, erros, c) }
         }
     }
 
@@ -126,8 +146,9 @@ class Fotos(private val cr: ContentResolver, private val aoMudar: () -> Unit) {
         return t
     }
 
-    private fun decodificar(uri: String, lado: Int): Bitmap =
+    private fun decodificar(uri: String, lado: Int, naMemoria: Boolean = false): Bitmap =
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(cr, Uri.parse(uri))) { d, info, _ ->
+            if (naMemoria) d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val m = max(info.size.width, info.size.height)
             if (m > lado) { val k = lado.toFloat() / m; d.setTargetSize(max(1, (info.size.width * k).toInt()), max(1, (info.size.height * k).toInt())) }
             d.setTargetColorSpace(SRGB)

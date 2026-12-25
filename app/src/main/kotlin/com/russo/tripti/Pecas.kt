@@ -89,5 +89,18 @@ class Pecas(private val ctx: Context) {
         layoutParams = LinearLayout.LayoutParams(dp(84), LinearLayout.LayoutParams.WRAP_CONTENT)
     }
 
+    /** Retângulo na proporção do quadro, com nome embaixo. */
+    fun forma(proporcao: Double, nome: String, marcada: Boolean, acao: () -> Unit) = coluna().apply {
+        gravity = Gravity.CENTER
+        contentDescription = "Formato $nome"; isSelected = marcada; accessibilityDelegate = papelDeBotao
+        val cor = if (marcada) COR_FILME else 0xFFD0D0D0.toInt()
+        val lado = dp(34); val w = if (proporcao >= 1) lado else (lado * proporcao).toInt(); val h = if (proporcao >= 1) (lado / proporcao).toInt() else lado
+        addView(android.widget.FrameLayout(ctx).apply {
+            addView(View(ctx).apply { background = GradientDrawable().apply { cornerRadius = dp(4).toFloat(); setStroke(dp(2), cor) } }, android.widget.FrameLayout.LayoutParams(w, h, Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(56), dp(48)))
+        addView(texto(nome, 12f, cor).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
+        setOnClickListener { acao() }
+    }
+
     companion object { const val BRANCO = 0xFFF4F4F4.toInt(); const val FRACO = 0xFFB0B0B0.toInt() }
 }
