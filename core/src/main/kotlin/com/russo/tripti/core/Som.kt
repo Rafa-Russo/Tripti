@@ -1,0 +1,110 @@
+package com.russo.tripti.core
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.sin
+
+/** Contas do som que não dependem do Android: juntar canais e mudar a taxa, para caber no que o Instagram aceita. */
+object Som {
+    /** Taxas que passam direto. Qualquer outra vira 48 kHz. */
+    fun taxaDeSaida(taxa: Int) = if (taxa == 44_100 || taxa == 48_000) taxa else 48_000
+
+    /**
+     * Quanto cada canal entra na esquerda e na direita, na ordem do Android: frente esquerda, frente direita, centro,
+     * grave, trás e lados. A voz de um 5.1 fica no centro, então descartar canais apagaria a fala.
+     * A soma de cada lado é 1, para nunca estourar.
+     */
+    private fun mistura(canais: Int): Array<DoubleArray> {
+        val c = 0.7071
+        val (e, d) = when (canais) {
+            3 -> doubleArrayOf(1.0, 0.0, c) to doubleArrayOf(0.0, 1.0, c)
+            4 -> doubleArrayOf(1.0, 0.0, c, 0.0) to doubleArrayOf(0.0, 1.0, 0.0, c)
+            5 -> doubleArrayOf(1.0, 0.0, c, c, 0.0) to doubleArrayOf(0.0, 1.0, c, 0.0, c)
+            6 -> doubleArrayOf(1.0, 0.0, c, 0.0, c, 0.0) to doubleArrayOf(0.0, 1.0, c, 0.0, 0.0, c)
+            7 -> doubleArrayOf(1.0, 0.0, c, 0.0, c * c, c, 0.0) to doubleArrayOf(0.0, 1.0, c, 0.0, c * c, 0.0, c)
+            8 -> doubleArrayOf(1.0, 0.0, c, 0.0, c, 0.0, c, 0.0) to doubleArrayOf(0.0, 1.0, c, 0.0, 0.0, c, 0.0, c)
+            else -> DoubleArray(canais) { if (it % 2 == 0) 1.0 else 0.0 } to DoubleArray(canais) { if (it % 2 == 1) 1.0 else 0.0 }
+        }
+        return arrayOf(e, d).map { l -> val s = l.sum(); DoubleArray(canais) { l[it] / s } }.toTypedArray()
+    }
+
+    /** Recebe o som em pedaços, com os canais intercalados, e devolve mono ou estéreo na taxa [para]. */
+    class Conversor(private val canais: Int, de: Int, para: Int, private val entregar: (FloatArray) -> Unit) {
+        val canaisDeSaida = min(canais, 2)
+        private val pesos = if (canais > 2) mistura(canais) else null
+        private val passoDe: Long; private val passoPara: Long
+        private val corte = min(1.0, para.toDouble() / de) * if (de == para) 1.0 else 0.95
+        private val alcance = if (de == para) 0 else ceil(ZEROS / corte).toInt()
+        private val tabela = HashMap<Long, FloatArray>()
+
+        // janela deslizante da entrada já misturada; começa com silêncio para o primeiro som ter vizinhos
+        private var fila = FloatArray(alcance * canaisDeSaida)
+        private var inicioDaFila = -alcance.toLong()
+        private var saiu = 0L
+
+        init {
+            require(canais in 1..32 && de > 0 && para > 0)
+            var a = de.toLong(); var b = para.toLong(); while (b != 0L) { val r = a % b; a = b; b = r }
+            passoDe = de / a; passoPara = para / a
+        }
+
+        fun receber(x: FloatArray, quadros: Int = x.size / canais) {
+            val c = canaisDeSaida
+            val m = when {
+                pesos == null -> if (quadros * canais == x.size) x else x.copyOf(quadros * canais)
+                else -> FloatArray(quadros * 2) { i -> val l = pesos[i % 2]; var s = 0.0; for (k in 0 until canais) s += x[i / 2 * canais + k] * l[k]; s.toFloat() }
+            }
+            if (alcance == 0) { entregar(m); return }
+            fila += m
+            produzir(inicioDaFila + fila.size / c - alcance)
+        }
+
+        /** Entrega o que falta. Depois disto não recebe mais nada. */
+        fun terminar() {
+            if (alcance == 0) return
+            val fim = inicioDaFila + fila.size / canaisDeSaida
+            fila += FloatArray((alcance + 1) * canaisDeSaida)
+            produzir(fim)
+        }
+
+        /** Produz as amostras cujo instante, em amostras da entrada, vem antes de [ate]. */
+        private fun produzir(ate: Long) {
+            val n = maxOf(0L, (ate * passoPara - 1) / passoDe + 1 - saiu).toInt().takeIf { ate > 0 } ?: 0
+            if (n > 0) {
+                val c = canaisDeSaida; val o = FloatArray(n * c)
+                for (i in 0 until n) {
+                    val t = (saiu + i) * passoDe
+                    val base = t / passoPara; val w = peso(t % passoPara)
+                    val p = (base - alcance + 1 - inicioDaFila).toInt()
+                    for (k in 0 until c) { var s = 0f; for (j in w.indices) s += w[j] * fila[(p + j) * c + k]; o[i * c + k] = s }
+                }
+                saiu += n
+                entregar(o)
+            }
+            val usado = (saiu * passoDe / passoPara - alcance + 1 - inicioDaFila).toInt().coerceIn(0, fila.size / canaisDeSaida)
+            if (usado > 0) { fila = fila.copyOfRange(usado * canaisDeSaida, fila.size); inicioDaFila += usado }
+        }
+
+        /** Filtro para um instante entre duas amostras: sinc com janela, sem deixar passar o que a taxa nova não comporta. */
+        private fun peso(fase: Long): FloatArray = tabela.getOrPut(fase) {
+            if (tabela.size > 2048) tabela.clear()
+            val f = fase.toDouble() / passoPara
+            val w = DoubleArray(alcance * 2) { j ->
+                val x = j - alcance + 1 - f
+                val s = if (abs(x) < 1e-9) corte else sin(PI * x * corte) / (PI * x)
+                val u = (x / alcance + 1) / 2
+                if (u <= 0 || u >= 1) 0.0 else s * (0.35875 - 0.48829 * cos(2 * PI * u) + 0.14128 * cos(4 * PI * u) - 0.01168 * cos(6 * PI * u))
+            }
+            val soma = w.sum()
+            FloatArray(w.size) { (w[it] / soma).toFloat() }
+        }
+
+        private companion object { const val ZEROS = 32.0 }
+    }
+
+    fun para16(x: FloatArray) = ShortArray(x.size) { floor(x[it].coerceIn(-1f, 1f) * 32767.0 + 0.5).toInt().toShort() }
+}

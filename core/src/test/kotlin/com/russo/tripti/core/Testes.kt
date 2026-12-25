@@ -6,6 +6,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log10
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.system.exitProcess
@@ -330,32 +331,59 @@ fun main() {
         "5 estilos, diferença máxima $mx"
     }
 
-    teste("cor de vídeo aberta com a tabela errada é corrigida") {
+    teste("cartela revela e desfaz a tabela de cor errada") {
         val rnd = Random(9)
-        // o mesmo vídeo aberto pela tabela certa e por uma errada, com o ruído de arredondamento de verdade
-        fun par(certa: TabelaDeCor, usada: TabelaDeCor): Pair<IntArray, IntArray> {
-            val yuv = List(2304) { Triple(rnd.nextInt(40, 200), rnd.nextInt(100, 156), rnd.nextInt(100, 156)) }
-            fun t(q: TabelaDeCor) = IntArray(yuv.size) { i -> yuv[i].let { (y, u, v) -> q.paraRgb(y.toDouble(), u.toDouble(), v.toDouble(), false) } }
-            return t(certa) to t(usada)
+        val cartela = intArrayOf(0xC81E1E, 0x28A03C, 0x283CBE, 0xE0AC8A, 0xD2B428, 0xAA328C, 0x808080, 0x28AAAA)
+        // guarda com uma tabela e lê com a outra, com o arredondamento de 8 bits no meio
+        fun passar(c: Int, grava: TabelaDeCor, le: TabelaDeCor): Int {
+            val m = grava.matriz(false); val z = grava.zero(false)
+            // inverte a leitura por busca no próprio arredondamento: resolve o sistema 3 x 3
+            val v = doubleArrayOf((c shr 16 and 255) / 255.0, (c shr 8 and 255) / 255.0, (c and 255) / 255.0)
+            fun det(a: DoubleArray) = a[0] * (a[4] * a[8] - a[5] * a[7]) - a[1] * (a[3] * a[8] - a[5] * a[6]) + a[2] * (a[3] * a[7] - a[4] * a[6])
+            val y = DoubleArray(3) { k -> val n = m.copyOf(); for (l in 0..2) n[l * 3 + k] = v[l]; Math.round((det(n) / det(m) + z[k]) * 255).toDouble() }
+            return le.paraRgb(y[0], y[1], y[2], false)
         }
         var pior = 0
-        for (certa in TabelaDeCor.entries) for (usada in TabelaDeCor.entries) {
-            val (a, b) = par(certa, usada); val m = certa.correcao(a, b)
-            if (certa == usada) { exige(m == null) { "corrigiu o que estava certo" }; continue }
-            exige(m != null) { "$usada no lugar de $certa passou" }
-            for (i in a.indices) TabelaDeCor.aplicar(m!!, b[i]).let { c -> for (d in intArrayOf(0, 8, 16)) if ((b[i] shr d and 255) in 1..254) pior = maxOf(pior, abs((c shr d and 255) - (a[i] shr d and 255))) }
+        for (grava in TabelaDeCor.entries) for (le in TabelaDeCor.entries) for (certa in listOf(grava, le)) {
+            val b = IntArray(cartela.size) { passar(cartela[it], grava, le) }
+            val m = certa.correcao(cartela, b)
+            if (grava == le) { exige(m == null) { "corrigiu o que estava certo" }; continue }
+            exige(m != null) { "$le no lugar de $grava passou" }
+            for (i in b.indices) TabelaDeCor.aplicar(m!!, b[i]).let { c -> for (d in intArrayOf(0, 8, 16)) pior = maxOf(pior, abs((c shr d and 255) - (cartela[i] shr d and 255))) }
         }
-        repeat(300) {
-            // pouca cor e ruído: nunca corrige o que já está certo
-            val croma = rnd.nextInt(1, 90); val ruido = rnd.nextInt(1, 6); val t = TabelaDeCor.entries.random(rnd)
-            val a = IntArray(2304) { t.paraRgb(rnd.nextInt(30, 220).toDouble(), 128.0 + rnd.nextInt(-croma, croma + 1), 128.0 + rnd.nextInt(-croma, croma + 1), false) }
-            val b = IntArray(a.size) { i -> var o = 0; for (d in intArrayOf(16, 8, 0)) o = o or ((a[i] shr d and 255) + rnd.nextInt(-ruido, ruido + 1)).coerceIn(0, 255).shl(d); o }
-            exige(t.correcao(a, b) == null) { "corrigiu à toa: $t, cor $croma, ruído $ruido" }
+        repeat(2000) { // o ruído da compressão não pode virar correção
+            val b = IntArray(cartela.size) { i -> var o = 0; for (d in intArrayOf(16, 8, 0)) o = o or ((cartela[i] shr d and 255) + rnd.nextInt(-4, 5)).coerceIn(0, 255).shl(d); o }
+            exige(TabelaDeCor.entries.random(rnd).correcao(cartela, b) == null) { "corrigiu à toa" }
         }
-        val cinza = IntArray(2304) { it % 200 * 0x010101 }
-        exige(TabelaDeCor.BT709.correcao(cinza, cinza) == null) { "vídeo preto e branco" }
         exige(TabelaDeCor.BT709.paraRgb(235.0, 128.0, 128.0, false) == 0xFFFFFF && TabelaDeCor.BT709.paraRgb(16.0, 128.0, 128.0, false) == 0) { "branco e preto" }
-        "6 trocas desfeitas, sobra de no máximo $pior"
+        "sobra de no máximo $pior em 255"
+    }
+
+    teste("som convertido mantém tom, tempo e volume") {
+        // um tom puro em cada taxa e quantidade de canais, entregue em pedaços irregulares
+        val rnd = Random(3); var pior = 0.0
+        for (de in listOf(8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 192000)) for (canais in listOf(1, 2)) {
+            val para = Som.taxaDeSaida(de); val seg = 0.5; val n = (de * seg).toInt(); val f = 997.0
+            val x = FloatArray(n * canais) { (0.5 * sin(2 * PI * f * (it / canais) / de) * if (it % canais == 0) 1.0 else 0.5).toFloat() }
+            val o = ArrayList<Float>()
+            val c = Som.Conversor(canais, de, para) { it.forEach(o::add) }
+            var i = 0
+            while (i < n) { val k = minOf(n - i, rnd.nextInt(1, 3000)); c.receber(x.copyOfRange(i * canais, (i + k) * canais)); i += k }
+            c.terminar()
+            exige(abs(o.size / canais - n.toDouble() * para / de) <= 1) { "$de para $para: ${o.size / canais} amostras" }
+            for (j in 2000 until o.size / canais - 2000) for (k in 0 until canais)
+                pior = maxOf(pior, abs(o[j * canais + k] - 0.5 * sin(2 * PI * f * j / para) * if (k == 0) 1.0 else 0.5))
+        }
+        exige(pior < 0.0005) { "erro $pior" }
+        // agudo que não cabe na taxa nova some, em vez de virar outro som
+        var maior = 0f; val c = Som.Conversor(1, 96000, 48000) { v -> v.forEach { maior = maxOf(maior, abs(it)) } }
+        c.receber(FloatArray(48000) { (0.8 * sin(2 * PI * 30000.0 * it / 96000)).toFloat() * minOf(1f, minOf(it, 47999 - it) / 4000f) }); c.terminar()
+        exige(maior < 0.001) { "sobrou $maior de um agudo de 30 kHz" }
+        // 5.1 com fala só no centro: aparece igual nos dois lados; grave não entra; nada estoura
+        val o = ArrayList<Float>(); val m = Som.Conversor(6, 48000, 48000) { it.forEach(o::add) }
+        m.receber(floatArrayOf(0f, 0f, 1f, 0f, 0f, 0f, /**/ 1f, 1f, 1f, 1f, 1f, 1f, /**/ 1f, 0f, 0f, 1f, 0f, 0f))
+        exige(m.canaisDeSaida == 2 && o[0] == o[1] && o[0] > .25f && abs(o[2] - 1f) < 1e-5 && o[4] > .4f && o[5] == 0f) { "mistura: $o" }
+        "10 taxas, erro máximo de %.5f".format(pior)
     }
 
     teste("só aceita atualização legítima") {

@@ -72,8 +72,10 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
     private inner class Sessao(u: String, w: Int, h: Int, fio: Handler, private val minha: Int) {
         private val k = minOf(1f, LADO / max(w, h).toFloat())
         private val lw = max(2, (w * k).toInt()); private val lh = max(2, (h * k).toInt())
+        // antes de abrir a placa de vídeo aqui: a prova usa a mesma thread
+        private val acerto = if (filmador.comum(u)) filmador.prova.fazer().aoTocar else null
         private val leitor = ImageReader.newInstance(lw, lh, PixelFormat.RGBA_8888, 4, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
-        private val vidro = try { Vidro(leitor.surface) } catch (e: Exception) { leitor.close(); throw e }
+        private val vidro = try { Vidro(leitor.surface).also { it.aoTocar = acerto } } catch (e: Exception) { leitor.close(); throw e }
         private val cor = filmador.corDe(u)
         private val textura = SurfaceTexture(vidro.textura)
         private val saida = Surface(textura)

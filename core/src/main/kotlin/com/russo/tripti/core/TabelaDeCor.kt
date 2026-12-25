@@ -16,22 +16,22 @@ enum class TabelaDeCor(private val kr: Double, private val kb: Double) {
         return juntar { l -> rgb[l * 3] * a + rgb[l * 3 + 1] * b + rgb[l * 3 + 2] * c }
     }
 
+    /** Matriz por linha que leva o valor guardado, de 0 a 1 e já sem o [zero], para RGB. */
+    fun matriz(cheio: Boolean) = DoubleArray(9) { rgb[it] * if (cheio) 1.0 else 255.0 / if (it % 3 == 0) 219.0 else 224.0 }
+    fun zero(cheio: Boolean) = doubleArrayOf(if (cheio) 0.0 else 16 / 255.0, 128 / 255.0, 128 / 255.0)
+
     /**
-     * Compara as cores [certas], desta tabela, com as que [vieram]. Se outra tabela explicar bem a diferença,
-     * devolve a matriz (por linha) que desfaz o engano. Nulo quando não há o que corrigir.
+     * Compara as cores [certas], desta tabela, com as que [vieram] de um aparelho que pode ter usado outra, para ler ou
+     * para gravar. Devolve a matriz (por linha) que desfaz o engano, ou nulo quando não há o que corrigir.
+     * Serve para uma cartela de cores fortes, em que o engano é grande e não se confunde com arredondamento.
      */
     fun correcao(certas: IntArray, vieram: IntArray): DoubleArray? {
-        fun erro(m: DoubleArray?) = certas.indices.sumOf { i ->
+        fun erro(m: DoubleArray?) = certas.indices.maxOf { i ->
             val v = if (m == null) vieram[i] else aplicar(m, vieram[i])
-            // só a diferença entre os canais: detalhe fino muda os três juntos e esconderia o engano de cor
-            fun rg(c: Int) = (c shr 16 and 255) - (c shr 8 and 255)
-            fun bg(c: Int) = (c and 255) - (c shr 8 and 255)
-            abs(rg(v) - rg(certas[i])) + abs(bg(v) - bg(certas[i]))
-        } / (2.0 * certas.size)
-        val agora = erro(null)
-        val (m, melhor) = entries.filter { it != this }.map { x -> vezes(rgb, x.yuv).let { it to erro(it) } }.minBy { it.second }
-        // em um vídeo aberto certo, qualquer troca de tabela só aumenta o erro; por isso o limite pode ser baixo
-        return m.takeIf { agora > 0.6 && melhor < agora * 0.6 }
+            intArrayOf(0, 8, 16).maxOf { d -> abs((v shr d and 255) - (certas[i] shr d and 255)) }
+        }
+        val (m, melhor) = entries.filter { it != this }.flatMap { listOf(vezes(rgb, it.yuv), vezes(it.rgb, yuv)) }.map { it to erro(it) }.minBy { it.second }
+        return m.takeIf { erro(null) >= 6 && melhor <= 5 }
     }
 
     companion object {

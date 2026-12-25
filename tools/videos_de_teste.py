@@ -1,6 +1,7 @@
 """Gera os vídeos de teste, com resposta conhecida: número do quadro em blocos, cores, detalhe fino e um bipe por segundo.
 
 retrato.mp4  gravado deitado com aviso de giro, como faz o celular em pé
+som_*        o mesmo tipo de vídeo com MP3, Opus, PCM de 96 kHz, AAC 5.1, FLAC e Vorbis
 hdr.mp4      em HLG, com cores que precisam voltar iguais em SDR (em 8 bits, porque o emulador não abre 10)
 """
 import subprocess, sys
@@ -72,8 +73,28 @@ def hdr():
            "-vf", "scale=out_color_matrix=bt2020:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "12", "-color_range", "tv", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", str(S / "hdr.mp4")], quadros())
 
 
+def sons():
+    """Vídeos curtos, cada um com o som em um formato e um tom próprio: esquerda no tom, direita uma quinta acima, um bipe por segundo."""
+    def tom(f): return f"0.5*sin(2*PI*{f}*t)*lt(mod(t,1),0.25)"
+    casos = [
+        ("som_mp3.mp4", 400, "stereo", 44100, ["-c:v", "libx264", "-c:a", "libmp3lame", "-b:a", "128k"]),
+        ("som_opus.webm", 500, "stereo", 48000, ["-c:v", "libvpx", "-b:v", "200k", "-c:a", "libopus", "-b:a", "96k"]),
+        ("som_pcm_96k.mov", 600, "stereo", 96000, ["-c:v", "libx264", "-c:a", "pcm_s24le"]),
+        ("som_51.mp4", 700, "5.1", 48000, ["-c:v", "libx264", "-c:a", "aac", "-b:a", "256k"]),
+        ("som_flac.mkv", 800, "stereo", 48000, ["-c:v", "libx264", "-c:a", "flac"]),
+        ("som_vorbis_22k.webm", 900, "mono", 22050, ["-c:v", "libvpx", "-b:v", "200k", "-c:a", "libvorbis"]),
+    ]
+    for i, (nome, f, canais, taxa, saida) in enumerate(casos):
+        # no 5.1 só o canal do centro fala: se ele se perder, o vídeo fica mudo
+        e = {"mono": tom(f), "stereo": f"{tom(f)}|{tom(f * 1.5)}", "5.1": f"0|0|{tom(f)}|0|0|0"}[canais]
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=0x{40 + i * 30:02x}6080:s=640x480:r=10:d=3.2", "-f", "lavfi", "-i", f"aevalsrc=exprs='{e}':c={canais}:s={taxa}:d=3.2",
+                        "-pix_fmt", "yuv420p", *saida, str(S / nome)], check=True)
+
+
 S.mkdir(parents=True, exist_ok=True)
 if len(sys.argv) < 2 or sys.argv[1] == 'retrato':
     retrato()
 if len(sys.argv) < 2 or sys.argv[1] == 'hdr':
     hdr()
+if len(sys.argv) < 2 or sys.argv[1] == 'sons':
+    sons()

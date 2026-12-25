@@ -260,6 +260,23 @@ def escolher_video(qual=0):
     tocar(r"(?i)^(add|adicionar|done|concluído)( \(\d+\))?$", prazo=60); esperar("^Prévia$"); time.sleep(4)
 
 
+def escolher_videos(quantos):
+    time.sleep(8)
+    for k in range(1, quantos + 1):
+        for _ in range(4):
+            l = [n for n in tela() if re.search(r"(?i)^video.*(taken|tirad|on )", n.get("content-desc") or "")]
+            if len(l) < quantos:
+                captura("erro"); raise SystemExit(f"o seletor mostrou {len(l)} vídeos")
+            adb("shell", "input", "tap", *map(str, centro(l[k - 1]))); fim = time.time() + 20
+            while time.time() < fim and achar(rf"\({k}\)$") is None:
+                time.sleep(1)
+            if achar(rf"\({k}\)$") is not None:
+                break
+        else:
+            captura("erro"); raise SystemExit(f"o seletor não marcou o vídeo {k}")
+    tocar(r"(?i)^(add|adicionar|done|concluído)( \(\d+\))?$"); esperar("^Prévia$"); time.sleep(5)
+
+
 def limpar_exportados():
     adb("shell", "content", "delete", "--uri", "content://media/external/file", "--where", "\"_display_name LIKE 'tripti-%'\"", ok=True)
     adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True)
@@ -322,6 +339,16 @@ def videos():
     c = centro(esperar("(?i)^cancelar$")); adb("shell", "input", "tap", *map(str, c)); time.sleep(8); captura("v10-cancelou")
     n = adb("shell", "ls /sdcard/Pictures/Tripti 2>/dev/null | wc -l").strip(); assert n == "0" and achar("^Exportando$") is None, f"sobraram {n} arquivos de uma exportação cancelada"
     tocar("^Voltar aos projetos$")
+    # sons que o Instagram não aceita: um slide para cada, todos precisam sair em AAC
+    sons = sorted((VIDEOS).glob("som_*"))
+    for v in sons:
+        por_na_galeria(v, f"/sdcard/Movies/{v.name}")
+    tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_videos(len(sons)); esperar(f"^Vídeo {len(sons)}, 1 slide$")
+    for i in range(len(sons)):
+        tocar(f"^Vídeo {i + 1}, 1 slide$"); assert achar("^Vídeo sem som$") is None, f"o vídeo {i + 1} entrou sem som"
+        tocar("^Aba Vídeo$", prazo=4, opcional=True); assert achar("^Som ligado$") is not None, f"o som do vídeo {i + 1} não está disponível"
+    captura("v11-sons")
+    exportar_slides(len(sons), "video-sons"); tocar("^Voltar aos projetos$")
     print("vídeos: ok")
 
 
