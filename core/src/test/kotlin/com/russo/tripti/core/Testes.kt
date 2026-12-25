@@ -148,6 +148,12 @@ fun main() {
         "ok"
     }
 
+    teste("ficha lida de um JPEG") {
+        val f = Exif.ler(recurso("ilustracao_retrato.jpg").readBytes()).ficha
+        exige(f == Ficha("Sony a6400", "30mm F1.4 DC DN | Contemporary 016", "30mm", "f/1.8", "1/250s", "ISO 400", -0.7)) { "$f" }
+        "${f.camera}, ${f.ajustes().joinToString(", ")}"
+    }
+
     teste("EXIF estragado não derruba o app") {
         val rnd = Random(5); val a = arq.readBytes().copyOf(4096)
         repeat(20000) { val c = a.copyOf(rnd.nextInt(0, a.size)); repeat(8) { if (c.isNotEmpty()) c[rnd.nextInt(minOf(c.size, 400))] = rnd.nextInt().toByte() }; Exif.ler(c) }

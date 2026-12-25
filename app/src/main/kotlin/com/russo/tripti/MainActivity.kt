@@ -188,7 +188,7 @@ class MainActivity : Activity() {
         val coluna = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(12), dp(24), 0) }
         fun campo(nome: String, valor: String?, exemplo: String): EditText {
             val e = EditText(this).apply {
-                setText(valor.orEmpty()); hint = exemplo; id = View.generateViewId(); setSingleLine()
+                setText(valor.orEmpty()); hint = "Ex.: $exemplo"; setHintTextColor(0xFF8A8A8A.toInt()); setTextColor(0xFFFFFFFF.toInt()); id = View.generateViewId(); setSingleLine()
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
             coluna.addView(TextView(this).apply { text = nome; setTextColor(fraco); textSize = 13f; labelFor = e.id; setPadding(0, dp(8), 0, 0) })
@@ -278,7 +278,7 @@ class MainActivity : Activity() {
         val palco = FrameLayout(this).apply { addView(mesa, FrameLayout.LayoutParams(-1, -1)); addView(vazio, FrameLayout.LayoutParams(-1, -1)); addView(passador, FrameLayout.LayoutParams(-1, -1)) }
         barra = linha().apply { setPadding(dp(8), dp(4), dp(8), dp(4)) }
         aviso = texto("", 13f, fraco).apply { setPadding(dp(16), dp(10), dp(16), dp(6)); minLines = 2; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        filme = linha(); estilos = linha(); papeis = linha(); acoes = linha()
+        filme = linha(); estilos = linha(); papeis = linha().apply { minimumHeight = dp(48) }; acoes = linha()
         painel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(aviso)
@@ -328,7 +328,8 @@ class MainActivity : Activity() {
         for (e in Estilo.entries) estilos.addView(botao(e.rotulo, marcado = e == b.estilo) { mudarBloco { it.copy(estilo = e) } })
         papeis.removeAllViews()
         val usaPapel = b.estilo == Estilo.MOLDURA || b.estilo == Estilo.POLAROID || b.estilo == Estilo.MINIMA
-        (papeis.parent as View).visibility = if (usaPapel) View.VISIBLE else View.GONE
+        // a linha guarda o lugar mesmo vazia, para a foto não mudar de tamanho ao trocar de estilo
+        if (b.estilo.temFicha) papeis.addView(botao("Dados") { editarFicha() }.apply { contentDescription = "Dados da câmera" })
         if (usaPapel) {
             papeis.addView(texto("Fundo", 14f, fraco).apply { setPadding(dp(12), 0, dp(8), 0) })
             for (p in Papel.entries) papeis.addView(botao(p.rotulo, marcado = p == b.papel) { mudarBloco { it.copy(papel = p) } })
@@ -337,7 +338,6 @@ class MainActivity : Activity() {
         acoes.addView(botao("−", ativo = b.slides > 1) { mudarBloco { it.copy(slides = it.slides - 1) } }.apply { contentDescription = "Ocupar um slide a menos" })
         acoes.addView(texto(if (b.slides == 1) "1 slide" else "${b.slides} slides", 15f, branco).apply { gravity = Gravity.CENTER; minWidth = dp(64) })
         acoes.addView(botao("+", ativo = projeto.slides < MAX_SLIDES) { mudarBloco { it.copy(slides = it.slides + 1) } }.apply { contentDescription = "Ocupar um slide a mais" })
-        if (b.estilo.temFicha) acoes.addView(botao("Dados da câmera") { editarFicha() })
         acoes.addView(botao("Antes", ativo = escolhido > 0) { trocarLugar(-1) }.apply { contentDescription = "Mover foto para antes" })
         acoes.addView(botao("Depois", ativo = escolhido < projeto.blocos.lastIndex) { trocarLugar(1) }.apply { contentDescription = "Mover foto para depois" })
         acoes.addView(botao("Remover") { remover() })
@@ -355,7 +355,7 @@ class MainActivity : Activity() {
             falta && n >= 1 && b.zoom <= 1.0 -> "Faltam pixels: a foto seria ampliada %.1f vezes. Ela enche até %s.".format(LOCAL, a, if (n == 1) "1 slide" else "$n slides")
             falta && b.zoom > 1.0 -> "Faltam pixels: a foto seria ampliada %.1f vezes. Diminua o zoom.".format(LOCAL, a)
             falta -> "Faltam pixels: a foto seria ampliada %.1f vezes. Tente Moldura ou Mínima.".format(LOCAL, a)
-            b.estilo.temFicha && b.ficha.vazia() -> "Esta foto veio sem os dados da câmera. Toque em Dados da câmera para preencher."
+            b.estilo.temFicha && b.ficha.vazia() -> "Esta foto veio sem os dados da câmera. Toque em Dados para preencher."
             else -> "${b.fotoW} × ${b.fotoH}, com pixels de sobra. Arraste e use dois dedos para enquadrar."
         }
         if (aviso.text.toString() != s) aviso.text = s
