@@ -82,16 +82,19 @@ def escolher_no_seletor(quantas):
     if len(nos) < quantas:
         captura("erro")
         raise SystemExit(f"o seletor não mostrou as fotos: {[(n.get('text'), n.get('content-desc')) for n in tela()]}")
-    # marca uma por vez e só segue quando o botão mostra a contagem: tocar de novo às cegas desmarcaria
+    # O seletor demora a responder no emulador, e um segundo toque desmarcaria: a contagem do botão decide o que fazer.
+    def marcadas():
+        n = achar(r"^[^\d]+\(\d+\)$")
+        return int(re.search(r"\((\d+)\)", n.get("text") or n.get("content-desc"))[1]) if n is not None else 0
     for k, n in enumerate(nos[:quantas] if quantas > 1 else nos[1:2], 1):
-        for _ in range(4):
-            # o painel cresce depois da primeira marca, então a posição é lida de novo a cada toque
+        for _ in range(3):
+            antes = marcadas()
             agora = next((x for x in tela() if x.get("content-desc") == n.get("content-desc")), n)
             adb("shell", "input", "tap", *map(str, centro(agora)))
-            fim = time.time() + 8
-            while time.time() < fim and achar(rf"\({k}\)") is None:
-                time.sleep(0.7)
-            if achar(rf"\({k}\)") is not None:
+            fim = time.time() + 30
+            while time.time() < fim and marcadas() == antes:
+                time.sleep(1)
+            if marcadas() == k:
                 break
         else:
             captura("erro"); raise SystemExit(f"o seletor não marcou a foto {k}")
@@ -239,6 +242,8 @@ def main():
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     time.sleep(2)
     captura("1-inicio")
+    tocar("^Escolher fotos$"); time.sleep(20)  # a primeira abertura do seletor é bem lenta; esta é só para aquecer
+    adb("shell", "input", "keyevent", "KEYCODE_BACK"); esperar("^Escolher fotos$")
     tocar("^Escolher fotos$")
     escolher_no_seletor(3)
     captura("3-editor")
