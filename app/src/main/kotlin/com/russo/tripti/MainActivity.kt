@@ -262,7 +262,7 @@ class MainActivity : Activity() {
 
     private fun escolher(i: Int) { escolhido = i; solta = null; atualizar() }
 
-    private fun escolherSolta(id: Long) { solta = id; atualizar() }
+    private fun escolherSolta(id: Long) { solta = id; atualizar(); soltaAtual()?.let { mesa.irPara(projeto.centro(it)) } }
 
     private fun soltaAtual() = projeto.soltas.firstOrNull { it.id == solta }
 
@@ -358,7 +358,7 @@ class MainActivity : Activity() {
                 .setMessage((if (ampliadas == 1) "Uma foto não tem" else "$ampliadas fotos não têm") + " pixels suficientes para o tamanho escolhido e vai ser ampliada. Diminua o zoom ou a foto solta, ocupe menos slides ou use um estilo com margem.")
                 .setPositiveButton("Voltar e ajustar") { _, _ ->
                     val i = p.blocos.indexOfFirst { Layout.faltaPixel(it, p.formato.altura) }
-                    if (i >= 0) escolher(i) else p.soltas.firstOrNull { Layout.faltaPixel(it) }?.let { escolherSolta(it.id); mesa.irPara(p.centro(it)) }
+                    if (i >= 0) escolher(i) else p.soltas.firstOrNull { Layout.faltaPixel(it) }?.let { escolherSolta(it.id) }
                 }
                 .setNegativeButton("Exportar assim") { _, _ -> gerar(p) }.show()
         } else gerar(p)

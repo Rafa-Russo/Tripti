@@ -93,13 +93,22 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     /** Centro do que está à vista, em pixels finais contados do começo do carrossel. */
     fun centroVisivel(): Double = if (escala <= 0) 0.0 else ((rolagem + width / 2f) / escala).toDouble()
 
-    /** Rola até a posição pedida, em pixels finais. */
+    /** Chega perto da posição pedida, em pixels finais, mostrando um slide e meio: bom tamanho para mexer com o dedo. */
     fun irPara(x: Double) {
         if (width == 0 || projeto.blocos.isEmpty()) return
+        val e = min((height - 32 * dp) / projeto.formato.altura, width * 0.66f / LARGURA)
+        animarPara(e, limitar((x * e).toFloat() - width / 2f, e), true)
+    }
+
+    private fun animarPara(e1: Float, r1: Float, animar: Boolean) {
         inercia.forceFinished(true); animacao?.cancel(); voando = false
-        val r0 = rolagem; val r1 = limitar((x * escala).toFloat() - width / 2f, escala)
-        if (!ValueAnimator.areAnimatorsEnabled()) { rolagem = r1; invalidate(); return }
-        animacao = ValueAnimator.ofFloat(r0, r1).apply { duration = 220; interpolator = DecelerateInterpolator(); addUpdateListener { rolagem = it.animatedValue as Float; invalidate() }; start() }
+        if (!animar || !ValueAnimator.areAnimatorsEnabled()) { escala = e1; rolagem = r1; invalidate(); return }
+        val e0 = escala; val r0 = rolagem
+        animacao = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 220; interpolator = DecelerateInterpolator()
+            addUpdateListener { val t = it.animatedValue as Float; escala = e0 + (e1 - e0) * t; rolagem = r0 + (r1 - r0) * t; invalidate() }
+            start()
+        }
     }
 
     /** A rolagem parou: a foto no meio da tela vira a escolhida e nada se move. */
@@ -112,17 +121,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
 
     private fun centralizar(animar: Boolean) {
         if (width == 0 || projeto.blocos.isEmpty()) return
-        inercia.forceFinished(true); animacao?.cancel()
-        val e1 = escalaIdeal()
-        val i = escolhido.coerceIn(0, projeto.blocos.lastIndex)
-        val r1 = meio(i, e1)
-        if (!animar || !ValueAnimator.areAnimatorsEnabled()) { escala = e1; rolagem = r1; invalidate(); return }
-        val e0 = escala; val r0 = rolagem
-        animacao = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 220; interpolator = DecelerateInterpolator()
-            addUpdateListener { val t = it.animatedValue as Float; escala = e0 + (e1 - e0) * t; rolagem = r0 + (r1 - r0) * t; invalidate() }
-            start()
-        }
+        val e = escalaIdeal()
+        animarPara(e, meio(escolhido.coerceIn(0, projeto.blocos.lastIndex), e), animar)
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = centralizar(animar = false)

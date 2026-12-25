@@ -122,6 +122,8 @@ def rolagem():
 
 def soltas():
     """Fundo liso com duas fotos soltas sobre os cortes: exporta, arrasta uma, desfaz e confere que o projeto guarda tudo."""
+    adb("shell", "content", "delete", "--uri", "content://media/external/images/media", "--where", "\"_display_name LIKE 'tripti-%'\"", ok=True)
+    adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True)
     tocar("^Voltar aos projetos$"); tocar("^Novo$"); tocar("^Com fundo liso$"); esperar("^Slide liso 1, 3 slides$")
     tocar("^Adicionar$"); captura("s0-menu"); tocar("^Foto solta por cima$"); escolher_no_seletor(2)
     esperar("^Foto solta. Arraste"); captura("s1-soltas")
@@ -132,10 +134,13 @@ def soltas():
     for p in l[:-3]:
         p.unlink()
     antes = mesa()
-    x, y = 540, 700
     tocar("^Corte anterior$"); captura("s3-corte-anterior")
     assert mesa() != antes, "a foto não foi para o corte anterior"
-    arrastar(x, 780, x + 120, 1000, 600); captura("s4-arrastou")
+    # a foto fica no meio da tela, na parte de cima da mesa
+    antes = mesa(); arrastar(540, 700, 700, 1150, 700); captura("s4-arrastou")
+    assert mesa() != antes and achar("^Foto solta. Arraste") is not None, "a foto solta não se moveu"
+    antes = mesa(); arrastar(150, 340, 400, 340, 700)
+    assert mesa() != antes, "arrastar o fundo com uma foto solta escolhida não rolou"
     for _ in range(2):
         tocar("^Desfazer$")
     time.sleep(1)
