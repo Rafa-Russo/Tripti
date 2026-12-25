@@ -134,7 +134,8 @@ class Vidro(saida: Surface) : Closeable {
         GLES30.glReadPixels(0, 0, n, n, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, b)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0); GLES30.glDeleteFramebuffers(1, f, 0); GLES30.glDeleteTextures(1, intArrayOf(t), 0)
         conferir()
-        return IntArray(n * n) { i -> val j = i * 4; (b[j].toInt() and 255 shl 16) or (b[j + 1].toInt() and 255 shl 8) or (b[j + 2].toInt() and 255) }
+        return IntArray(n * n) { i -> val j = ((n - 1 - i / n) * n + i % n) * 4; // a leitura começa pela linha de baixo
+             (b[j].toInt() and 255 shl 16) or (b[j + 1].toInt() and 255 shl 8) or (b[j + 2].toInt() and 255) }
     }
 
     /** O vídeo sozinho em [w] x [h], para a prévia. O giro já vem na matriz, porque quem toca é o MediaPlayer. */

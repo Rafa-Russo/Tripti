@@ -147,6 +147,7 @@ class Filmador(private val ctx: Context) {
             val mux = Juntador(destino, if (v.comSom) l.uri else null, inicioUs, fimUs, ritmo); limpar += mux::fechar
             val info = MediaCodec.BufferInfo()
             var conferiuCor = certo == null || cor == CorDoVideo.SDR && cor(f) != CorDoVideo.SDR // convertido pelo decodificador: não há com o que comparar
+            var temInstante: Boolean? = null
             var leuTudo = false; var quadros = 0; var parado = 0
             while (true) {
                 if (cancelado()) throw CancellationException()
@@ -165,8 +166,13 @@ class Filmador(private val ctx: Context) {
                 val medir = vale && !conferiuCor
                 le.releaseOutputBuffer(i, t >= 0 || medir)
                 if (t >= 0 || medir) {
-                    if (!chegou.tryAcquire(5, TimeUnit.SECONDS)) throw IOException("Um quadro do vídeo não chegou")
-                    quadro.updateTexImage()
+                    // o aviso de quadro novo pode vir repetido; o que vale é o instante gravado nele
+                    val esperado = info.presentationTimeUs * 1000
+                    do {
+                        if (!chegou.tryAcquire(5, TimeUnit.SECONDS)) throw IOException("Um quadro do vídeo não chegou")
+                        quadro.updateTexImage()
+                        if (temInstante == null) temInstante = quadro.timestamp == esperado
+                    } while (temInstante == true && quadro.timestamp != esperado)
                 }
                 if (medir) { conferiuCor = true; vidro.acerto = Acerto.escolher(certo!!, vidro.amostra(quadro, Acerto.PONTOS)) }
                 if (t >= 0) {

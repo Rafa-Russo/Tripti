@@ -315,11 +315,12 @@ def videos():
     tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_video(1); esperar("^Vídeo 1, 1 slide$"); tocar("^Aba Estilo$"); tocar("^Estilo Polaroid$"); time.sleep(2); captura("v9-hdr")
     assert exportar_slides(1, "video-hdr", limpar=False) == ["01.mp4"]
     # cancelar não deixa nada para trás
-    tocar("^Exportar$")
+    tocar("^Voltar aos projetos$"); limpar_exportados()
+    segundo = [n for n in tela() if (n.get("content-desc") or "").startswith("Abrir ")][1]; adb("shell", "input", "tap", *map(str, centro(segundo))); time.sleep(2); esperar("^Vídeo 2, 1 slide$"); tocar("^Exportar$")
     if achar("^Vai perder nitidez$") is not None:
         tocar("(?i)^exportar assim$")
-    if tocar("(?i)^cancelar$", prazo=8, opcional=True):
-        time.sleep(4); n = adb("shell", "ls /sdcard/Pictures/Tripti | wc -l").strip(); print("arquivos depois de cancelar:", n); assert n == "1", "sobrou arquivo de uma exportação cancelada"
+    esperar("^Slide \\d de 4, vídeo"); captura("v10-exportando"); tocar("(?i)^cancelar$"); time.sleep(5)
+    n = adb("shell", "ls /sdcard/Pictures/Tripti 2>/dev/null | wc -l").strip(); assert n == "0" and achar("^Exportando$") is None, f"sobraram {n} arquivos de uma exportação cancelada"
     tocar("^Voltar aos projetos$")
     print("vídeos: ok")
 
