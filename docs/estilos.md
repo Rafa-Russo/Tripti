@@ -8,9 +8,9 @@ Um estilo é dividido em três partes, todas em `core/`:
 
 O mesmo código desenha a prévia, o arquivo final e as imagens dos testes.
 
-## Fotos soltas
+## Fotos por cima
 
-Uma `Solta` fica por cima do carrossel, com a foto inteira. O centro é contado a partir de um bloco, a âncora, para ela acompanhar esse bloco quando a ordem muda.
+No código elas se chamam `Solta`. Cada uma fica por cima do carrossel, com a foto inteira. O centro é contado a partir de um bloco, a âncora, para ela acompanhar esse bloco quando a ordem muda.
 `Projeto.comBlocos` é o único jeito certo de trocar os blocos: ele reposiciona as soltas junto.
 Na exportação, cada slide recebe só o pedaço que cai nele, calculado com a posição exata dentro da foto inteira. Por isso a emenda também não aparece.
 

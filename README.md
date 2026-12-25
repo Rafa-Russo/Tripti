@@ -8,8 +8,8 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 ## O que tem
 
 - **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
-- **Fotos soltas:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro.
-- **Slide liso:** só a cor de fundo, para montar tudo com fotos soltas.
+- **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro.
+- **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
 - **Cinco estilos:** Cheia, Moldura, Visor, Polaroid e Mínima. Os três últimos levam a ficha da câmera.
 - **Ficha automática:** câmera, lente, distância focal, abertura, velocidade e ISO são lidos da foto, e tudo pode ser corrigido à mão.
 - **Aviso de falta de pixel:** o app diz até quantos slides a foto enche e avisa antes de ampliar.
@@ -20,15 +20,15 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Atualização pelo app**, que só instala um APK com hash e assinatura conferidos.
 - **Sem anúncio, conta ou rastreio.** A internet serve só para procurar versão nova no GitHub, e as fotos não saem do celular pelo app.
 
-![Três slides de fundo liso com fotos soltas atravessando os cortes](docs/img/soltas.jpg)
+![Três slides vazios com fotos por cima atravessando os cortes](docs/img/soltas.jpg)
 
 ![Os estilos Mínima, Visor, Polaroid, Moldura e Mínima com fundo preto](docs/img/estilos.jpg)
 
 <p>
   <img src="docs/img/tela-projetos.jpg" width="23%" alt="Lista de projetos">
-  <img src="docs/img/tela-continuo.jpg" width="23%" alt="Editor com uma foto ocupando três slides">
-  <img src="docs/img/tela-soltas.jpg" width="23%" alt="Foto solta sendo movida sobre o corte">
-  <img src="docs/img/tela-minima.jpg" width="23%" alt="Estilo Mínima com os dados da câmera">
+  <img src="docs/img/tela-estilos.jpg" width="23%" alt="Aba Estilo, com cada estilo mostrado na própria foto">
+  <img src="docs/img/tela-adicionar.jpg" width="23%" alt="Opções de adicionar explicadas por desenhos">
+  <img src="docs/img/tela-soltas.jpg" width="23%" alt="Foto por cima do corte entre dois slides">
 </p>
 
 Os exemplos usam ilustrações no lugar de fotos.
@@ -37,8 +37,8 @@ Os exemplos usam ilustrações no lugar de fotos.
 
 1. Toque em **Escolher fotos**, ou compartilhe fotos da galeria com o Tripti.
 2. Arraste o fundo cinza para passar pelas fotos. Na foto escolhida, arraste para enquadrar e use dois dedos para o zoom.
-3. Use **+** e **−** para definir quantos slides ela ocupa, e escolha o estilo.
-4. Para uma foto menor por cima, toque em **Adicionar** e em **Foto solta por cima**. Arraste para mover e use dois dedos para o tamanho.
+3. Nas abas de baixo, escolha o estilo, o fundo, os dados da câmera e quantos slides a foto ocupa.
+4. Para uma foto menor por cima, toque no **+** e em **Foto por cima**. Arraste para mover e use dois dedos para o tamanho.
 5. Confira em **Prévia** e toque em **Exportar**.
 
 ## Qualidade
@@ -80,7 +80,7 @@ Para gerar o APK, `./gradlew :app:assembleRelease`. No GitHub isso acontece sozi
 
 ## Situação
 
-Versão 0.3.0. Testada no computador, em um Android 15 emulado e em uso no celular.
+Versão 0.4.0. Testada no computador, em um Android 15 emulado e em uso no celular.
 
 Próximos passos:
 
