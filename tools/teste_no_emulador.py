@@ -181,10 +181,10 @@ def soltas():
     """Fundo liso com duas fotos soltas sobre os cortes: exporta, arrasta uma, desfaz e confere que o projeto guarda tudo."""
     adb("shell", "content", "delete", "--uri", "content://media/external/images/media", "--where", "\"_display_name LIKE 'tripti-%'\"", ok=True)
     adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True)
-    tocar("^Voltar aos projetos$"); tocar("^Novo$"); tocar("^Slide vazio"); esperar("^Slide vazio 1, 3 slides$")
+    tocar("^Novo$"); tocar("^Slide vazio"); esperar("^Slide vazio 1, 3 slides$")
     tocar("^Adicionar$"); time.sleep(1); captura("s0-menu"); tocar("^Foto por cima"); escolher_no_seletor(2)
-    esperar("^Arraste para mover"); captura("s1-soltas")
-    tocar("^Branca$"); captura("s2-borda")
+    esperar("^Aba Borda$"); captura("s1-soltas")
+    tocar("^Aba Borda$"); tocar("^Branca$"); captura("s2-borda")
     tocar("^Exportar$"); esperar("^3 slides na galeria$"); tocar("(?i)^fechar$")
     adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "soltas"))
     l = sorted((SAIDA / "soltas").rglob("*.jpg"))
@@ -381,8 +381,16 @@ def main():
         b = p.read_bytes(); i = b.index(b"\xff\xc0")
         h, w = int.from_bytes(b[i + 5:i + 7], "big"), int.from_bytes(b[i + 7:i + 9], "big")
         assert (w, h) == (1080, 1440), f"{p.name}: {w} x {h}"
-    soltas()
-    modelos()
+    falhas = []
+    for etapa in (modelos, soltas):
+        # cada etapa começa da lista de projetos, e uma falha não impede a outra de rodar
+        adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity"); esperar("^Projetos$")
+        try:
+            etapa()
+        except (Exception, SystemExit) as e:
+            captura(f"erro-{etapa.__name__}"); print(f"FALHOU {etapa.__name__}: {type(e).__name__} {e}"); falhas.append(etapa.__name__)
+    if falhas:
+        raise SystemExit(f"etapas com falha: {falhas}")
     print("tudo certo")
 
 
