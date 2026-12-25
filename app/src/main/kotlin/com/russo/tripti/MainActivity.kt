@@ -158,7 +158,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("Salvar") { _, _ ->
                     val n = campo.text.toString().trim().take(60)
                     if (n.isNotEmpty()) { projetos.salvar(s.copy(nome = n)); inicio.mostrar(projetos.listar()) }
-                }.setNegativeButton("Cancelar", null).show()
+                }.setNegativeButton("Cancelar", null).show().setCanceledOnTouchOutside(false)
         }
         override fun apagar(s: Salvo) {
             AlertDialog.Builder(this@MainActivity).setTitle("Apagar ${s.nome}?").setMessage("As fotos e os slides já exportados continuam na galeria.")
@@ -397,6 +397,7 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Cancelar", null).create()
         d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        d.setCanceledOnTouchOutside(false) // um toque fora não pode jogar o texto fora
         d.show(); campo.requestFocus()
     }
 
@@ -432,6 +433,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancelar", null)
             .setNeutralButton("Ler da foto", null)
             .show()
+        d.setCanceledOnTouchOutside(false)
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             trabalho.execute {
                 val n = runCatching { fotos.dados(b.uri).ficha }.getOrDefault(Ficha())

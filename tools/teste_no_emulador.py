@@ -170,9 +170,9 @@ def fichas():
     for l in ("Topo", "Direita", "Esquerda"):
         tocar(f"^{l}$"); captura(f"f4-{l.lower()}")
     tocar("^Aba Estilo$"); tocar("^Estilo Polaroid$"); tocar("^Aba Texto$"); captura("f5-texto")
-    tocar("^Editar linha de cima"); tocar("^Local$"); digitar("Paraty, RJ"); time.sleep(1); captura("f6-escrever")
+    tocar("^Editar linha de cima"); time.sleep(4); tocar("^Local$"); time.sleep(1); digitar("Paraty, RJ"); time.sleep(1); captura("f6-escrever")
     tocar("(?i)^salvar$"); esperar("^Editar linha de cima: Paraty, RJ$")
-    tocar("^Editar linha de baixo"); tocar("^Configs$"); tocar("(?i)^salvar$"); captura("f7-polaroid")
+    tocar("^Editar linha de baixo"); time.sleep(4); tocar("^Configs$"); tocar("(?i)^salvar$"); captura("f7-polaroid")
     assert achar("^Editar linha de baixo: 30mm, f/1.8, 1/250s, ISO 400$") is not None, "Configs não preencheu"
     print("fichas: ok")
 
