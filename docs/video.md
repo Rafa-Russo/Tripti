@@ -48,7 +48,7 @@ Testado com um carrossel de foto e vídeo postado de verdade, em 25/12/2026, em 
 | Cores do vídeo | diferença de até 3 em 255 |
 | Emenda entre a foto em JPEG e a mesma foto no MP4 | diferença típica de 2 em 255 |
 | HDR de 8 bits convertido pelo app | diferença de até 2 em 255 |
-| Som convertido, em 7 formatos | tom e canais certos, atraso de até 6 ms |
+| Som convertido, em 7 formatos | tom e canais certos; sincronia exata em PCM, FLAC e AAC 5.1, e até 12 ms de diferença em MP3, Opus e Vorbis |
 
 O teste automático reprova se algum desses números piorar além do limite.
 

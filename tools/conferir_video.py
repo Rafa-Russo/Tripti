@@ -142,10 +142,11 @@ for p in sorted((CAP / "video-sons").rglob("*.mp4")):
     tons = [float(fr[np.abs(np.fft.rfft(trecho[:, k] * np.hanning(len(trecho)), len(trecho) * 8)).argmax()]) for k in range(c)]
     f = round(tons[0] / 100) * 100; vistos[f] = p.name
     certo = [f] * c if f in (700, 900) else [f, f * 1.5]
-    # onde o bipe do segundo 1 encaixa melhor
+    # onde o bipe do segundo 1 encaixa melhor. MP3, Opus e Vorbis têm folga própria, que o Android desconta com erro de até 12 ms;
+    # nos outros o encaixe tem que ser exato. Fora de sincronia começa a ser notado perto de 45 ms
     ini = int(.85 * t); y = x[ini:ini + int(.6 * t), 0] * np.exp(-2j * np.pi * f * np.arange(int(.6 * t)) / t)
     atraso = (np.abs(np.convolve(y, np.ones(int(.25 * t)), "valid")).argmax() + ini) / t - 1; volume = float(np.abs(x).max())
-    exige(a["codec_name"] == "aac" and c <= 2 and t <= 48000 and max(abs(u - v) for u, v in zip(tons, certo)) < 6 and abs(atraso) < .006 and volume > .12,
+    exige(a["codec_name"] == "aac" and c <= 2 and t <= 48000 and max(abs(u - v) for u, v in zip(tons, certo)) < 6 and abs(atraso) < (.015 if f in (400, 500, 900) else .003) and volume > .12,
           f"som {f} Hz: {a['codec_name']} {a.get('profile')} {t} Hz {c} canal(is), tons {[round(u) for u in tons]}, atraso de {atraso * 1000:.1f} ms, volume {volume:.2f}, {float(a['duration']):.2f} s")
 exige(sorted(vistos) == [400, 500, 600, 700, 800, 900, 1000], f"som: formatos que saíram: {sorted(vistos)}")
 
