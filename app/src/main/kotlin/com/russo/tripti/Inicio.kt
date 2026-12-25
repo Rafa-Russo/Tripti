@@ -41,13 +41,8 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
         topo.removeAllViews(); lista.removeAllViews()
         if (salvos.isNotEmpty()) {
             topo.addView(p.titulo("Projetos", 28f)); topo.addView(p.folga()); 
-            topo.addView(p.botao("Novo", cheio = true) {}.apply {
-                setOnClickListener { v ->
-                    PopupMenu(tela, v).apply {
-                        menu.add("Com fotos").setOnMenuItemClickListener { acoes.novo(); true }
-                        menu.add("Com fundo liso").setOnMenuItemClickListener { acoes.novoLiso(); true }
-                    }.show()
-                }
+            topo.addView(p.botao("Novo", cheio = true) {
+                Folha.abrir(tela, p, "Como você quer começar?", listOf(Novidade.SLIDE_COM_FOTO to acoes::novo, Novidade.SLIDE_VAZIO to acoes::novoLiso))
             })
         }
         if (at.avisar) lista.addView(cartaoDeVersao())
@@ -64,7 +59,7 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
         addView(p.titulo("Monte um carrossel sem perder qualidade", 30f))
         addView(p.texto("Cada foto pode ocupar um ou vários slides seguidos. Os originais não são alterados.", 16f, Pecas.BRANCO).apply { setPadding(0, p.dp(12), 0, p.dp(24)) })
         addView(p.botao("Escolher fotos", cheio = true) { acoes.novo() })
-        addView(p.botao("Começar com fundo liso") { acoes.novoLiso() }.apply { setPadding(0, 0, p.dp(14), 0) })
+        addView(p.botao("Começar com slides vazios") { acoes.novoLiso() }.apply { setPadding(0, 0, p.dp(14), 0) })
     }
 
     private fun item(s: Salvo): View {
@@ -74,7 +69,7 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
         return p.coluna().apply {
             tag = capa
             layoutParams = LayoutParams(-1, -2).apply { topMargin = p.dp(12) }
-            addView(capa.apply { contentDescription = "Abrir ${s.nome}"; setOnClickListener { acoes.abrir(s) } }, LayoutParams(-1, p.dp(148)))
+            addView(capa.apply { clipToOutline = true; outlineProvider = CANTOS; contentDescription = "Abrir ${s.nome}"; setOnClickListener { acoes.abrir(s) } }, LayoutParams(-1, p.dp(148)))
             addView(p.linha().apply {
                 addView(p.coluna().apply {
                     setPadding(0, p.dp(8), 0, p.dp(8)); setOnClickListener { acoes.abrir(s) }
@@ -122,5 +117,11 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
             if (!tela.isDestroyed) { recado.text = erro ?: "Confirme no instalador do Android"; montar() }
         }
         montar()
+    }
+
+    private companion object {
+        val CANTOS = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, 14 * v.resources.displayMetrics.density)
+        }
     }
 }

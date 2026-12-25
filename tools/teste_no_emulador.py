@@ -124,21 +124,21 @@ def soltas():
     """Fundo liso com duas fotos soltas sobre os cortes: exporta, arrasta uma, desfaz e confere que o projeto guarda tudo."""
     adb("shell", "content", "delete", "--uri", "content://media/external/images/media", "--where", "\"_display_name LIKE 'tripti-%'\"", ok=True)
     adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True)
-    tocar("^Voltar aos projetos$"); tocar("^Novo$"); tocar("^Com fundo liso$"); esperar("^Slide liso 1, 3 slides$")
-    tocar("^Adicionar$"); captura("s0-menu"); tocar("^Foto solta por cima$"); escolher_no_seletor(2)
-    esperar("^Foto solta. Arraste"); captura("s1-soltas")
-    tocar("^Branca$"); tocar("^Próximo corte$", opcional=True); captura("s2-borda")
+    tocar("^Voltar aos projetos$"); tocar("^Novo$"); tocar("^Slide vazio"); esperar("^Slide vazio 1, 3 slides$")
+    tocar("^Adicionar$"); time.sleep(1); captura("s0-menu"); tocar("^Foto por cima"); escolher_no_seletor(2)
+    esperar("^Arraste para mover"); captura("s1-soltas")
+    tocar("^Branca$"); captura("s2-borda")
     tocar("^Exportar$"); esperar("^3 slides na galeria$"); tocar("(?i)^fechar$")
     adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "soltas"))
     l = sorted((SAIDA / "soltas").rglob("*.jpg"))
     for p in l[:-3]:
         p.unlink()
     antes = mesa()
-    tocar("^Corte anterior$"); captura("s3-corte-anterior")
+    tocar("^Aba Posição$"); tocar("^Corte antes$"); captura("s3-corte-anterior")
     assert mesa() != antes, "a foto não foi para o corte anterior"
     # a foto fica no meio da tela, na parte de cima da mesa
     antes = mesa(); arrastar(540, 700, 700, 1150, 700); captura("s4-arrastou")
-    assert mesa() != antes and achar("^Foto solta. Arraste") is not None, "a foto solta não se moveu"
+    assert mesa() != antes and achar("^Aba Borda$") is not None, "a foto solta não se moveu"
     antes = mesa(); arrastar(150, 340, 400, 340, 700)
     assert mesa() != antes, "arrastar o fundo com uma foto solta escolhida não rolou"
     for _ in range(2):
@@ -203,18 +203,17 @@ def main():
     tocar("^Escolher fotos$")
     escolher_no_seletor(3)
     captura("3-editor")
-    tocar("Ocupar um slide a mais")
-    tocar("Ocupar um slide a mais")
+    tocar("^Aba Slides$"); tocar("Ocupar um slide a mais"); tocar("Ocupar um slide a mais")
     captura("4-tres-slides")
     rolagem()
-    tocar("^Foto 2,")
+    tocar("^Foto 2,"); tocar("^Aba Estilo$")
     for i, e in enumerate(("Moldura", "Mínima", "Polaroid", "Visor")):
-        tocar(f"^{e}$")
+        tocar(f"^Estilo {e}$")
         captura(f"5-{i + 1}-{e.lower().replace('í', 'i')}")
-    tocar("^Dados da câmera$")
+    tocar("^Aba Fundo$"); captura("6a-fundo"); tocar("^Aba Posição$"); captura("6b-posicao"); tocar("^Aba Dados$"); captura("6c-dados"); tocar("^Editar dados da câmera$")
     captura("6-dados")
     tocar("^(Cancelar|CANCELAR)$")
-    tocar("^Foto 3,"); tocar("^Moldura$")
+    tocar("^Foto 3,"); tocar("^Aba Estilo$"); tocar("^Estilo Moldura$")
     tocar("^Foto 1,"); tocar("^Prévia$")
     captura("7-previa")
     for _ in range(3):
@@ -238,8 +237,8 @@ def main():
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     esperar("^Projetos$"); time.sleep(2)
     captura("11-projetos")
-    tocar("^Novo$"); tocar("^Com fotos$"); escolher_no_seletor(1)
-    tocar("^Polaroid$"); tocar("^Voltar aos projetos$")
+    tocar("^Novo$"); captura("11b-novo"); tocar("^Slide com foto"); escolher_no_seletor(1)
+    tocar("^Estilo Polaroid$"); tocar("^Voltar aos projetos$")
     tocar("^Opções de Post de .* \\(2\\)$"); captura("12-opcoes"); tocar("^Renomear$")
     for _ in range(25):
         adb("shell", "input", "keyevent", "KEYCODE_DEL")

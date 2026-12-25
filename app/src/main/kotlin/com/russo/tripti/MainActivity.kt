@@ -15,16 +15,11 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.russo.tripti.core.Bloco
-import com.russo.tripti.core.Borda
-import com.russo.tripti.core.Estilo
 import com.russo.tripti.core.Ficha
 import com.russo.tripti.core.Formato
 import com.russo.tripti.core.LARGURA
@@ -41,12 +36,8 @@ class MainActivity : Activity() {
     private lateinit var mesa: Mesa
     private lateinit var passador: Passador
     private lateinit var vazio: View
-    private lateinit var painel: LinearLayout
+    private lateinit var painel: Painel
     private lateinit var aviso: TextView
-    private lateinit var filme: LinearLayout
-    private lateinit var estilos: LinearLayout
-    private lateinit var papeis: LinearLayout
-    private lateinit var acoes: LinearLayout
     private lateinit var barra: LinearLayout
     private val trabalho = Executors.newSingleThreadExecutor()
 
@@ -81,7 +72,7 @@ class MainActivity : Activity() {
         p = Pecas(this)
         projetos = Projetos(this)
         atualizador = Atualizador(this)
-        fotos = Fotos(contentResolver) { mesa.invalidate(); passador.invalidate(); if (aberto != null) montarFilme() else inicio.redesenhar() }
+        fotos = Fotos(contentResolver) { mesa.invalidate(); passador.invalidate(); if (aberto != null) painel.redesenhar() else inicio.redesenhar() }
         montarTela()
         // volta ao projeto aberto se o Android tiver encerrado o app em segundo plano
         val volta = estado?.getString(ABERTO)?.let(projetos::abrir)
@@ -161,7 +152,7 @@ class MainActivity : Activity() {
     private fun escolherFotos(soltas: Boolean = false) {
         pedindoSoltas = soltas
         val livres = if (soltas) MAX_SOLTAS - projeto.soltas.size else MAX_SLIDES - projeto.slides
-        if (soltas && livres <= 0) { avisar("São no máximo $MAX_SOLTAS fotos soltas por carrossel."); return }
+        if (soltas && livres <= 0) { avisar("São no máximo $MAX_SOLTAS fotos por cima em cada carrossel."); return }
         if (livres <= 0) { avisar("O carrossel já tem $MAX_SLIDES slides, o máximo do Instagram."); return }
         val i = if (Build.VERSION.SDK_INT >= 33) {
             Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*").apply { if (livres > 1) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, livres) }
@@ -240,7 +231,7 @@ class MainActivity : Activity() {
             }
             when {
                 erros > 0 -> avisar(if (erros == 1) "Uma foto não abriu. Se for RAW, exporte em JPEG antes." else "$erros fotos não abriram. Se forem RAW, exporte em JPEG antes.")
-                uris.size > cabem.size -> avisar("Entraram ${cabem.size} fotos. O limite é de " + if (soltas) "$MAX_SOLTAS fotos soltas." else "$MAX_SLIDES slides, do Instagram.")
+                uris.size > cabem.size -> avisar("Entraram ${cabem.size} fotos. O limite é de " + if (soltas) "$MAX_SOLTAS fotos por cima." else "$MAX_SLIDES slides, do Instagram.")
             }
         }
     }
@@ -287,6 +278,7 @@ class MainActivity : Activity() {
         projeto = p
         if (!soltou) { informar(); return }
         antesDoGesto = null
+        aprendeu(if (solta != null) DICA_SOLTA else DICA_FOTO)
         desfazer.addLast(antes); if (desfazer.size > 40) desfazer.removeFirst()
         atualizar()
     }
@@ -355,7 +347,7 @@ class MainActivity : Activity() {
         val ampliadas = p.blocos.count { Layout.faltaPixel(it, p.formato.altura) } + p.soltas.count { Layout.faltaPixel(it) }
         if (ampliadas > 0) {
             AlertDialog.Builder(this).setTitle("Vai perder nitidez")
-                .setMessage((if (ampliadas == 1) "Uma foto não tem" else "$ampliadas fotos não têm") + " pixels suficientes para o tamanho escolhido e vai ser ampliada. Diminua o zoom ou a foto solta, ocupe menos slides ou use um estilo com margem.")
+                .setMessage((if (ampliadas == 1) "Uma foto não tem" else "$ampliadas fotos não têm") + " pixels suficientes para o tamanho escolhido e vai ser ampliada. Diminua o zoom ou a foto por cima, ocupe menos slides ou use um estilo com margem.")
                 .setPositiveButton("Voltar e ajustar") { _, _ ->
                     val i = p.blocos.indexOfFirst { Layout.faltaPixel(it, p.formato.altura) }
                     if (i >= 0) escolher(i) else p.soltas.firstOrNull { Layout.faltaPixel(it) }?.let { escolherSolta(it.id) }
@@ -407,17 +399,20 @@ class MainActivity : Activity() {
             addView(p.titulo("Projeto sem fotos", 30f))
             addView(texto("Escolha as fotos deste carrossel. O projeto é salvo sozinho.", 16f, -1).apply { setPadding(0, dp(12), 0, dp(24)) })
             addView(botao("Escolher fotos", cheio = true) { escolherFotos() }, LinearLayout.LayoutParams(-2, dp(52)))
-            addView(botao("Começar com fundo liso") { porLiso(3) }.apply { setPadding(0, 0, dp(14), 0) })
+            addView(botao("Começar com slides vazios") { porLiso(3) }.apply { setPadding(0, 0, dp(14), 0) })
         }
-        val palco = FrameLayout(this).apply { addView(mesa, FrameLayout.LayoutParams(-1, -1)); addView(vazio, FrameLayout.LayoutParams(-1, -1)); addView(passador, FrameLayout.LayoutParams(-1, -1)) }
+        aviso = texto("", 13f, branco).apply {
+            background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(0xD9000000.toInt()) }
+            setPadding(dp(16), dp(8), dp(16), dp(8)); gravity = Gravity.CENTER; visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val palco = FrameLayout(this).apply {
+            addView(mesa, FrameLayout.LayoutParams(-1, -1))
+            addView(aviso, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(16), 0, dp(16), dp(10)) })
+            addView(vazio, FrameLayout.LayoutParams(-1, -1)); addView(passador, FrameLayout.LayoutParams(-1, -1))
+        }
         barra = p.linha().apply { setPadding(dp(8), dp(4), dp(8), dp(4)) }
-        aviso = texto("", 13f, fraco).apply { setPadding(dp(16), dp(10), dp(16), dp(6)); minLines = 2; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        filme = p.linha(); estilos = p.linha(); papeis = p.linha().apply { minimumHeight = dp(48) }; acoes = p.linha()
-        painel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(aviso)
-            for (l in listOf(filme, estilos, papeis, acoes)) addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; clipToPadding = false; setPadding(dp(12), dp(2), dp(12), dp(2)); addView(l) })
-        }
+        painel = Painel(this, p, pintor, acoesDoPainel)
         editor = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(barra, LinearLayout.LayoutParams(-1, -2)); addView(palco, LinearLayout.LayoutParams(-1, 0, 1f)); addView(painel, LinearLayout.LayoutParams(-1, -2))
@@ -459,99 +454,65 @@ class MainActivity : Activity() {
             if (temFoto) barra.addView(botao("Prévia") { verPrevia(true) })
         }
         if (temFoto) barra.addView(botao("Exportar", cheio = true) { exportar() })
-        if (!temFoto) return
+        if (!temFoto) { dizer(null, false); return }
 
-        montarFilme(); informar()
-        estilos.removeAllViews(); papeis.removeAllViews(); acoes.removeAllViews()
-        val s = soltaAtual()
-        if (s != null) { painelDaSolta(s); return }
-        val b = atual() ?: return
-        if (b.liso) estilos.addView(texto("Slide liso", 15f, branco).apply { setPadding(dp(14), 0, 0, 0); gravity = Gravity.CENTER_VERTICAL; minHeight = dp(48) })
-        else for (e in Estilo.entries) estilos.addView(botao(e.rotulo, marcado = e == b.estilo) { mudarBloco { it.copy(estilo = e) } })
-        val usaPapel = b.estilo == Estilo.MOLDURA || b.estilo == Estilo.POLAROID || b.estilo == Estilo.MINIMA
-        // a linha guarda o lugar mesmo vazia, para a foto não mudar de tamanho ao trocar de estilo
-        if (b.estilo.temFicha) papeis.addView(botao("Dados") { editarFicha() }.apply { contentDescription = "Dados da câmera" })
-        if (usaPapel) {
-            papeis.addView(texto("Fundo", 14f, fraco).apply { setPadding(dp(12), 0, dp(8), 0) })
-            for (p in Papel.entries) papeis.addView(botao(p.rotulo, marcado = p == b.papel) { mudarBloco { it.copy(papel = p) } })
-        }
-        acoes.addView(botao("−", ativo = b.slides > 1) { mudarBloco { it.copy(slides = it.slides - 1) } }.apply { contentDescription = "Ocupar um slide a menos" })
-        acoes.addView(texto(if (b.slides == 1) "1 slide" else "${b.slides} slides", 15f, branco).apply { gravity = Gravity.CENTER; minWidth = dp(64) })
-        acoes.addView(botao("+", ativo = projeto.slides < MAX_SLIDES) { mudarBloco { it.copy(slides = it.slides + 1) } }.apply { contentDescription = "Ocupar um slide a mais" })
-        acoes.addView(botao("Antes", ativo = escolhido > 0) { trocarLugar(-1) }.apply { contentDescription = "Mover foto para antes" })
-        acoes.addView(botao("Depois", ativo = escolhido < projeto.blocos.lastIndex) { trocarLugar(1) }.apply { contentDescription = "Mover foto para depois" })
-        acoes.addView(botao("Remover") { remover() })
+        painel.mostrar(projeto, escolhido, solta)
+        informar()
     }
 
-    private fun painelDaSolta(s: Solta) {
-        for (b in Borda.entries) estilos.addView(botao(b.rotulo, marcado = b == s.borda) { mudarSolta { it.copy(borda = b) } })
-        val x = projeto.centro(s)
-        papeis.addView(botao("Corte anterior", ativo = projeto.corteVizinho(x, -1) != null) { irAoCorte(-1) })
-        papeis.addView(botao("Próximo corte", ativo = projeto.corteVizinho(x, 1) != null) { irAoCorte(1) })
-        val i = projeto.soltas.indexOfFirst { it.id == s.id }
-        acoes.addView(botao("Para frente", ativo = i < projeto.soltas.lastIndex) { mudarOrdem(true) })
-        acoes.addView(botao("Para trás", ativo = i > 0) { mudarOrdem(false) })
-        acoes.addView(botao("Remover") { remover() })
+    private val acoesDoPainel = object : Painel.Acoes {
+        override fun escolher(i: Int) = this@MainActivity.escolher(i)
+        override fun adicionar() = Folha.abrir(this@MainActivity, p, "O que você quer adicionar?", listOf(
+            Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(soltas = true) }, Novidade.SLIDE_VAZIO to { porLiso(1) },
+        ))
+        override fun mudarBloco(f: (Bloco) -> Bloco) = this@MainActivity.mudarBloco(f)
+        override fun mudarSolta(f: (Solta) -> Solta) = this@MainActivity.mudarSolta(f)
+        override fun editarFicha() = this@MainActivity.editarFicha()
+        override fun trocarLugar(d: Int) = this@MainActivity.trocarLugar(d)
+        override fun irAoCorte(direcao: Int) = this@MainActivity.irAoCorte(direcao)
+        override fun mudarOrdem(frente: Boolean) = this@MainActivity.mudarOrdem(frente)
+        override fun remover() = this@MainActivity.remover()
     }
+
+    // Cada dica some para sempre depois que a pessoa faz o gesto uma vez. Falta de pixel sempre avisa.
+    private val dicas by lazy { getSharedPreferences("dicas", MODE_PRIVATE) }
+    private fun aprendeu(qual: String) { if (!dicas.getBoolean(qual, false)) dicas.edit().putBoolean(qual, true).apply() }
+    private fun dica(qual: String, s: String) = dizer(if (dicas.getBoolean(qual, false)) null else s, false)
 
     /** Diz se há pixels de sobra para o enquadramento atual. */
     private fun informar() {
         val f = soltaAtual()
         if (f != null) {
-            val ruim = Layout.faltaPixel(f)
-            dizer(if (ruim) "Faltam pixels: a foto seria ampliada %.1f vezes. Diminua com dois dedos.".format(LOCAL, Layout.ampliacao(f)) else "Foto solta. Arraste para mover e use dois dedos para o tamanho. Ela gruda de leve nos cortes.", ruim)
+            if (Layout.faltaPixel(f)) dizer("Faltam pixels: a foto seria ampliada %.1f vezes. Diminua com dois dedos.".format(LOCAL, Layout.ampliacao(f)), true)
+            else dica(DICA_SOLTA, "Arraste para mover e use dois dedos para o tamanho. A foto gruda de leve nos cortes.")
             return
         }
         val b = atual() ?: return
-        if (b.liso) { dizer("Toque em Adicionar para pôr fotos soltas, em qualquer lugar, até em cima dos cortes.", false); return }
+        if (b.liso) { if (projeto.soltas.isEmpty()) dizer("Toque no + para pôr fotos por cima, até entre dois slides.", false) else dizer(null, false); return }
         val h = projeto.formato.altura
         val a = Layout.ampliacao(b, h)
-        val falta = Layout.faltaPixel(b, h)
         val n = Layout.slidesSemAmpliar(b, h)
-        val s = when {
-            falta && n >= 1 && b.zoom <= 1.0 -> "Faltam pixels: a foto seria ampliada %.1f vezes. Ela enche até %s.".format(LOCAL, a, if (n == 1) "1 slide" else "$n slides")
-            falta && b.zoom > 1.0 -> "Faltam pixels: a foto seria ampliada %.1f vezes. Diminua o zoom.".format(LOCAL, a)
-            falta -> "Faltam pixels: a foto seria ampliada %.1f vezes. Tente Moldura ou Mínima.".format(LOCAL, a)
-            b.estilo.temFicha && b.ficha.vazia() -> "Esta foto veio sem os dados da câmera. Toque em Dados para preencher."
-            else -> "${b.fotoW} × ${b.fotoH}, com pixels de sobra. Arraste a foto ou use dois dedos para enquadrar. Arraste o fundo cinza para passar."
-        }
-        dizer(s, falta)
+        if (Layout.faltaPixel(b, h)) dizer("Faltam pixels: a foto seria ampliada %.1f vezes. ".format(LOCAL, a) + when {
+            b.zoom > 1.0 -> "Diminua o zoom."
+            n >= 1 -> "Ela enche até ${if (n == 1) "1 slide" else "$n slides"}."
+            else -> "Tente Moldura ou Mínima."
+        }, true)
+        else dica(DICA_FOTO, "Arraste a foto para enquadrar e o fundo cinza para passar.")
     }
 
-    private fun dizer(s: String, alerta: Boolean) {
-        aviso.setTextColor(if (alerta) COR_FILME else fraco)
+    private fun dizer(s: String?, alerta: Boolean) {
+        aviso.visibility = if (s == null || passador.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        if (s == null) return
+        aviso.setTextColor(if (alerta) COR_FILME else branco)
         if (aviso.text.toString() != s) aviso.text = s
-    }
-
-    private fun montarFilme() {
-        if (projeto.blocos.isEmpty()) return
-        filme.removeAllViews()
-        projeto.blocos.forEachIndexed { i, b ->
-            filme.addView(ImageView(this).apply {
-                if (!b.liso) setImageBitmap(fotos.miniatura(b.uri))
-                scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(if (b.liso) b.papel.cor else 0xFF2A2A2A.toInt())
-                contentDescription = "${if (b.liso) "Slide liso" else "Foto"} ${i + 1}, ${b.slides} slide${if (b.slides > 1) "s" else ""}"
-                val marcado = i == escolhido && solta == null
-                isSelected = marcado
-                if (marcado) foreground = GradientDrawable().apply { setStroke(dp(3), COR_FILME) }
-                setOnClickListener { escolher(i) }
-            }, LinearLayout.LayoutParams(dp(44) + dp(18) * minOf(b.slides - 1, 6), dp(56)).apply { marginEnd = dp(4) })
-        }
-        filme.addView(botao("Adicionar") {}.apply {
-            setOnClickListener { v ->
-                PopupMenu(this@MainActivity, v).apply {
-                    menu.add("Foto em slide próprio").setOnMenuItemClickListener { escolherFotos(); true }
-                    menu.add("Foto solta por cima").setOnMenuItemClickListener { escolherFotos(soltas = true); true }
-                    menu.add("Slide liso").setOnMenuItemClickListener { porLiso(1); true }
-                }.show()
-            }
-        }, LinearLayout.LayoutParams(-2, dp(56)))
     }
 
     private fun avisar(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     private companion object {
         const val PEDIDO_FOTOS = 1
+        const val DICA_FOTO = "enquadrar"
+        const val DICA_SOLTA = "mover"
         const val MAX_SOLTAS = 30
         const val ABERTO = "aberto"
         val LOCAL: Locale = Locale.forLanguageTag("pt-BR")

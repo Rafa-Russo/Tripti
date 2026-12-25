@@ -146,12 +146,12 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         val s = projeto.soltas.firstOrNull { it.id == solta }
         if (s != null) {
             val r = naTela(s)
-            c.drawRect(r.left - m, r.top - m, r.right + m, r.bottom + m, borda)
+            c.drawRoundRect(r.left - m, r.top - m, r.right + m, r.bottom + m, 5 * dp, 5 * dp, borda)
             if (mexeu && ima.first) c.drawLine(r.centerX(), y, r.centerX(), y + h, borda)
             if (mexeu && ima.second) c.drawLine(max(0f, -rolagem), r.centerY(), min(width.toFloat(), total() - rolagem), r.centerY(), borda)
         } else projeto.blocos.getOrNull(escolhido)?.let { b ->
             val x = inicio(escolhido) - rolagem
-            c.drawRect(x - m, y - m, x + largura(b) + m, y + h + m, borda)
+            c.drawRoundRect(x - m, y - m, x + largura(b) + m, y + h + m, 5 * dp, 5 * dp, borda)
         }
     }
 

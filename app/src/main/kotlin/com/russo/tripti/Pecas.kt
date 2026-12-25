@@ -24,8 +24,8 @@ class Pecas(private val ctx: Context) {
     fun texto(s: String, tamanho: Float, cor: Int) = TextView(ctx).apply { text = s; textSize = tamanho; setTextColor(cor) }
     fun titulo(s: String, tamanho: Float) = texto(s, tamanho, -1).apply { typeface = Typeface.createFromAsset(ctx.assets, "fontes/BarlowCondensed-SemiBold.ttf") }
 
-    private fun fundo(cor: Int): Drawable {
-        fun forma(c: Int) = GradientDrawable().apply { cornerRadius = dp(4).toFloat(); setColor(c) }
+    fun fundo(cor: Int, raio: Int = 24): Drawable {
+        fun forma(c: Int) = GradientDrawable().apply { cornerRadius = dp(raio).toFloat(); setColor(c) }
         return RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), forma(cor), forma(-1))
     }
 
@@ -34,7 +34,7 @@ class Pecas(private val ctx: Context) {
     }
 
     fun botao(s: String, cheio: Boolean = false, marcado: Boolean = false, ativo: Boolean = true, acao: () -> Unit) = TextView(ctx).apply {
-        text = s; textSize = 15f; gravity = Gravity.CENTER; minHeight = dp(48); minWidth = dp(48); setPadding(dp(14), 0, dp(14), 0)
+        text = s; textSize = 15f; gravity = Gravity.CENTER; minHeight = dp(48); minWidth = dp(48); setPadding(dp(if (cheio) 20 else 14), 0, dp(if (cheio) 20 else 14), 0)
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setTextColor(when { cheio -> 0xFF000000.toInt(); !ativo -> 0xFF5E5E5E.toInt(); marcado -> COR_FILME; else -> BRANCO })
         background = fundo(if (cheio) COR_FILME else 0)
@@ -43,11 +43,48 @@ class Pecas(private val ctx: Context) {
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48))
     }
 
-    fun icone(desenho: Int, nome: String, acao: (View) -> Unit) = ImageView(ctx).apply {
+    fun icone(desenho: Int, nome: String, ativo: Boolean = true, acao: (View) -> Unit) = ImageView(ctx).apply {
+        isEnabled = ativo; imageAlpha = if (ativo) 255 else 90
         setImageResource(desenho); contentDescription = nome; scaleType = ImageView.ScaleType.CENTER; background = fundo(0)
         accessibilityDelegate = papelDeBotao
         setOnClickListener { acao(it) }
         layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+    }
+
+    private fun figura(desenho: Int, cor: Int, ativo: Boolean = true) = ImageView(ctx).apply { setImageResource(desenho); setColorFilter(cor); imageAlpha = if (ativo) 255 else 90 }
+
+    /** Aba do editor: ícone com nome embaixo. */
+    fun aba(desenho: Int, nome: String, aberta: Boolean, acao: () -> Unit) = coluna().apply {
+        gravity = Gravity.CENTER
+        val cor = if (aberta) COR_FILME else 0xFFD0D0D0.toInt()
+        background = fundo(if (aberta) 0xFF1F1F1F.toInt() else 0, 16)
+        contentDescription = "Aba $nome"; isSelected = aberta; accessibilityDelegate = papelDeBotao
+        addView(figura(desenho, cor)); addView(texto(nome, 12f, cor).apply { setPadding(0, dp(3), 0, 0) })
+        setOnClickListener { acao() }
+    }
+
+    /** Ação com ícone grande e nome embaixo. */
+    fun azulejo(desenho: Int, nome: String, ativo: Boolean = true, cor: Int = BRANCO, acao: () -> Unit) = coluna().apply {
+        gravity = Gravity.CENTER
+        isEnabled = ativo; contentDescription = nome; accessibilityDelegate = papelDeBotao
+        addView(figura(desenho, cor, ativo).apply { background = fundo(Painel.CAIXA, 18); scaleType = ImageView.ScaleType.CENTER; isClickable = false }, LinearLayout.LayoutParams(dp(56), dp(56)))
+        addView(texto(nome, 12f, if (ativo) 0xFFC4C4C4.toInt() else 0xFF6A6A6A.toInt()).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(6), 0, 0) })
+        setOnClickListener { acao() }
+        layoutParams = LinearLayout.LayoutParams(dp(74), LinearLayout.LayoutParams.WRAP_CONTENT)
+    }
+
+    /** Bolinha de cor com nome embaixo. [cor] nula desenha o círculo vazio, para "sem". */
+    fun cor(cor: Int?, nome: String, marcada: Boolean, acao: () -> Unit) = coluna().apply {
+        gravity = Gravity.CENTER
+        contentDescription = nome; isSelected = marcada; accessibilityDelegate = papelDeBotao
+        val miolo = View(ctx).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(cor ?: 0); setStroke(dp(2), if (cor == null) 0xFF8A8A8A.toInt() else 0xFF4A4A4A.toInt()) } }
+        addView(android.widget.FrameLayout(ctx).apply {
+            if (marcada) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(3), COR_FILME) }
+            setPadding(dp(6), dp(6), dp(6), dp(6)); addView(miolo)
+        }, LinearLayout.LayoutParams(dp(56), dp(56)))
+        addView(texto(nome, 12f, if (marcada) COR_FILME else 0xFFC4C4C4.toInt()).apply { setPadding(0, dp(6), 0, 0) })
+        setOnClickListener { acao() }
+        layoutParams = LinearLayout.LayoutParams(dp(84), LinearLayout.LayoutParams.WRAP_CONTENT)
     }
 
     companion object { const val BRANCO = 0xFFF4F4F4.toInt(); const val FRACO = 0xFFB0B0B0.toInt() }
