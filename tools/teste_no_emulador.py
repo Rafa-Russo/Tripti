@@ -399,7 +399,7 @@ def main():
     captura("1-inicio")
     aquecer_seletor()
     if os.environ.get("ETAPAS") == "videos":
-        tocar("^Voltar aos projetos$", prazo=4, opcional=True); videos(); print("tudo certo"); return
+        tocar("^Começar com slides vazios$"); tocar("^Voltar aos projetos$"); videos(); print("tudo certo"); return
     tocar("^Escolher fotos$")
     escolher_no_seletor(3)
     captura("3-editor")
