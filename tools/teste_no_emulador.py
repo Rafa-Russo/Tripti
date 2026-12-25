@@ -80,6 +80,19 @@ def selecionada():
     return ""
 
 
+def digitar(texto):
+    """Letra por letra: o emulador troca a ordem quando recebe tudo de uma vez."""
+    for c in texto:
+        adb("shell", "input", "text", "%s" if c == " " else c)
+        time.sleep(0.25)
+
+
+def aquecer_seletor():
+    """A primeira abertura do seletor de fotos é bem lenta no emulador; esta não vale."""
+    tocar("^Escolher fotos$"); time.sleep(20)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK"); esperar("^Escolher fotos$")
+
+
 def escolher_no_seletor(quantas):
     time.sleep(8)
     nos = [n for n in tela() if re.search(r"(?i)^(photo|foto|image).*(taken|tirada|on )", n.get("content-desc") or "")]
@@ -157,7 +170,7 @@ def fichas():
     for l in ("Topo", "Direita", "Esquerda"):
         tocar(f"^{l}$"); captura(f"f4-{l.lower()}")
     tocar("^Aba Estilo$"); tocar("^Estilo Polaroid$"); tocar("^Aba Texto$"); captura("f5-texto")
-    tocar("^Editar linha de cima"); tocar("^Local$"); adb("shell", "input", "text", "Paraty,%sRJ"); time.sleep(1); captura("f6-escrever")
+    tocar("^Editar linha de cima"); tocar("^Local$"); digitar("Paraty, RJ"); time.sleep(1); captura("f6-escrever")
     tocar("(?i)^salvar$"); esperar("^Editar linha de cima: Paraty, RJ$")
     tocar("^Editar linha de baixo"); tocar("^Configs$"); tocar("(?i)^salvar$"); captura("f7-polaroid")
     assert achar("^Editar linha de baixo: 30mm, f/1.8, 1/250s, ISO 400$") is not None, "Configs não preencheu"
@@ -223,7 +236,7 @@ def atualizar():
     print("atualização: ok")
     # trabalho em andamento na versão publicada precisa sobreviver à versão nova
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity"); time.sleep(2)
-    tocar("^Escolher fotos$"); escolher_no_seletor(3)
+    aquecer_seletor(); tocar("^Escolher fotos$"); escolher_no_seletor(3)
     adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(2)
     adb("install", "-r", sys.argv[4])
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
@@ -246,8 +259,7 @@ def main():
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     time.sleep(2)
     captura("1-inicio")
-    tocar("^Escolher fotos$"); time.sleep(20)  # a primeira abertura do seletor é bem lenta; esta é só para aquecer
-    adb("shell", "input", "keyevent", "KEYCODE_BACK"); esperar("^Escolher fotos$")
+    aquecer_seletor()
     tocar("^Escolher fotos$")
     escolher_no_seletor(3)
     captura("3-editor")
@@ -291,7 +303,7 @@ def main():
     tocar("^Opções de Post de .* \\(2\\)$"); captura("12-opcoes"); tocar("^Renomear$")
     for _ in range(25):
         adb("shell", "input", "keyevent", "KEYCODE_DEL")
-    adb("shell", "input", "text", "Praia"); tocar("(?i)^salvar$")
+    digitar("Praia"); tocar("(?i)^salvar$")
     tocar("^Opções de Praia$"); tocar("^Duplicar$"); esperar("^Praia, cópia$")
     tocar("^Opções de Praia, cópia$"); tocar("^Apagar$"); captura("13-apagar"); tocar("(?i)^apagar$")
     time.sleep(2); captura("14-dois-projetos")
