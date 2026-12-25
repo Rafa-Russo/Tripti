@@ -291,7 +291,7 @@ class MainActivity : Activity() {
         fotos.esquecerFalhas()
         val id = proximoId; proximoId += l.size
         val dono = aberto?.id
-        fotos.importar(l, id, comCores = para == Destino.MODELO) { novos, erros, cores ->
+        fotos.importar(l, id, comCores = para == Destino.MODELO) { novos, erros, mudos, cores ->
             if (isDestroyed || aberto?.id != dono) return@importar
             val cabem = if (para == Destino.SLIDES) novos.take(MAX_SLIDES - projeto.slides) else novos
             if (cabem.isNotEmpty()) {
@@ -306,6 +306,7 @@ class MainActivity : Activity() {
             val longo = cabem.firstOrNull { it.video != null && it.video!!.duracao > Video.MAX }?.video
             when {
                 erros > 0 -> avisar(if (erros == 1) "Um arquivo não abriu. Se for foto RAW, exporte em JPEG antes." else "$erros arquivos não abriram. Se forem fotos RAW, exporte em JPEG antes.")
+                mudos > 0 -> avisar(if (mudos == 1) "O som de um vídeo está em um formato que este celular não abre. Ele entrou mudo." else "O som de $mudos vídeos está em formatos que este celular não abre. Eles entraram mudos.")
                 longo != null -> avisar("O vídeo tem ${Filme.tempo(longo.duracao)}. Entrou o primeiro minuto, e você muda o trecho na aba Vídeo.")
                 uris.size > cabem.size -> avisar("Entraram ${cabem.size} fotos. O limite é de " + if (soltas) "$MAX_SOLTAS fotos por cima." else "$MAX_SLIDES slides, do Instagram.")
             }

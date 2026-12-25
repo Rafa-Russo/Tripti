@@ -386,6 +386,29 @@ fun main() {
         "10 taxas, erro máximo de %.5f".format(pior)
     }
 
+    teste("som sem compressão lido direto do MP4 e do MOV") {
+        class Em(val b: ByteArray) : Arquivo {
+            override val tamanho get() = b.size.toLong()
+            override fun ler(pos: Long, destino: ByteArray, n: Int) { if (pos < 0 || pos + n > b.size) throw java.io.IOException("fora"); System.arraycopy(b, pos.toInt(), destino, 0, n) }
+        }
+        val l = File(raiz, "core/src/test/resources/som").listFiles()!!.sorted(); var pior = 0.0
+        for (f in l) {
+            val p = PcmDoMp4.abrir(Em(f.readBytes())) ?: throw AssertionError("não abriu ${f.name}")
+            exige(p.canais == 2) { "${f.name}: ${p.canais} canais" }
+            val n = p.taxa / 10; val x = p.ler(0, n); val meio = p.ler(n / 2L, n / 4)
+            val folga = if (f.name == "raw8.mov") 0.009 else 0.0001
+            for (i in 0 until n) { val t = i.toDouble() / p.taxa
+                val d = maxOf(abs(x[i * 2] - 0.5 * sin(2 * PI * 440 * t)), abs(x[i * 2 + 1] - 0.25 * sin(2 * PI * 660 * t)))
+                exige(d < folga) { "${f.name}: diferença $d em $i" }; if (folga < .001) pior = maxOf(pior, d) }
+            exige((0 until n / 4 * 2).all { meio[it] == x[(n / 2) * 2 + it] }) { "${f.name}: leitura do meio" }
+            exige(p.ler(-50, 100).take(100).all { it == 0f } && p.ler(p.taxa * 9L, 10).all { it == 0f }) { "${f.name}: fora do som tem que ser silêncio" }
+        }
+        exige(PcmDoMp4.abrir(Em(File(raiz, "core/src/test/resources/videos/retrato.mp4").readBytes())) == null) { "AAC não é PCM" }
+        val rnd = Random(12); val a = l.first { it.name == "in24.mov" }.readBytes()
+        repeat(5000) { val c = a.copyOf(); repeat(6) { c[c.size - 1 - rnd.nextInt(700)] = rnd.nextInt().toByte() }; PcmDoMp4.abrir(Em(c))?.let { p -> try { p.ler(0, 100) } catch (_: java.io.IOException) {} } }
+        "${l.size} formatos, erro máximo de %.6f, 5 mil arquivos estragados".format(pior)
+    }
+
     teste("só aceita atualização legítima") {
         val h = "a".repeat(64); val g = "b".repeat(64)
         val u = "https://github.com/Rafa-Russo/Tripti/releases/download/v1.2.3/Tripti-1.2.3.apk"

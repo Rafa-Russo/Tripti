@@ -82,6 +82,7 @@ def sons():
         ("som_pcm_96k.mov", 600, "stereo", 96000, ["-c:v", "libx264", "-c:a", "pcm_s24le"]),
         ("som_51.mp4", 700, "5.1", 48000, ["-c:v", "libx264", "-c:a", "aac", "-b:a", "256k"]),
         ("som_flac.mkv", 800, "stereo", 48000, ["-c:v", "libx264", "-c:a", "flac"]),
+        ("som_camera.mov", 1000, "stereo", 48000, ["-c:v", "libx264", "-c:a", "pcm_s16be"]),
         ("som_vorbis_22k.webm", 900, "mono", 22050, ["-c:v", "libvpx", "-b:v", "200k", "-c:a", "libvorbis"]),
     ]
     for i, (nome, f, canais, taxa, saida) in enumerate(casos):

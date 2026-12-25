@@ -88,19 +88,19 @@ class Fotos(private val cr: ContentResolver, private val filmador: Filmador, pri
     fun esquecerFalhas() = perdidas.clear()
 
     /** Lê tamanho e dados da câmera fora da thread da tela. Fotos que não abrem são contadas à parte. */
-    fun importar(uris: List<Uri>, primeiroId: Long, comCores: Boolean = false, pronto: (List<Bloco>, Int, Map<String, List<Int>>) -> Unit) {
+    fun importar(uris: List<Uri>, primeiroId: Long, comCores: Boolean = false, pronto: (List<Bloco>, Int, Int, Map<String, List<Int>>) -> Unit) {
         fila.execute {
-            var erros = 0
+            var erros = 0; var mudos = 0
             val blocos = uris.mapIndexedNotNull { i, u ->
                 try {
-                    if (ehVideo(u)) return@mapIndexedNotNull filmador.ler(u.toString()).let { Bloco(primeiroId + i, u.toString(), it.largura, it.altura, video = it.video) }
+                    if (ehVideo(u)) return@mapIndexedNotNull filmador.ler(u.toString()).let { if (it.somPerdido) mudos++; Bloco(primeiroId + i, u.toString(), it.largura, it.altura, video = it.video) }
                     val d = dados(u.toString())
                     val (w, h) = tamanho(u.toString(), d.orientacao)
                     Bloco(primeiroId + i, u.toString(), w, h, ficha = d.ficha)
                 } catch (_: Exception) { erros++; null }
             }
             val c = if (comCores) blocos.associate { it.uri to paleta(capa(it.uri, it.video)) } else emptyMap()
-            principal.post { paletas += c; pronto(blocos, erros, c) }
+            principal.post { paletas += c; pronto(blocos, erros, mudos, c) }
         }
     }
 

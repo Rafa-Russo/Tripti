@@ -6,6 +6,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import com.russo.tripti.core.PcmDoMp4
 import com.russo.tripti.core.Som
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -39,6 +40,16 @@ object Sonoplasta {
         abrir(e, f, inicioUs, fimUs, cancelado) { t, c, x -> taxa = t; canais = c; pedacos += Som.para16(x) }
         if (pedacos.isEmpty()) throw IOException("Som vazio")
         return comprimir(pedacos, taxa, canais, cancelado)
+    }
+
+    /** Som sem compressão que o Android não reconhece no arquivo, lido pelo próprio app. */
+    fun converter(p: PcmDoMp4, inicioUs: Long, fimUs: Long, cancelado: () -> Boolean): SomPronto {
+        val taxa = Som.taxaDeSaida(p.taxa); val pedacos = ArrayList<ShortArray>()
+        val c = Som.Conversor(p.canais, p.taxa, taxa) { pedacos += Som.para16(it) }
+        var q = inicioUs * p.taxa / 1_000_000; val fim = fimUs * p.taxa / 1_000_000
+        while (q < fim) { if (cancelado()) throw CancellationException(); val n = minOf(fim - q, 65536L).toInt(); c.receber(p.ler(q, n)); q += n }
+        c.terminar()
+        return comprimir(pedacos, taxa, c.canaisDeSaida, cancelado)
     }
 
     private fun abrir(e: MediaExtractor, f: MediaFormat, inicioUs: Long, fimUs: Long, cancelado: () -> Boolean, entregar: (Int, Int, FloatArray) -> Unit) {

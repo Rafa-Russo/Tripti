@@ -149,7 +149,7 @@ for p in sorted((CAP / "video-sons").rglob("*.mp4")):
     segundo = min(comecos, key=lambda b: abs(b - 1))
     exige(a["codec_name"] == "aac" and c <= 2 and t <= 48000 and max(abs(u - v) for u, v in zip(tons, certo)) < 6 and abs(segundo - 1) < .04 and env.max() > .15,
           f"som {f} Hz: {a['codec_name']} {a.get('profile')} {t} Hz {c} canal(is), tons {[round(u) for u in tons]}, bipe em {segundo:.3f} s, volume {env.max():.2f}, {float(a['duration']):.2f} s")
-exige(sorted(vistos) == [400, 500, 600, 700, 800, 900], f"som: formatos que saíram: {sorted(vistos)}")
+exige(sorted(vistos) == [400, 500, 600, 700, 800, 900, 1000], f"som: formatos que saíram: {sorted(vistos)}")
 
 # a prévia tocando tem que ter o mesmo vermelho da imagem parada
 if (CAP / "v3-tocando.png").exists():

@@ -18,20 +18,23 @@ import android.system.Os
 import android.system.OsConstants
 import android.util.Log
 import android.view.Surface
+import com.russo.tripti.core.Arquivo
 import com.russo.tripti.core.Filme
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Montador
+import com.russo.tripti.core.PcmDoMp4
 import com.russo.tripti.core.TabelaDeCor
 import com.russo.tripti.core.Video
 import java.io.FileDescriptor
+import java.io.FileInputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
-/** Tamanho já em pé, duração e som de um arquivo de vídeo. */
-class DadosDoVideo(val largura: Int, val altura: Int, val video: Video)
+/** Tamanho já em pé, duração e som de um arquivo de vídeo. [somPerdido] avisa que há som, mas em um formato que ninguém abre. */
+class DadosDoVideo(val largura: Int, val altura: Int, val video: Video, val somPerdido: Boolean)
 
 /**
  * Grava um slide com vídeo em MP4: abre o original, reduz cada quadro para o lugar dele e junta com as camadas paradas.
@@ -50,6 +53,16 @@ class Filmador(private val ctx: Context) {
         MediaFormat.COLOR_TRANSFER_HLG -> CorDoVideo.HLG; MediaFormat.COLOR_TRANSFER_ST2084 -> CorDoVideo.PQ; else -> CorDoVideo.SDR
     }
 
+    /** Procura som sem compressão no arquivo e o usa enquanto ele está aberto. Nulo se não houver. */
+    private fun <T> comPcm(uri: String, usar: (PcmDoMp4) -> T): T? = ctx.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.use { d ->
+        FileInputStream(d.fileDescriptor).channel.let { c ->
+            PcmDoMp4.abrir(object : Arquivo {
+                override val tamanho = c.size()
+                override fun ler(pos: Long, destino: ByteArray, n: Int) { val b = ByteBuffer.wrap(destino, 0, n); while (b.hasRemaining()) if (c.read(b, pos + b.position()) < 0) throw IOException("fim do arquivo") }
+            })?.let(usar)
+        }
+    }
+
     fun ler(uri: String): DadosDoVideo {
         val e = abrir(uri)
         try {
@@ -58,8 +71,9 @@ class Filmador(private val ctx: Context) {
             val w = f.getInteger(MediaFormat.KEY_WIDTH); val h = f.getInteger(MediaFormat.KEY_HEIGHT)
             val ms = f.getLong(MediaFormat.KEY_DURATION) / 1000
             if (w <= 0 || h <= 0 || ms <= 0) throw IOException("Vídeo vazio")
-            val som = Sonoplasta.trilha(e) != null
-            return if (giro(f) % 180 == 0) DadosDoVideo(w, h, Video(ms, temSom = som)) else DadosDoVideo(h, w, Video(ms, temSom = som))
+            val som = Sonoplasta.trilha(e) != null || comPcm(uri) { true } == true
+            val perdido = !som && e.trilha("audio/") != null
+            return if (giro(f) % 180 == 0) DadosDoVideo(w, h, Video(ms, temSom = som), perdido) else DadosDoVideo(h, w, Video(ms, temSom = som), perdido)
         } finally { e.release() }
     }
 
@@ -236,12 +250,13 @@ class Filmador(private val ctx: Context) {
 
         init {
             try {
-                val t = Sonoplasta.trilha(e) ?: throw IOException("sem som que o celular abra")
-                val f = e.getTrackFormat(t); e.selectTrack(t)
-                if (!Sonoplasta.passaDireto(f)) pronto = Sonoplasta.converter(e, f, inicioUs, fimUs, cancelado)
+                val t = Sonoplasta.trilha(e)
+                val f = t?.let { e.selectTrack(it); e.getTrackFormat(it) }
+                if (f == null) pronto = comPcm(uri) { Sonoplasta.converter(it, inicioUs, fimUs, cancelado) } ?: throw IOException("formato desconhecido")
+                else if (!Sonoplasta.passaDireto(f)) pronto = Sonoplasta.converter(e, f, inicioUs, fimUs, cancelado)
                 else e.seekTo(inicioUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-                formato = pronto?.formato ?: f
-                balde = ByteBuffer.allocateDirect(maxOf(65536, f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 0)))
+                formato = pronto?.formato ?: f!!
+                balde = ByteBuffer.allocateDirect(maxOf(65536, f?.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 0) ?: 0))
             } catch (x: CancellationException) { e.release(); throw x }
             catch (x: Exception) { e.release(); throw IOException("O som deste vídeo não abriu. Desligue o som dele na aba Vídeo e exporte de novo. (${x.message})", x) }
         }
