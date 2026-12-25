@@ -287,13 +287,16 @@ def exportar_slides(quantos, pasta, limpar=True):
     t = time.time(); tocar("^Exportar$")
     if achar("^Vai perder nitidez$") is not None:
         tocar("(?i)^exportar assim$")
-    fim = time.time() + 420
+    fim = time.time() + 300
     while achar("(slides?) na galeria$") is None:
         e = achar("^Nada foi salvo")
         if e is not None:
             captura("erro-exportar"); raise SystemExit(f"exportação falhou: {e.get('text')}")
         if time.time() > fim:
-            captura("erro-exportar"); raise SystemExit("a exportação não terminou")
+            captura("erro-exportar"); adb("root", ok=True); time.sleep(4)
+            pid = adb("shell", "pidof", APP, ok=True).strip()
+            (SAIDA / "travou.txt").write_text(adb("shell", "debuggerd", "-j", pid, ok=True) + adb("shell", "debuggerd", "-b", pid, ok=True))
+            raise SystemExit("a exportação não terminou")
         time.sleep(1)
     print(f"{pasta}: exportou em até {time.time() - t:.0f} s"); tocar("(?i)^fechar$")
     adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / pasta))

@@ -189,11 +189,13 @@ class Filmador(private val ctx: Context) {
                 val vale = !(fim && info.size == 0)
                 val t = if (vale) ritmo.aceitar(info.presentationTimeUs) else -1
                 if (t >= 0 && porPixels) {
-                    val img = le.getOutputImage(i)
-                    if (img == null || img.format != ImageFormat.YUV_420_888) throw Vidro.SemPixels()
                     val sai = le.getOutputFormat(i)
-                    vidro.pixels(img, tabela(f, sai), faixaCheia(f, sai))
-                    img.close(); le.releaseOutputBuffer(i, false)
+                    val img = le.getOutputImage(i) ?: throw Vidro.SemPixels()
+                    // a imagem precisa ser devolvida mesmo se algo falhar, senão o decodificador não consegue fechar
+                    try {
+                        if (img.format != ImageFormat.YUV_420_888) throw Vidro.SemPixels()
+                        vidro.pixels(img, tabela(f, sai), faixaCheia(f, sai))
+                    } finally { img.close(); le.releaseOutputBuffer(i, false) }
                 } else le.releaseOutputBuffer(i, t >= 0)
                 if (t >= 0) {
                     if (!porPixels) {
@@ -216,6 +218,9 @@ class Filmador(private val ctx: Context) {
             grava.signalEndOfInputStream()
             mux.escoar(grava, true)
             mux.terminar()
+        } catch (e: Exception) {
+            if (e !is CancellationException) Log.w("Tripti", "exportação de vídeo parou", e)
+            throw e
         } finally {
             limpar.asReversed().forEach { runCatching(it) }
         }
