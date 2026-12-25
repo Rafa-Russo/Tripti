@@ -1,7 +1,7 @@
 """Gera os vídeos de teste, com resposta conhecida: número do quadro em blocos, cores, detalhe fino e um bipe por segundo.
 
 retrato.mp4  gravado deitado com aviso de giro, como faz o celular em pé
-hdr.mp4      HEVC de 10 bits em HLG, com cores que precisam voltar iguais em SDR
+hdr.mp4      em HLG, com cores que precisam voltar iguais em SDR (em 8 bits, porque o emulador não abre 10)
 """
 import subprocess, sys
 from pathlib import Path
@@ -69,9 +69,11 @@ def hdr():
             f[600:, 40 + n * 6:200 + n * 6] = 200
             yield (np.clip(hlg(f), 0, 1) * 65535).round().astype("<u2")
     rodar(["-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{W}x{H}", "-r", "30", "-i", "-",
-           "-vf", "scale=out_color_matrix=bt2020:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p10le", "-c:v", "libx265", "-preset", "slow", "-crf", "18", "-tag:v", "hvc1",
-           "-x265-params", "log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc:range=limited", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", str(S / "hdr.mp4")], quadros())
+           "-vf", "scale=out_color_matrix=bt2020:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "12", "-color_range", "tv", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", str(S / "hdr.mp4")], quadros())
 
 
 S.mkdir(parents=True, exist_ok=True)
-retrato(); hdr()
+if len(sys.argv) < 2 or sys.argv[1] == 'retrato':
+    retrato()
+if len(sys.argv) < 2 or sys.argv[1] == 'hdr':
+    hdr()

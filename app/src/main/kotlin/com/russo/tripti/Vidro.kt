@@ -14,6 +14,8 @@ import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Montador
 import java.io.Closeable
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -43,6 +45,8 @@ class Vidro(saida: Surface) : Closeable {
 
     /** Onde o vídeo deve chegar. */
     val textura: Int
+    /** Correção de cor para quando o aparelho abre o vídeo com a tabela errada. Ver [Acerto]. */
+    var acerto: FloatArray = Acerto.NENHUM
     private val st = FloatArray(16)
     private val m = FloatArray(16)
 
@@ -94,12 +98,10 @@ class Vidro(saida: Surface) : Closeable {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, quadroDoMeio)
         GLES30.glViewport(0, 0, q.w, l1 - l0); GLES30.glDisable(GLES30.GL_BLEND)
         quadro.getTransformMatrix(st)
-        val (cw, ch) = if (giro % 180 == 0) l.largura to l.altura else l.altura to l.largura
-        semMargem(st, 0, 12, cw); semMargem(st, 5, 13, ch)
-        Matrix.multiplyMM(m, 0, st, 0, giros.getValue(giro), 0)
+        preparar(l.largura, l.altura, giro)
         programa("largura", LARGURA_FS).usar {
             externa("video", textura); matriz("m", m); v2("tam", l.largura.toFloat(), l.altura.toFloat())
-            f("x0", r.x); f("passo", px); f("filtro", fx); f("linha0", l0.toDouble()); i("cor", cor.ordinal)
+            f("x0", r.x); f("passo", px); f("filtro", fx); f("linha0", l0.toDouble()); i("cor", cor.ordinal); m3("acerto", acerto)
         }
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, LARGURA, altura)
@@ -113,6 +115,26 @@ class Vidro(saida: Surface) : Closeable {
         GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         programa("camada", CAMADA_FS).usar { textura("t", cima); f("alt", altura.toDouble()) }
         conferir()
+    }
+
+    private fun preparar(l: Int, a: Int, giro: Int) {
+        val (cw, ch) = if (giro % 180 == 0) l to a else a to l
+        semMargem(st, 0, 12, cw); semMargem(st, 5, 13, ch)
+        Matrix.multiplyMM(m, 0, st, 0, giros.getValue(giro), 0)
+    }
+
+    /** Cores que a placa de vídeo entrega em uma grade de [n] x [n] pontos do quadro, com o vídeo como foi gravado. */
+    fun amostra(quadro: SurfaceTexture, n: Int): IntArray {
+        val t = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST); val f = IntArray(1)
+        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, n, n)
+        GLES30.glGenFramebuffers(1, f, 0); GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, f[0])
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, t, 0)
+        simples(quadro, n, n, CorDoVideo.SDR)
+        val b = ByteBuffer.allocateDirect(n * n * 4).order(ByteOrder.nativeOrder())
+        GLES30.glReadPixels(0, 0, n, n, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, b)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0); GLES30.glDeleteFramebuffers(1, f, 0); GLES30.glDeleteTextures(1, intArrayOf(t), 0)
+        conferir()
+        return IntArray(n * n) { i -> val j = i * 4; (b[j].toInt() and 255 shl 16) or (b[j + 1].toInt() and 255 shl 8) or (b[j + 2].toInt() and 255) }
     }
 
     /** O vídeo sozinho em [w] x [h], para a prévia. O giro já vem na matriz, porque quem toca é o MediaPlayer. */
@@ -188,6 +210,7 @@ class Vidro(saida: Surface) : Closeable {
         fun i(n: String, v: Int) = GLES30.glUniform1i(lugar(n), v)
         fun v2(n: String, a: Float, b: Float) = GLES30.glUniform2f(lugar(n), a, b)
         fun matriz(n: String, v: FloatArray) = GLES30.glUniformMatrix4fv(lugar(n), 1, false, v, 0)
+        fun m3(n: String, v: FloatArray) = GLES30.glUniformMatrix3fv(lugar(n), 1, false, v, 0)
         fun textura(n: String, t: Int) = ligar(n, GLES30.GL_TEXTURE_2D, t)
         fun externa(n: String, t: Int) = ligar(n, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, t)
         private fun ligar(n: String, tipo: Int, t: Int) { GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unidade); GLES30.glBindTexture(tipo, t); i(n, unidade++) }
@@ -247,6 +270,7 @@ uniform mat4 m;
 uniform vec2 tam;
 uniform float x0, passo, filtro, linha0;
 uniform int cor;
+uniform mat3 acerto;
 void main() {
   float c = x0 + gl_FragCoord.x * passo;
   float y = (linha0 + gl_FragCoord.y) / tam.y;
@@ -254,7 +278,7 @@ void main() {
   vec3 s = vec3(0.0); float t = 0.0;
   for (int i = a; i <= b; i++) {
     float u = float(i) + 0.5, w = peso((u - c) / filtro);
-    s += w * paraLinear(texture(video, (m * vec4(u / tam.x, y, 0.0, 1.0)).xy).rgb, cor); t += w;
+    s += w * paraLinear(clamp(acerto * texture(video, (m * vec4(u / tam.x, y, 0.0, 1.0)).xy).rgb, 0.0, 1.0), cor); t += w;
   }
   saida = vec4(s / t, 1.0);
 }"""

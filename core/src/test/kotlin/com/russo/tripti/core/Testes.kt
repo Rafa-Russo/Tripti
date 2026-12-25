@@ -330,6 +330,27 @@ fun main() {
         "5 estilos, diferença máxima $mx"
     }
 
+    teste("cor de vídeo aberta com a tabela errada é corrigida") {
+        val rnd = Random(9)
+        // o mesmo vídeo aberto pela tabela certa e por uma errada, com o ruído de arredondamento de verdade
+        fun par(certa: TabelaDeCor, usada: TabelaDeCor): Pair<IntArray, IntArray> {
+            val yuv = List(2304) { Triple(rnd.nextInt(40, 200), rnd.nextInt(100, 156), rnd.nextInt(100, 156)) }
+            fun t(q: TabelaDeCor) = IntArray(yuv.size) { i -> yuv[i].let { (y, u, v) -> q.paraRgb(y, u, v, false) } }
+            return t(certa) to t(usada)
+        }
+        var pior = 0
+        for (certa in TabelaDeCor.entries) for (usada in TabelaDeCor.entries) {
+            val (a, b) = par(certa, usada); val m = certa.correcao(a, b)
+            if (certa == usada) { exige(m == null) { "corrigiu o que estava certo" }; continue }
+            exige(m != null) { "$usada no lugar de $certa passou" }
+            for (i in a.indices) TabelaDeCor.aplicar(m!!, b[i]).let { c -> for (d in intArrayOf(0, 8, 16)) if ((b[i] shr d and 255) in 1..254) pior = maxOf(pior, abs((c shr d and 255) - (a[i] shr d and 255))) }
+        }
+        val cinza = IntArray(2304) { it % 200 * 0x010101 }
+        exige(TabelaDeCor.BT709.correcao(cinza, cinza) == null) { "vídeo preto e branco" }
+        exige(TabelaDeCor.BT709.paraRgb(235, 128, 128, false) == 0xFFFFFF && TabelaDeCor.BT709.paraRgb(16, 128, 128, false) == 0) { "branco e preto" }
+        "6 trocas desfeitas, sobra de no máximo $pior"
+    }
+
     teste("só aceita atualização legítima") {
         val h = "a".repeat(64); val g = "b".repeat(64)
         val u = "https://github.com/Rafa-Russo/Tripti/releases/download/v1.2.3/Tripti-1.2.3.apk"

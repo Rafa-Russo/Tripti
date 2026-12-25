@@ -66,7 +66,9 @@ class Filmador(private val ctx: Context) {
     private fun leitor(f: MediaFormat): MediaCodec {
         val lista = MediaCodecList(MediaCodecList.REGULAR_CODECS)
         val simples = MediaFormat.createVideoFormat(f.getString(MediaFormat.KEY_MIME)!!, f.getInteger(MediaFormat.KEY_WIDTH), f.getInteger(MediaFormat.KEY_HEIGHT))
-        var nome = lista.findDecoderForFormat(simples)
+        // com o perfil junto, para não cair em um decodificador que só abre 8 bits
+        var nome = if (f.containsKey(MediaFormat.KEY_PROFILE)) lista.findDecoderForFormat(MediaFormat(simples).apply { setInteger(MediaFormat.KEY_PROFILE, f.getInteger(MediaFormat.KEY_PROFILE)) }) else null
+        if (nome == null) nome = lista.findDecoderForFormat(simples)
         if (nome == null && f.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION) {
             f.setString(MediaFormat.KEY_MIME, MediaFormat.MIMETYPE_VIDEO_HEVC); simples.setString(MediaFormat.KEY_MIME, MediaFormat.MIMETYPE_VIDEO_HEVC)
             f.removeKey(MediaFormat.KEY_PROFILE); f.removeKey(MediaFormat.KEY_LEVEL)
@@ -115,6 +117,7 @@ class Filmador(private val ctx: Context) {
             grava.start()
             val vidro = Vidro(entrada); limpar += vidro::close
             vidro.camadas(baixo, cima)
+            val certo = runCatching { Acerto.medir(imagem, f, leitor(MediaFormat(f)), inicioUs) }.getOrNull()
 
             val avisos = HandlerThread("quadros").apply { start() }; limpar += { avisos.quit() }
             val chegou = Semaphore(0)
@@ -135,6 +138,7 @@ class Filmador(private val ctx: Context) {
             val mux = Juntador(destino, if (v.comSom) l.uri else null, inicioUs, fimUs); limpar += mux::fechar
             val ritmo = Filme.Ritmo(inicioUs, fimUs)
             val info = MediaCodec.BufferInfo()
+            var conferiuCor = certo == null || cor == CorDoVideo.SDR && cor(f) != CorDoVideo.SDR // convertido pelo decodificador: não há com o que comparar
             var leuTudo = false; var quadros = 0; var parado = 0
             while (true) {
                 if (cancelado()) throw CancellationException()
@@ -150,10 +154,14 @@ class Filmador(private val ctx: Context) {
                 val fim = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                 val vale = !(fim && info.size == 0)
                 val t = if (vale) ritmo.aceitar(info.presentationTimeUs) else -1
-                le.releaseOutputBuffer(i, t >= 0)
-                if (t >= 0) {
+                val medir = vale && !conferiuCor
+                le.releaseOutputBuffer(i, t >= 0 || medir)
+                if (t >= 0 || medir) {
                     if (!chegou.tryAcquire(5, TimeUnit.SECONDS)) throw IOException("Um quadro do vídeo não chegou")
                     quadro.updateTexImage()
+                }
+                if (medir) { conferiuCor = true; vidro.acerto = Acerto.escolher(certo!!, vidro.amostra(quadro, Acerto.PONTOS)) }
+                if (t >= 0) {
                     vidro.slide(l, quadro, giro, cor, altura)
                     vidro.entregar(t * 1000)
                     quadros++; progresso((t.toFloat() / (fimUs - inicioUs)).coerceIn(0f, 1f))
