@@ -26,10 +26,12 @@ O workflow lê os mesmos Secrets do repositório do Paciência:
 
 Sem eles, o APK sai com uma chave de teste que muda a cada execução. Serve para experimentar, mas cada versão nova obriga a desinstalar a anterior, e o rascunho se perde.
 
+Antes de publicar, o workflow confere se o APK saiu com o certificado do Tripti. Se a chave for trocada, atualize `CERTIFICADO` em `build-apk.yml`.
+
 Para gerar uma chave nova:
 
 ```
-keytool -genkeypair -v -keystore tripti-release.jks -alias tripti -keyalg RSA -keysize 2048 -validity 10000
+keytool -genkeypair -v -keystore tripti-release.jks -alias tripti -keyalg EC -groupname secp256r1 -validity 10000
 base64 -w0 tripti-release.jks
 ```
 

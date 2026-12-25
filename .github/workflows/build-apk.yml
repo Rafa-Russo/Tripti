@@ -55,6 +55,16 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "Tripti-${{ steps.ver.outputs.nome }}.apk"
           ls -l Tripti-*.apk
 
+      - name: Conferir se a assinatura é a do Tripti
+        if: steps.chave.outputs.tem == 'sim'
+        env:
+          # impressão digital do certificado: é pública e vai dentro de todo APK
+          CERTIFICADO: 7b0d5f58eaba3b7fad4d345b940a3c4dd7858609755715bc2f040e475fcc2a2c
+        run: |
+          AS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$AS" verify --print-certs Tripti-*.apk | tee /tmp/assinatura.txt
+          grep -q "$CERTIFICADO" /tmp/assinatura.txt || { echo "::error::o APK não foi assinado com a chave do Tripti"; exit 1; }
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Tripti-${{ steps.ver.outputs.nome }}
