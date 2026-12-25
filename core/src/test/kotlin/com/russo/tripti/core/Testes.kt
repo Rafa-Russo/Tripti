@@ -382,7 +382,7 @@ fun main() {
         // 5.1 com fala só no centro: aparece igual nos dois lados; grave não entra; nada estoura
         val o = ArrayList<Float>(); val m = Som.Conversor(6, 48000, 48000) { it.forEach(o::add) }
         m.receber(floatArrayOf(0f, 0f, 1f, 0f, 0f, 0f, /**/ 1f, 1f, 1f, 1f, 1f, 1f, /**/ 1f, 0f, 0f, 1f, 0f, 0f))
-        exige(m.canaisDeSaida == 2 && o[0] == o[1] && o[0] > .25f && abs(o[2] - 1f) < 1e-5 && o[4] > .4f && o[5] == 0f) { "mistura: $o" }
+        exige(m.canaisDeSaida == 2 && o[0] == o[1] && abs(o[0] - .5f) < 1e-3 && o[2] in .8f..1f && abs(o[4] - .7071f) < 1e-3 && o[5] == 0f) { "mistura: $o" }
         "10 taxas, erro máximo de %.5f".format(pior)
     }
 

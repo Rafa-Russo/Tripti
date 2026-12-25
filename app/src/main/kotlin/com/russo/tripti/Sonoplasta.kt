@@ -22,6 +22,9 @@ class SomPronto(val formato: MediaFormat, val pacotes: List<Pacote>) { class Pac
  * Serve para tudo que o celular consegue abrir: MP3, Opus, Vorbis, FLAC, PCM de câmera, AC-3, 5.1 e outros.
  */
 object Sonoplasta {
+    /** Folga do gravador AAC do Android, em amostras, quando ele não a declara. Medida nos testes. */
+    private const val FOLGA = 2048
+
     /** AAC que já serve passa sem ser recomprimido. */
     fun passaDireto(f: MediaFormat) = f.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_AAC &&
         f.getInteger(MediaFormat.KEY_CHANNEL_COUNT, 2) <= 2 && f.getInteger(MediaFormat.KEY_SAMPLE_RATE, 48000) <= 48000
@@ -82,7 +85,8 @@ object Sonoplasta {
                     if (usados == 0L && lugar < 0) { val pular = minOf(n.toLong(), -lugar).toInt(); x = x.copyOfRange(pular * canais, x.size); n -= pular }
                     val co = conversor ?: Som.Conversor(canais, taxa, novaTaxa) { p -> entregar(novaTaxa, minOf(canais, 2), p) }.also { conversor = it }
                     val buraco = lugar - usados
-                    if (n > 0 && buraco > taxa / 20) { val s = minOf(buraco, (fimUs - inicioUs) * taxa / 1_000_000 - usados).coerceAtLeast(0).toInt(); co.receber(FloatArray(s * canais)); usados += s }
+                    // no começo vale cada milissegundo, porque o decodificador descarta a folga do arquivo e pula esse tempo; depois, só falhas de verdade
+                    if (n > 0 && buraco > (if (usados < taxa / 4) taxa / 500 else taxa / 20)) { val s = minOf(buraco, (fimUs - inicioUs) * taxa / 1_000_000 - usados).coerceAtLeast(0).toInt(); co.receber(FloatArray(s * canais)); usados += s }
                     val cabem = minOf(n.toLong(), (fimUs - inicioUs) * taxa / 1_000_000 - usados).toInt()
                     if (cabem > 0) { co.receber(x, cabem); usados += cabem }
                 }
@@ -113,9 +117,11 @@ object Sonoplasta {
                 setInteger(MediaFormat.KEY_BIT_RATE, if (canais == 2) 192_000 else 128_000)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             c.start()
-            val pcm = ByteArrayOutputStream(pedacos.sumOf { it.size } * 2).also { o ->
+            val pcm = ByteArrayOutputStream((pedacos.sumOf { it.size } + 2 * FOLGA * canais) * 2).also { o ->
                 for (p in pedacos) o.write(ByteBuffer.allocate(p.size * 2).order(ByteOrder.nativeOrder()).also { it.asShortBuffer().put(p) }.array())
+                o.write(ByteArray(2 * FOLGA * canais * 2)) // silêncio no fim, para empurrar para fora o que o gravador ainda segura
             }.toByteArray()
+            val duracaoUs = pedacos.sumOf { it.size } / canais * 1_000_000L / taxa
             val info = MediaCodec.BufferInfo(); val l = ArrayList<SomPronto.Pacote>(); var formato: MediaFormat? = null
             var lido = 0; var acabou = false; var espera = 0
             while (true) {
@@ -141,7 +147,10 @@ object Sonoplasta {
                 c.releaseOutputBuffer(i, false)
                 if (fim) break
             }
-            return SomPronto(formato ?: throw IOException("O gravador de som não respondeu"), l)
+            // o gravador AAC põe uma folga antes do som, e sem descontá-la a fala chegaria uns 40 ms depois da boca
+            val f = formato ?: throw IOException("O gravador de som não respondeu")
+            val folga = f.getInteger(MediaFormat.KEY_ENCODER_DELAY, 0).takeIf { it > 0 } ?: FOLGA
+            return SomPronto(f, l.mapIndexedNotNull { i, p -> ((i * 1024L - folga) * 1_000_000 / taxa).takeIf { it in 0 until duracaoUs }?.let { SomPronto.Pacote(it, p.dados) } })
         } finally { runCatching { c.stop() }; c.release() }
     }
 }

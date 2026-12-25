@@ -138,17 +138,15 @@ for p in sorted((CAP / "video-sons").rglob("*.mp4")):
         exige(False, f"som: {p.name} saiu mudo"); continue
     c = int(a["channels"]); t = int(a["sample_rate"])
     x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-f", "f32le", "-"], capture_output=True).stdout, np.float32).reshape(-1, c)
-    e = np.abs(x).max(1); n = int(t * .004); env = e[: len(e) // n * n].reshape(-1, n).max(1); forte = env > env.max() * .3
-    comecos = [i * .004 for i in range(1, len(forte)) if forte[i] and not forte[max(0, i - 40):i].any()] or [9]
-    if forte[:3].any():
-        comecos = [0.0] + comecos
     trecho = x[int(t * 1.06):int(t * 1.2)]; fr = np.fft.rfftfreq(len(trecho) * 8, 1 / t)
     tons = [float(fr[np.abs(np.fft.rfft(trecho[:, k] * np.hanning(len(trecho)), len(trecho) * 8)).argmax()]) for k in range(c)]
     f = round(tons[0] / 100) * 100; vistos[f] = p.name
     certo = [f] * c if f in (700, 900) else [f, f * 1.5]
-    segundo = min(comecos, key=lambda b: abs(b - 1))
-    exige(a["codec_name"] == "aac" and c <= 2 and t <= 48000 and max(abs(u - v) for u, v in zip(tons, certo)) < 6 and abs(segundo - 1) < .04 and env.max() > .15,
-          f"som {f} Hz: {a['codec_name']} {a.get('profile')} {t} Hz {c} canal(is), tons {[round(u) for u in tons]}, bipe em {segundo:.3f} s, volume {env.max():.2f}, {float(a['duration']):.2f} s")
+    # onde o bipe do segundo 1 encaixa melhor
+    ini = int(.85 * t); y = x[ini:ini + int(.6 * t), 0] * np.exp(-2j * np.pi * f * np.arange(int(.6 * t)) / t)
+    atraso = (np.abs(np.convolve(y, np.ones(int(.25 * t)), "valid")).argmax() + ini) / t - 1; volume = float(np.abs(x).max())
+    exige(a["codec_name"] == "aac" and c <= 2 and t <= 48000 and max(abs(u - v) for u, v in zip(tons, certo)) < 6 and abs(atraso) < .006 and volume > .12,
+          f"som {f} Hz: {a['codec_name']} {a.get('profile')} {t} Hz {c} canal(is), tons {[round(u) for u in tons]}, atraso de {atraso * 1000:.1f} ms, volume {volume:.2f}, {float(a['duration']):.2f} s")
 exige(sorted(vistos) == [400, 500, 600, 700, 800, 900, 1000], f"som: formatos que saíram: {sorted(vistos)}")
 
 # a prévia tocando tem que ter o mesmo vermelho da imagem parada

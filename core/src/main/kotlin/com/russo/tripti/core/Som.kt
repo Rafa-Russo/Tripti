@@ -6,7 +6,9 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.sign
 import kotlin.math.sin
+import kotlin.math.tanh
 
 /** Contas do som que não dependem do Android: juntar canais e mudar a taxa, para caber no que o Instagram aceita. */
 object Som {
@@ -16,7 +18,7 @@ object Som {
     /**
      * Quanto cada canal entra na esquerda e na direita, na ordem do Android: frente esquerda, frente direita, centro,
      * grave, trás e lados. A voz de um 5.1 fica no centro, então descartar canais apagaria a fala.
-     * A soma de cada lado é 1, para nunca estourar.
+     * A frente entra 3 dB abaixo e a fala, 6 dB, como nas TVs. Se tudo tocar alto ao mesmo tempo, [segurar] evita o estouro.
      */
     private fun mistura(canais: Int): Array<DoubleArray> {
         val c = 0.7071
@@ -29,8 +31,11 @@ object Som {
             8 -> doubleArrayOf(1.0, 0.0, c, 0.0, c, 0.0, c, 0.0) to doubleArrayOf(0.0, 1.0, c, 0.0, 0.0, c, 0.0, c)
             else -> DoubleArray(canais) { if (it % 2 == 0) 1.0 else 0.0 } to DoubleArray(canais) { if (it % 2 == 1) 1.0 else 0.0 }
         }
-        return arrayOf(e, d).map { l -> val s = l.sum(); DoubleArray(canais) { l[it] / s } }.toTypedArray()
+        return arrayOf(e, d).map { l -> DoubleArray(canais) { l[it] * c } }.toTypedArray()
     }
+
+    /** Deixa passar igual até 0,8 e arredonda o que passa disso, sem nunca chegar a 1. */
+    private fun segurar(x: Double) = if (abs(x) <= 0.8) x else sign(x) * (0.8 + 0.2 * tanh((abs(x) - 0.8) / 0.2))
 
     /** Recebe o som em pedaços, com os canais intercalados, e devolve mono ou estéreo na taxa [para]. */
     class Conversor(private val canais: Int, de: Int, para: Int, private val entregar: (FloatArray) -> Unit) {
@@ -56,7 +61,7 @@ object Som {
             val c = canaisDeSaida
             val m = when {
                 pesos == null -> if (quadros * canais == x.size) x else x.copyOf(quadros * canais)
-                else -> FloatArray(quadros * 2) { i -> val l = pesos[i % 2]; var s = 0.0; for (k in 0 until canais) s += x[i / 2 * canais + k] * l[k]; s.toFloat() }
+                else -> FloatArray(quadros * 2) { i -> val l = pesos[i % 2]; var s = 0.0; for (k in 0 until canais) s += x[i / 2 * canais + k] * l[k]; segurar(s).toFloat() }
             }
             if (alcance == 0) { entregar(m); return }
             fila += m
