@@ -389,7 +389,10 @@ def esperar_versao_nova():
         tocar("^Procurar$", prazo=10, opcional=True); time.sleep(5)
         if achar("^Atualizar$") is not None:
             return
-        captura("u0-procurou"); time.sleep(45)
+        captura("u0-procurou")
+        # o app só diz que não conseguiu; isto mostra o que o GitHub respondeu para o mesmo aparelho
+        r = adb("shell", "curl -s -m 20 -o /dev/null -D - -w 'curl %{http_code} %{errormsg}' https://api.github.com/repos/Rafa-Russo/Tripti/releases/latest", ok=True)
+        print("resposta no aparelho:", [l.strip() for l in r.splitlines() if re.match(r"(?i)http/|curl|x-ratelimit-(remaining|reset)|retry-after|date", l)]); time.sleep(45)
     raise SystemExit("a busca de versão não respondeu")
 
 
