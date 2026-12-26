@@ -38,21 +38,25 @@ object Sonoplasta {
     }
 
     /** O [e] já tem a trilha escolhida selecionada. Nulo quando não há som no trecho, porque ele acaba antes da imagem. */
-    fun converter(e: MediaExtractor, f: MediaFormat, inicioUs: Long, fimUs: Long, totalUs: Long, cancelado: () -> Boolean): SomPronto? {
+    fun converter(e: MediaExtractor, f: MediaFormat, inicioUs: Long, fimUs: Long, totalUs: Long, pontas: Som.Pontas, cancelado: () -> Boolean): SomPronto? {
         val pedacos = ArrayList<ShortArray>(); var taxa = 0; var canais = 0
         abrir(e, f, inicioUs, fimUs, cancelado) { t, c, x -> taxa = t; canais = c; pedacos += Som.para16(x) }
-        return if (pedacos.isEmpty()) null else comprimir(repetir(pedacos, taxa, canais, fimUs - inicioUs, totalUs), taxa, canais, cancelado)
+        return if (pedacos.isEmpty()) null else comprimir(acabar(pedacos, taxa, canais, fimUs - inicioUs, totalUs, pontas), taxa, canais, cancelado)
     }
 
     /** Som sem compressão que o Android não reconhece no arquivo, lido pelo próprio app. */
-    fun converter(p: PcmDoMp4, inicioUs: Long, fimUs: Long, totalUs: Long, cancelado: () -> Boolean): SomPronto {
+    fun converter(p: PcmDoMp4, inicioUs: Long, fimUs: Long, totalUs: Long, pontas: Som.Pontas, cancelado: () -> Boolean): SomPronto {
         val taxa = Som.taxaDeSaida(p.taxa); val pedacos = ArrayList<ShortArray>()
         val c = Som.Conversor(p.canais, p.taxa, taxa) { pedacos += Som.para16(it) }
         var q = inicioUs * p.taxa / 1_000_000; val fim = fimUs * p.taxa / 1_000_000
         while (q < fim) { if (cancelado()) throw CancellationException(); val n = minOf(fim - q, 65536L).toInt(); c.receber(p.ler(q, n)); q += n }
         c.terminar()
-        return comprimir(repetir(pedacos, taxa, c.canaisDeSaida, fimUs - inicioUs, totalUs), taxa, c.canaisDeSaida, cancelado)
+        return comprimir(acabar(pedacos, taxa, c.canaisDeSaida, fimUs - inicioUs, totalUs, pontas), taxa, c.canaisDeSaida, cancelado)
     }
+
+    /** Repete o som até o fim do slide, se for preciso, e suaviza as pontas que foram cortadas no meio. */
+    private fun acabar(pedacos: List<ShortArray>, taxa: Int, canais: Int, trechoUs: Long, totalUs: Long, pontas: Som.Pontas): List<ShortArray> =
+        repetir(pedacos, taxa, canais, trechoUs, totalUs).also { if (pontas.alguma) Som.suavizar(it, canais, taxa, (totalUs * taxa / 1_000_000).toInt(), pontas) }
 
     /** O slide pode durar mais que este vídeo, por causa de outro. Aí o som recomeça junto com a imagem. */
     private fun repetir(pedacos: List<ShortArray>, taxa: Int, canais: Int, trechoUs: Long, totalUs: Long): List<ShortArray> {

@@ -15,7 +15,7 @@
 2. Cada quadro é girado, recortado e reduzido de uma vez para o lugar dele, com Lanczos 3 em luz linear, na placa de vídeo.
 3. O que está atrás e na frente é desenhado uma vez só, como nos slides de foto, e juntado a cada quadro.
 4. O slide é gravado em H.264, com 1080 px de largura e de 12 a 25 Mbps, conforme os quadros por segundo.
-5. O som em AAC passa sem ser recomprimido. Qualquer outro vira AAC, já descontada a folga que o gravador põe no começo. Se o som do arquivo acaba antes do trecho, o vídeo sai sem som.
+5. O som em AAC de um vídeo inteiro passa sem ser recomprimido. Qualquer outro vira AAC em 192 kbps, já descontada a folga que o gravador põe no começo. Se o som do arquivo acaba antes do trecho, o vídeo sai sem som.
 
 Com mais de um vídeo no slide:
 
@@ -38,6 +38,8 @@ Os quadros por segundo do original são mantidos, até 60. Câmera lenta gravada
 Entra qualquer formato que o celular abra, como AAC, MP3, Opus, Vorbis e FLAC, em mono, estéreo ou 5.1.
 O som sem compressão das câmeras, que o Android nem sempre reconhece no MP4 e no MOV, é lido pelo próprio app.
 Tudo sai em AAC, com até dois canais e 48 kHz. Se nem o celular nem o app abrirem o som, o vídeo entra mudo e o app avisa.
+
+**Pontas suaves:** quando o vídeo é cortado, o som sobe em 0,1 s no começo e desce em 0,2 s no fim, só do lado que foi cortado. Para isso ele é aberto e gravado de novo, em 192 kbps. O som de um vídeo inteiro passa intocado. A suavização vale para o arquivo; no editor e na Prévia o corte ainda toca seco.
 
 ## O que o Instagram faz
 
