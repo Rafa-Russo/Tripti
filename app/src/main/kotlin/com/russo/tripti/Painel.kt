@@ -18,6 +18,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Borda
+import com.russo.tripti.core.Desenho
 import com.russo.tripti.core.Estilo
 import com.russo.tripti.core.Filme
 import com.russo.tripti.core.LARGURA
@@ -81,7 +82,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
     }
 
     private enum class Aba(val rotulo: String, val icone: Int) {
-        ESTILO("Estilo", R.drawable.ic_estilo), FUNDO("Fundo", R.drawable.ic_fundo), DADOS("Dados", R.drawable.ic_camera),
+        ESTILO("Estilo", R.drawable.ic_estilo), FUNDO("Fundo", R.drawable.ic_fundo), DESENHO("Desenho", R.drawable.ic_lapis), DADOS("Dados", R.drawable.ic_camera),
         TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Borda", R.drawable.ic_estilo), FOTO("Foto", R.drawable.ic_foto), FORMA("Formato", R.drawable.ic_forma),
         VIDEO("Vídeo", R.drawable.ic_video), QUADRO("Quadro", R.drawable.ic_enquadrar),
     }
@@ -127,7 +128,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             s?.video != null -> listOf(Aba.VIDEO, Aba.QUADRO, Aba.FORMA, Aba.BORDA)
             s != null -> listOf(Aba.FOTO, Aba.FORMA, Aba.BORDA)
             b == null -> emptyList()
-            b.liso -> listOf(Aba.FUNDO, Aba.SLIDES)
+            b.liso -> listOf(Aba.FUNDO, Aba.DESENHO, Aba.SLIDES)
             b.video != null -> listOf(Aba.VIDEO, Aba.ESTILO, Aba.FUNDO, if (b.estilo == Estilo.POLAROID) Aba.TEXTO else Aba.DADOS)
             else -> listOf(Aba.ESTILO, Aba.FUNDO, if (b.estilo == Estilo.POLAROID) Aba.TEXTO else Aba.DADOS, Aba.SLIDES)
         }
@@ -142,6 +143,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             else -> when (atual) {
                 Aba.ESTILO -> estilos(projeto, b!!)
                 Aba.FUNDO -> fundos(projeto, b!!)
+                Aba.DESENHO -> desenho(b!!)
                 Aba.DADOS -> dados(b!!)
                 Aba.TEXTO -> textos(b!!)
                 else -> slides(projeto, b!!)
@@ -244,11 +246,12 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         if (!b.liso && (b.estilo == Estilo.CHEIA || b.estilo == Estilo.VISOR)) return recado("No estilo ${b.estilo.rotulo} a foto cobre o fundo. Ele aparece em Moldura, Polaroid e Mínima.")
         val l = p.linha().apply { gravity = Gravity.CENTER_VERTICAL }
         fun por(v: View) = l.addView(v, LayoutParams(p.dp(66), -2))
-        for (c in Papel.entries) por(p.cor(c.cor, c.rotulo, b.cor == null && c == b.papel) { acoes.mudarBloco { it.copy(papel = c, cor = null) } })
+        fun divisor() = l.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(56)).apply { setMargins(p.dp(6), 0, p.dp(6), p.dp(16)) })
+        for (c in Papel.entries.filter { !it.textura }) por(p.cor(c.cor, c.rotulo, b.cor == null && c == b.papel) { acoes.mudarBloco { it.copy(papel = c, cor = null) } })
         // um slide com foto usa as cores dela; um vazio, as das fotos que estão por cima dele e, se não houver, as do carrossel
         val origem = if (!b.liso) listOf(Fotos.capa(b.uri, b.video)) else projeto.soltas.filter { it.ancora == b.id }.map { Fotos.capa(it.uri, it.video) }.distinct().ifEmpty { projeto.fotos() }.take(3)
         val prontas = origem.map { fotos.cores(it) }
-        l.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(56)).apply { setMargins(p.dp(6), 0, p.dp(6), p.dp(16)) })
+        divisor()
         if (origem.isEmpty() || prontas.any { it == null }) l.addView(p.texto(if (origem.isEmpty()) "Com fotos no carrossel,\nas cores delas aparecem aqui." else "Lendo as cores da foto", 13f, Pecas.FRACO).apply { setPadding(p.dp(8), 0, p.dp(8), p.dp(12)) })
         else {
             val nomes = listOf("Claro", "Escuro", "Cor 1", "Cor 2", "Cor 3", "Cor 4")
@@ -256,6 +259,8 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             prontas.filterNotNull().flatMap { it.take(porFoto).mapIndexed { i, c -> c to nomes[i] } }.distinctBy { it.first }
                 .forEach { (c, nome) -> por(p.cor(c, nome, b.cor == c) { acoes.mudarBloco { it.copy(cor = c) } }) }
         }
+        divisor()
+        for (c in Papel.entries.filter { it.textura }) por(p.cor(c.cor, c.rotulo, b.cor == null && c == b.papel) { acoes.mudarBloco { it.copy(papel = c, cor = null) } })
         return faixa(l)
     }
 
@@ -353,6 +358,19 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             else -> "${b.fotoW} × ${b.fotoH}, enche até ${contar(n)} sem ampliar"
         }
         addView(p.texto(s, 13f, Pecas.FRACO).apply { gravity = Gravity.CENTER; setPadding(0, p.dp(10), 0, 0) })
+    }
+
+    private fun desenho(b: Bloco): View {
+        val l = p.linha().apply { gravity = Gravity.CENTER_VERTICAL }
+        fun icone(d: Desenho) = when (d) {
+            Desenho.PASSEIO -> R.drawable.ic_passeio
+            Desenho.MAPA -> R.drawable.ic_mapa
+            Desenho.CADERNO -> R.drawable.ic_caderno
+            Desenho.SIMPLES -> R.drawable.ic_lapis
+        }
+        l.addView(p.azulejo(R.drawable.ic_sem, "Sem", marcado = b.desenho == null) { acoes.mudarBloco { it.copy(desenho = null) } })
+        for (d in Desenho.entries) l.addView(p.azulejo(icone(d), d.rotulo, marcado = b.desenho == d) { acoes.mudarBloco { it.copy(desenho = d) } })
+        return faixa(l)
     }
 
     private fun bordas(s: Solta) = centro(*Borda.entries.map { b ->

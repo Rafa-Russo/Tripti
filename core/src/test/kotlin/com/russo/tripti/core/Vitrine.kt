@@ -21,12 +21,12 @@ fun main(a: Array<String>) {
         TelaJava(h, k * LARGURA).also { Montador.slide(b, k, h, foto(b.id.toInt()), 1, it) }.img
     } }
     slides.forEachIndexed { i, s -> File(saida, "slide-${i + 1}.jpg").writeBytes(jpeg(pixels(s), LARGURA, h)) }
-    fun tira(l: List<BufferedImage>, vao: Int, nome: String) {
-        val w = 400; val hh = w * h / LARGURA
+    fun tira(l: List<BufferedImage>, vao: Int, nome: String, altura: Int = h, w: Int = 400) {
+        val hh = w * altura / LARGURA
         val t = BufferedImage(l.size * (w + vao) + vao, hh + 2 * vao, BufferedImage.TYPE_INT_RGB); val g = t.createGraphics()
         g.color = java.awt.Color(0x70, 0x70, 0x70); g.fillRect(0, 0, t.width, t.height); g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
         l.forEachIndexed { i, s ->
-            val m = FonteMemoria(s); val r = Redutor.reduzir(m, 1, Recorte(0.0, 0.0, LARGURA.toDouble(), h.toDouble()), w, hh)
+            val m = FonteMemoria(s); val r = Redutor.reduzir(m, 1, Recorte(0.0, 0.0, LARGURA.toDouble(), altura.toDouble()), w, hh)
             val p = BufferedImage(w, hh, BufferedImage.TYPE_INT_RGB); p.setRGB(0, 0, w, hh, r, 0, w); g.drawImage(p, vao + i * (w + vao), vao, null)
         }
         File(saida, nome).writeBytes(jpeg(pixels(t), t.width, t.height, 92))
@@ -38,4 +38,36 @@ fun main(a: Array<String>) {
     fun solta(i: Int, x: Double, y: Double, w: Double) = p.posicionar(Solta(10L + i, "$i", foto(i).largura, foto(i).altura, 1, 0.0, 0.0, w, Borda.BRANCA), x, y)
     p = p.copy(soltas = listOf(solta(1, 1080.0, 460.0, 980.0), solta(2, 2160.0, 860.0, 700.0), solta(2, 330.0, 960.0, 420.0), solta(0, 2830.0, 330.0, 620.0)))
     tira((0..2).map { n -> TelaJava(h, 0).also { t -> Montador.slide(p, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }, 14, "soltas.jpg")
+    // modelo Passeio nos dois formatos e em fundo claro e escuro
+    val passeio = Modelos.todos.first { it.id == "passeio" }
+    val cores = fotos.map { f -> Cores.daFoto(Redutor.reduzir(f, 1, Recorte(0.0, 0.0, f.largura.toDouble(), f.altura.toDouble()), 64, 64)) }
+    val fotosModelo = fotos.indices.map { i -> FotoDoModelo("$i", fotos[i].largura, fotos[i].altura, cores = cores[i]) }
+    for (f in Formato.entries) {
+        val base = passeio.montar(fotosModelo, f)
+        val claro = base
+        val escuro = base.copy(blocos = listOf(base.blocos[0].copy(papel = Papel.PRETO, cor = cores[0].getOrNull(1))))
+        for ((rotulo, proj) in listOf("claro" to claro, "escuro" to escuro)) {
+            val s = (0 until proj.slides).map { n -> TelaJava(f.altura, 0).also { t -> Montador.slide(proj, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }
+            tira(s, 16, "passeio-${f.rotulo.replace(":", "")}-$rotulo.jpg", f.altura, 540)
+        }
+    }
+    for (d in listOf(Desenho.MAPA, Desenho.CADERNO, Desenho.SIMPLES)) {
+        val op = passeio.montar(fotosModelo, Formato.F34).let { it.copy(blocos = listOf(it.blocos[0].copy(desenho = d))) }
+        tira((0 until op.slides).map { n -> TelaJava(Formato.F34.altura, 0).also { t -> Montador.slide(op, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }, 16, "passeio-34-${d.name.lowercase()}.jpg", Formato.F34.altura, 540)
+    }
+    val mapaEscuro = passeio.montar(fotosModelo, Formato.F34).let { it.copy(blocos = listOf(it.blocos[0].copy(papel = Papel.CARTOLINA, cor = null, desenho = Desenho.MAPA))) }
+    tira((0 until mapaEscuro.slides).map { n -> TelaJava(Formato.F34.altura, 0).also { t -> Montador.slide(mapaEscuro, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }, 16, "passeio-34-mapa-escuro.jpg", Formato.F34.altura, 540)
+    // papéis de colagem (kraft, algodão creme, linho, pontilhado limpo, quadriculado, cartolina) com o modelo Passeio
+    for ((nome, papel, desenho) in listOf(
+        Triple("kraft", Papel.KRAFT, Desenho.PASSEIO),
+        Triple("kraft-liso", Papel.KRAFT, null),
+        Triple("creme", Papel.CREME, null),
+        Triple("linho", Papel.AREIA, null),
+        Triple("pontos", Papel.PONTILHADO, null),
+        Triple("grade", Papel.QUADRICULADO, Desenho.MAPA),
+        Triple("cartolina", Papel.CARTOLINA, Desenho.PASSEIO),
+    )) {
+        val op = passeio.montar(fotosModelo, Formato.F34).let { it.copy(blocos = listOf(it.blocos[0].copy(papel = papel, cor = null, desenho = desenho))) }
+        tira((0 until op.slides).map { n -> TelaJava(Formato.F34.altura, 0).also { t -> Montador.slide(op, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }, 16, "papel-$nome.jpg", Formato.F34.altura, 540)
+    }
 }

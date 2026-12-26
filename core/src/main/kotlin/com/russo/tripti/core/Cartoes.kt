@@ -10,6 +10,8 @@ enum class Fonte(val arquivo: String) {
 /** Superfície de desenho mínima. O app usa o Canvas do Android; os testes usam Java2D no computador. */
 interface Pincel {
     fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int)
+    fun traco(xy: FloatArray, espessura: Float, cor: Int, fechado: Boolean = false)
+    fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float)
     fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int)
     fun largura(s: String, fonte: Fonte, tamanho: Float): Float
 }
@@ -33,13 +35,25 @@ object Cartoes {
     fun fundo(p: Pincel, b: Bloco, altura: Int) {
         val w = (b.slides * LARGURA).toFloat()
         val h = altura.toFloat()
-        if (b.liso) { p.retangulo(0f, 0f, w, h, b.fundo); return }
-        p.retangulo(0f, 0f, w, h, if (b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA) PRETO else b.fundo)
+        if (b.liso) {
+            p.retangulo(0f, 0f, w, h, b.fundo)
+            if (b.cor == null && b.papel.textura) Papeis.desenhar(p, b.papel, b.slides, altura)
+            b.desenho?.let { Doodles.desenhar(p, it, b, altura) }
+            return
+        }
+        val cheio = b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA
+        p.retangulo(0f, 0f, w, h, if (cheio) PRETO else b.fundo)
+        if (!cheio && b.cor == null && b.papel.textura) Papeis.desenhar(p, b.papel, b.slides, altura)
         if (b.estilo == Estilo.POLAROID) {
             // o papel da polaroid é sempre branco; o fundo escolhido aparece em volta
             val q = Layout.quadro(b, altura)
             val m = 48f
-            val borda = if (b.cor != null) Cores.misturar(b.cor, PRETO, 0.12) else when (b.papel) { Papel.BRANCO -> 0xFFDDDDDD.toInt(); Papel.CINZA -> 0xFFBDBDBD.toInt(); Papel.PRETO -> BRANCO }
+            val borda = if (b.cor != null) Cores.misturar(b.cor, PRETO, 0.12) else when (b.papel) {
+                Papel.BRANCO -> 0xFFDDDDDD.toInt()
+                Papel.CINZA -> 0xFFBDBDBD.toInt()
+                Papel.PRETO -> BRANCO
+                else -> Cores.misturar(b.papel.cor, PRETO, 0.14)
+            }
             p.retangulo(q.x - m - 2, q.y - m - 2, q.w + 2 * m + 4, q.h + m + 262 + 4, borda)
             p.retangulo(q.x - m, q.y - m, q.w + 2 * m, q.h + m + 262, BRANCO)
         }

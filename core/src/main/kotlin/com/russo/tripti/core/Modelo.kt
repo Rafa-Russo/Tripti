@@ -17,14 +17,23 @@ enum class Estilo(val rotulo: String, val temFicha: Boolean) {
     MINIMA("Mínima", true),
 }
 
-enum class Papel(val cor: Int, val tinta: Int, val tintaFraca: Int, val rotulo: String) {
+enum class Papel(val cor: Int, val tinta: Int, val tintaFraca: Int, val rotulo: String, val textura: Boolean = false) {
     BRANCO(0xFFFFFFFF.toInt(), 0xFF161616.toInt(), 0xFF6A6A6A.toInt(), "Branco"),
     PRETO(0xFF000000.toInt(), 0xFFF2F2F2.toInt(), 0xFFAAAAAA.toInt(), "Preto"),
     CINZA(0xFFD9D9D9.toInt(), 0xFF161616.toInt(), 0xFF555555.toInt(), "Cinza"),
+    KRAFT(0xFFC8A782.toInt(), 0xFF2B1D12.toInt(), 0xFF5E4632.toInt(), "Kraft", true),
+    CREME(0xFFF3EBDD.toInt(), 0xFF25201B.toInt(), 0xFF6B6258.toInt(), "Creme", true),
+    AREIA(0xFFE3D5BE.toInt(), 0xFF261F18.toInt(), 0xFF64584B.toInt(), "Linho", true),
+    PONTILHADO(0xFFF6F2E9.toInt(), 0xFF23211E.toInt(), 0xFF6E6A63.toInt(), "Pontos", true),
+    QUADRICULADO(0xFFF5F3EC.toInt(), 0xFF222428.toInt(), 0xFF6A6D73.toInt(), "Grade", true),
+    CARTOLINA(0xFF252220.toInt(), 0xFFF0EAE2.toInt(), 0xFFA89F95.toInt(), "Cartolina", true),
 }
 
 /** Onde ficam as informações no estilo Mínima. */
 enum class Lado(val rotulo: String) { TOPO("Topo"), BAIXO("Baixo"), ESQUERDA("Esquerda"), DIREITA("Direita") }
+
+/** Desenho de fundo nos slides vazios. */
+enum class Desenho(val rotulo: String) { PASSEIO("Passeio"), MAPA("Mapa"), CADERNO("Caderno"), SIMPLES("Simples") }
 
 /** As duas linhas escritas à mão na Polaroid. */
 data class Legenda(val cima: String, val baixo: String)
@@ -89,6 +98,8 @@ data class Bloco(
     val legenda: Legenda? = null,
     /** Preenchido quando o arquivo é um vídeo. Aí o bloco ocupa sempre um slide só. */
     val video: Video? = null,
+    /** Desenho no fundo de slides vazios. Nulo para fundo liso. */
+    val desenho: Desenho? = null,
 ) {
     val fundo get() = cor ?: papel.cor
     val tinta get() = cor?.let(Cores::tintaSobre) ?: papel.tinta
@@ -100,7 +111,7 @@ data class Bloco(
     val liso get() = uri.isEmpty()
 
     companion object {
-        fun liso(id: Long, slides: Int, papel: Papel = Papel.BRANCO) = Bloco(id, "", 1, 1, slides, Estilo.MOLDURA, papel)
+        fun liso(id: Long, slides: Int, papel: Papel = Papel.BRANCO, desenho: Desenho? = null) = Bloco(id, "", 1, 1, slides, Estilo.MOLDURA, papel, desenho = desenho)
     }
 }
 

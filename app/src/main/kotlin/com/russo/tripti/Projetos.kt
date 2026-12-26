@@ -3,6 +3,7 @@ package com.russo.tripti
 import android.content.Context
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Borda
+import com.russo.tripti.core.Desenho
 import com.russo.tripti.core.Estilo
 import com.russo.tripti.core.Ficha
 import com.russo.tripti.core.Formato
@@ -51,7 +52,7 @@ class Projetos(ctx: Context) {
     /** Grava ao lado e só depois troca, para uma queda no meio não estragar o projeto. */
     fun salvar(s: Salvo): Boolean = runCatching {
         val p = s.projeto
-        val j = JSONObject().put("versao", 6).put("nome", s.nome).put("mudou", s.mudou).put("formato", p.formato.name)
+        val j = JSONObject().put("versao", 7).put("nome", s.nome).put("mudou", s.mudou).put("formato", p.formato.name)
             .put("blocos", JSONArray().apply { p.blocos.forEach { put(gravar(it)) } })
             .put("soltas", JSONArray().apply { p.soltas.forEach { put(gravar(it)) } })
         val tmp = File(pasta, "${s.id}.tmp")
@@ -93,15 +94,16 @@ class Projetos(ctx: Context) {
         .put("estilo", b.estilo.name).put("papel", b.papel.name).put("zoom", b.zoom).put("cx", b.centroX).put("cy", b.centroY)
         .put("camera", b.ficha.camera).put("lente", b.ficha.lente).put("focal", b.ficha.focal).put("abertura", b.ficha.abertura)
         .put("velocidade", b.ficha.velocidade).put("iso", b.ficha.iso).put("compensacao", b.ficha.compensacao)
-        .put("lado", b.lado.name).put("cor", b.cor).put("legendaCima", b.legenda?.cima).put("legendaBaixo", b.legenda?.baixo).put("video", gravar(b.video))
+        .put("lado", b.lado.name).put("cor", b.cor).put("legendaCima", b.legenda?.cima).put("legendaBaixo", b.legenda?.baixo).put("video", gravar(b.video)).put("desenho", b.desenho?.name)
 
     private fun ler(j: JSONObject): Bloco {
         fun t(k: String) = if (j.has(k)) j.getString(k) else null
         return Bloco(
             j.getLong("id"), j.getString("uri"), j.getInt("w"), j.getInt("h"), j.getInt("slides"),
-            Estilo.valueOf(j.getString("estilo")), Papel.valueOf(j.getString("papel")), j.getDouble("zoom"), j.getDouble("cx"), j.getDouble("cy"),
+            Estilo.valueOf(j.getString("estilo")), runCatching { Papel.valueOf(j.getString("papel")) }.getOrDefault(Papel.BRANCO), j.getDouble("zoom"), j.getDouble("cx"), j.getDouble("cy"),
             Ficha(t("camera"), t("lente"), t("focal"), t("abertura"), t("velocidade"), t("iso"), if (j.has("compensacao")) j.getDouble("compensacao") else null),
             t("lado")?.let(Lado::valueOf) ?: Lado.BAIXO, cor = if (j.has("cor")) j.getInt("cor") else null, legenda = t("legendaCima")?.let { Legenda(it, t("legendaBaixo").orEmpty()) }, video = lerVideo(j),
+            desenho = t("desenho")?.let { runCatching { Desenho.valueOf(it) }.getOrNull() },
         )
     }
 }

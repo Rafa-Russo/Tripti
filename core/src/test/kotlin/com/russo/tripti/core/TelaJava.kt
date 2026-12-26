@@ -1,19 +1,23 @@
 package com.russo.tripti.core
 
+import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Font
 import java.awt.Graphics2D
 import java.awt.RenderingHints
+import java.awt.TexturePaint
+import java.awt.geom.Path2D
 import java.awt.geom.Rectangle2D
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.IdentityHashMap
 import javax.imageio.ImageIO
 
 /** A mesma tela do app, desenhada com Java2D para rodar no computador. */
-class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false) : Montador.Tela {
-    val img = BufferedImage(LARGURA, altura, if (transparente) BufferedImage.TYPE_INT_ARGB else BufferedImage.TYPE_INT_RGB)
+class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false, largura: Int = LARGURA) : Montador.Tela {
+    val img = BufferedImage(largura, altura, if (transparente) BufferedImage.TYPE_INT_ARGB else BufferedImage.TYPE_INT_RGB)
     private val g: Graphics2D = img.createGraphics().apply {
         setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
@@ -26,6 +30,25 @@ class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false) : 
     fun origem(x: Int) { g.translate(desl - x, 0); desl = x }
 
     override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) { g.color = Color(cor, true); g.fill(Rectangle2D.Float(x, y, w, h)) }
+    override fun traco(xy: FloatArray, espessura: Float, cor: Int, fechado: Boolean) {
+        if (xy.size < 4) return
+        val c = Path2D.Float()
+        c.moveTo(xy[0], xy[1])
+        var i = 2
+        while (i + 1 < xy.size) { c.lineTo(xy[i], xy[i + 1]); i += 2 }
+        if (fechado) c.closePath()
+        g.color = Color(cor, true)
+        g.stroke = BasicStroke(espessura, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+        g.draw(c)
+    }
+    override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {
+        val tex = estampas.getOrPut(pixels) {
+            BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, w, h, pixels, 0, w) }
+        }
+        g.paint = TexturePaint(tex, Rectangle2D.Float(0f, 0f, w.toFloat(), h.toFloat()))
+        g.fill(Rectangle2D.Float(0f, 0f, largura, altura))
+    }
+
     override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) {
         g.color = Color(cor, true); g.font = fonte(fonte, tamanho); g.drawString(s, x, base)
     }
@@ -34,6 +57,7 @@ class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false) : 
 
     companion object {
         private val fontes = Fonte.entries.associateWith { Font.createFont(Font.TRUETYPE_FONT, File(raiz, "app/src/main/assets/fontes/${it.arquivo}")) }
+        private val estampas = IdentityHashMap<IntArray, BufferedImage>()
         private fun fonte(f: Fonte, t: Float) = fontes.getValue(f).deriveFont(t)
     }
 }
