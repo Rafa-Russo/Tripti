@@ -201,8 +201,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     }
 
     /** O botão no canto toca e pausa. Com o vídeo passando, tocar em qualquer parte dele também pausa. [ini] é o começo do bloco, em pixels da tela. */
-    private fun pedeVideo(id: Long, v: Video?, q: Ret, ini: Float, e: MotionEvent) =
-        v != null && (pintor.tocando(id) || pintor.noSelo(q, (e.x + rolagem - ini) / escala, (e.y - topo()) / escala, escala))
+    private fun pedeVideo(id: Long, uri: String, v: Video?, q: Ret, ini: Float, e: MotionEvent) =
+        v != null && (pintor.tocando(id, uri) || pintor.noSelo(q, (e.x + rolagem - ini) / escala, (e.y - topo()) / escala, escala))
 
     private val rolarNaBorda = object : Runnable {
         override fun run() {
@@ -267,7 +267,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             if (noLixo(e.x, e.y)) { tocouFoto = true; solta?.let(aoApagarSolta); return true }
             soltaEm(e.x, e.y)?.let {
                 tocouFoto = true
-                val video = pedeVideo(it.id, it.video, Layout.quadro(projeto, it), 0f, e)
+                val video = pedeVideo(it.id, it.uri, it.video, Layout.quadro(projeto, it), 0f, e)
                 if (it.id != solta) aoEscolherSolta(it.id)
                 if (video) aoTocar()
                 return true
@@ -276,7 +276,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             if (i < 0) return true
             tocouFoto = true
             val b = projeto.blocos[i]
-            val video = pedeVideo(b.id, b.video, Layout.quadro(b, projeto.formato.altura), inicio(i), e)
+            val video = pedeVideo(b.id, b.uri, b.video, Layout.quadro(b, projeto.formato.altura), inicio(i), e)
             if (i != escolhido || solta != null) aoEscolher(i) else if (!video) centralizar(animar = true)
             if (video) aoTocar()
             return true

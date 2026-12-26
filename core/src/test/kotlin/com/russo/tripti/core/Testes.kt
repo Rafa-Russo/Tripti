@@ -346,6 +346,12 @@ fun main() {
         exige(s2.size == 600 && m2[0].size == 240 && s2.last() < 10_000_000 && s2.zipWithNext().all { (x, y) -> y - x in 15_000..18_500 }) { "${s2.size} e ${m2[0].size}" }
         // câmera lenta de 240 continua com 60 depois de recomeçar
         val (s3, _) = juntar(listOf(Fita(Video(3_000), 240.0), Fita(Video(7_000), 30.0)))
+        // o fim do arquivo vem depois do último quadro, mesmo quando o primeiro quadro de um deles chega atrasado no trecho
+        for (fg in listOf(24.0, 30.0, 60.0)) for (fl in listOf(24.0, 30.0, 60.0)) for (tg in listOf(3_000L, 10_000L)) for (ig in 0L..50L step 7) for (il in 0L..50L step 7) {
+            val l = listOf(Fita(Video(20_000, il, il + 10_000), fl), Fita(Video(20_000, ig, ig + tg), fg)); val (s, _) = juntar(l)
+            val g = l[Filme.guia(l.map { it.fps }, l.map { it.v })]; val fim = Filme.fim(g.v, g.r.base, 10_000_000)
+            exige(fim > s.last() && fim <= 10_000_000 && fim - s.last() <= 1e6 / g.fps * 2 + 1) { "$fl e $fg, de $il e $ig: último quadro em ${s.last()}, fim em $fim" }
+        }
         exige(s3.size in 415..421 && s3.zipWithNext().all { (x, y) -> y - x >= 15_000 }) { "240: ${s3.size}" }
         "ok"
     }

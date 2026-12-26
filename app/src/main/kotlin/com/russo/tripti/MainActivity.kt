@@ -619,8 +619,8 @@ class MainActivity : Activity() {
         mesa.mostrar(projeto, escolhido, solta)
         if (!vendo) {
             val v = videoEscolhido()
-            if (v == null || !tocador.aberto(v.id)) tocador.parar()
-            else if (tocador.tocando) { val l = projeto.videosDe(slideEscolhido()!!); if (l.map { it.id }.toSet() != tocador.abertos()) tocador.tocar(l) } // um vídeo entrou ou saiu do slide
+            if (v == null || !tocador.aberto(v.id, v.uri)) tocador.parar()
+            else if (tocador.tocando) { val l = projeto.videosDe(slideEscolhido()!!); if (!tocador.abertos(l)) tocador.tocar(l) } // um vídeo entrou, saiu ou foi trocado
         }
         vazio.visibility = if (temFoto) View.GONE else View.VISIBLE
         painel.visibility = if (temFoto && !vendo) View.VISIBLE else View.GONE

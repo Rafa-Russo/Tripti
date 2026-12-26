@@ -320,7 +320,6 @@ object Layout {
         return (if (kotlin.math.abs(x - cx) <= alcance) x else cx) to (if (kotlin.math.abs(y - cy) <= alcance) y else cy)
     }
 
-    /** Tamanho inicial: confortável sobre um corte e, quando dá, sem ampliar a foto. */
     /** Lugares para vários vídeos em um slide, inteiros e sem um cobrir o outro: dois deitados ficam empilhados e o resto, em duas colunas. */
     fun grade(formas: List<Double>, altura: Int): List<Ret> {
         val margem = 48; val vao = 24
@@ -334,5 +333,6 @@ object Layout {
         }
     }
 
+    /** Tamanho inicial: confortável sobre um corte e, quando dá, sem ampliar a foto. */
     fun larguraInicial(fotoW: Int, fotoH: Int): Double = min(if (fotoW >= fotoH) 760.0 else 560.0, fotoW.toDouble()).coerceAtLeast(SOLTA_MIN)
 }

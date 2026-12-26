@@ -169,7 +169,7 @@ class Filmador(private val ctx: Context) {
         try {
             val totalUs = Filme.duracao(lugares.map { it.video }) * 1000
             val rolos = lugares.map { l -> Rolo(l, comPixels, lugares.size > 1).also { limpar += it::fechar } }
-            val guia = rolos[Filme.guia(rolos.map { it.fps }, lugares.map { it.video })]; val longo = rolos.maxBy { it.l.video.trecho }
+            val guia = rolos[Filme.guia(rolos.map { it.fps }, lugares.map { it.video })]
             val fala = rolos.firstOrNull { it.l.video.comSom }
             val som = fala?.l?.let { l -> SomDoTrecho(l.uri, l.video.inicio * 1000, l.video.fim * 1000, totalUs, cancelado).also { limpar += it::fechar }.takeIf { !it.vazio } }
 
@@ -183,7 +183,7 @@ class Filmador(private val ctx: Context) {
             rolos.forEach { limpar += it::fechar }
             rolos.forEachIndexed { i, r -> r.ligar(vidro, Handler(avisos.looper), lugares.size > 1, noProcessador && i > 0) }
 
-            val mux = Juntador(destino, som, { fala!!.ritmo.base }, { totalUs - (longo.ritmo.base - longo.l.video.inicio * 1000) }); limpar += mux::fechar
+            val mux = Juntador(destino, som, { fala!!.ritmo.base }, { Filme.fim(guia.l.video, guia.ritmo.base, totalUs) }); limpar += mux::fechar
             val esperar = { if (cancelado()) throw CancellationException(); mux.escoar(grava, false) }
             rolos.forEach { it.buscar(totalUs, esperar) }
             while (guia.proximo < totalUs) {
@@ -269,15 +269,16 @@ class Filmador(private val ctx: Context) {
                     f.setInteger(MediaFormat.KEY_ROTATION, 0) // o giro é feito aqui, junto com a redução
                     if (porPixels) f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
                     else if (cor != CorDoVideo.SDR && Build.VERSION.SDK_INT >= 31) f.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
-                    try { c.configure(f, saida, null, 0) } catch (x: Exception) { throw if (porPixels) Vidro.SemPixels() else x }
+                    try { c.configure(f, saida, null, 0) } catch (x: Exception) { throw if (porPixels) Vidro.SemPixels(x) else x }
                     // se o decodificador aceitar o pedido, ele mesmo entrega SDR, e com mais qualidade que a conversão daqui
                     if (!porPixels && cor != CorDoVideo.SDR && Build.VERSION.SDK_INT >= 31 && c.inputFormat.getInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, -1) == MediaFormat.COLOR_TRANSFER_SDR_VIDEO) cor = CorDoVideo.SDR
                     c.start(); le = c
                 } catch (x: Exception) { c.release(); f.setInteger(MediaFormat.KEY_ROTATION, giroDoArquivo); throw x }
             }
-            // com mais de um vídeo, o chip pode não ter lugar para todos: aí este abre no processador
+            // Com mais de um vídeo, o chip pode não ter lugar para todos: aí este abre no processador. Se o motivo for a falta
+            // de acesso aos pixels, também: demora mais, mas a cor sai certa. A conversão do chip fica só para o último caso.
             var erro: Exception? = null
-            if (!noProcessador) try { tentar { leitor(f) } } catch (x: Exception) { if (!varios) throw x; Log.w("Tripti", "sem lugar no chip de vídeo", x); erro = x }
+            if (!noProcessador) try { tentar { leitor(f) } } catch (x: Exception) { if (!varios) throw x; Log.w("Tripti", if (x is Vidro.SemPixels) "o chip não abriu o vídeo com acesso aos pixels" else "sem lugar no chip de vídeo", x); erro = x }
             if (le == null) for (n in leitoresNoProcessador(f)) try { tentar { MediaCodec.createByCodecName(n) }; break } catch (x: Exception) { erro = x }
             // sem decodificador no processador para este formato, resta insistir no chip
             if (le == null && noProcessador) try { tentar { leitor(f) } } catch (x: Exception) { erro = x }

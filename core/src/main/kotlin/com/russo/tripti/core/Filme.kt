@@ -27,6 +27,13 @@ object Filme {
     fun guia(fps: List<Double>, videos: List<Video>) = videos.indices.maxWith(compareBy<Int>({ Math.round(fps[it]) }, { videos[it].trecho }, { -it }))
 
     /**
+     * Instante em que o último quadro sai da tela, em microssegundos. Quem manda é o [guia], porque os quadros gravados são
+     * os dele: se ele dura o slide inteiro, o fim desconta o que faltava para o primeiro quadro dele ([base]); se ele
+     * recomeça, vai até o fim do slide.
+     */
+    fun fim(guia: Video, base: Long, totalUs: Long) = if (guia.trecho * 1000 < totalUs) totalUs else totalUs - (base - guia.inicio * 1000)
+
+    /**
      * Escolhe os quadros que entram: do trecho pedido e no máximo 60 por segundo, para câmera lenta gravada a 120 ou 240.
      * Depois de [recomecar], os instantes continuam de onde a volta anterior terminou.
      */

@@ -34,6 +34,8 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
     var tocando = false; private set
     /** Muda a cada pedido, para uma largada atrasada não valer depois de uma pausa. */
     private var vez = 0
+    /** Avisa a largada em curso que um vídeo não falta mais: ficou pronto ou falhou. */
+    private var naoFalta: (Long) -> Unit = {}
 
     private inner class Aberto(val id: Long, val uri: String, val w: Int, val h: Int, val lado: Float) {
         val linha = HandlerThread("video").apply { start() }
@@ -55,11 +57,14 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
         fun fechar() { fechado = true; quadro = null; aoRecomecar = null; fio.post { sessao?.close(); sessao = null; linha.quitSafely() } }
     }
 
-    fun aberto(id: Long) = id in abertos
-    fun abertos(): Set<Long> = abertos.keys
+    /** O arquivo conta junto com o [id]: ao trocar um vídeo por outro, o lugar no slide continua com o mesmo número. */
+    fun aberto(id: Long, uri: String) = abertos[id]?.uri == uri
+
+    /** Estão abertos exatamente estes vídeos? */
+    fun abertos(l: List<VideoNoSlide>) = l.size == abertos.size && l.all { aberto(it.id, it.uri) }
 
     /** Quadro atual do vídeo, ou nulo se ele não está aberto. */
-    fun quadroDe(id: Long): Bitmap? = abertos[id]?.quadro
+    fun quadroDe(id: Long, uri: String): Bitmap? = if (aberto(id, uri)) abertos[id]?.quadro else null
 
     fun posicaoDe(id: Long): Long = abertos[id]?.posicao ?: -1
 
@@ -71,6 +76,7 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
         fun partir(ids: List<Long>) { if (minha == vez) ids.forEach { id -> abertos[id]?.let { a -> a.fio.post { a.sessao?.partir() } } } }
         // todos se preparam e largam juntos; quem demorar demais entra depois, sem prender os outros
         fun armou(id: Long) { faltam -= id; if (partiu) partir(listOf(id)) else if (faltam.isEmpty()) { partiu = true; partir(l.map { it.id }) } }
+        naoFalta = ::armou
         if (l.size > 1) principal.postDelayed({ if (!partiu) { partiu = true; partir(l.map { it.id } - faltam) } }, LARGADA)
         val longo = l.maxByOrNull { it.video.trecho }
         for (v in l) {
@@ -84,7 +90,7 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
 
     /** Para em um instante de um vídeo, para escolher o corte vendo a imagem. */
     fun mostrar(v: VideoNoSlide, ms: Long) {
-        if (!aberto(v.id)) manter(listOf(v))
+        if (!aberto(v.id, v.uri)) manter(listOf(v))
         tocando = false; vez++
         abertos.forEach { (id, a) -> if (id != v.id) a.fio.post { a.sessao?.pausar() } }
         abertos.getValue(v.id).let { it.posicao = ms; it.pedir { s -> s.mostrar(ms) } }
@@ -113,6 +119,7 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
             if (a.fechado) return@post
             a.fechar(); abertos -= a.id
             if (abertos.isEmpty()) tocando = false
+            naoFalta(a.id) // os outros não esperam por ele
             aoMudar(); aoFalhar(e, abertos.isNotEmpty())
         }
     }

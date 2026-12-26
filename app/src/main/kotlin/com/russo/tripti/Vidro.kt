@@ -214,7 +214,7 @@ class Vidro(saida: Surface) : Closeable {
         }
     }
 
-    class SemPixels : IOException("O decodificador não deu acesso aos pixels")
+    class SemPixels(causa: Exception? = null) : IOException("O decodificador não deu acesso aos pixels", causa)
 
     /** Uma imagem parada, para a [Prova]. */
     fun imagem(b: Bitmap) {

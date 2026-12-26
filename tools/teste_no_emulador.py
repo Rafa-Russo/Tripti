@@ -257,7 +257,11 @@ def escolher_video(qual=0):
     else:
         captura("erro"); raise SystemExit(f"o seletor não mostrou vídeos: {[n.get('content-desc') for n in tela() if n.get('content-desc')]}")
     adb("shell", "input", "tap", *map(str, centro(l[qual])))
-    tocar(r"(?i)^(add|adicionar|done|concluído)( \(\d+\))?$", prazo=60); esperar("^Prévia$"); time.sleep(4)
+    # para trocar, o seletor pode fechar no primeiro toque, sem pedir confirmação
+    fim = time.time() + 60
+    while time.time() < fim and achar("^Prévia$") is None:
+        tocar(r"(?i)^(add|adicionar|done|concluído)( \(\d+\))?$", prazo=3, opcional=True)
+    esperar("^Prévia$"); time.sleep(4)
 
 
 def escolher_videos(quantos):
@@ -420,6 +424,9 @@ def varios():
     m = mexe(); assert m == "ABCD", f"só tocaram {m or 'nenhum'}"
     time.sleep(6); captura("w3-tocando-depois"); m = mexe(); assert m == "ABCD", f"depois de recomeçar, só tocam {m or 'nenhum'}"
     tocar("^Pausar$"); time.sleep(2); m = mexe(); assert m == "", f"não pausou {m}"
+    # trocar um vídeo e desfazer com ele tocando: o que tocava não vale mais para o que voltou
+    tocar("^Trocar vídeo$"); escolher_video(3); tocar("^Tocar$"); esperar("^Pausar$"); time.sleep(2); captura("w3-trocado")
+    tocar("^Desfazer$"); time.sleep(3); captura("w3-desfeito"); assert achar("^Tocar$") is not None, "o vídeo trocado continuou tocando depois de desfazer"
     tocar("^Prévia$"); time.sleep(4); captura("w4-previa"); antes = mesa(); time.sleep(1); assert mesa() != antes, "a prévia não tocou"
     tocar("^Voltar a editar$"); time.sleep(2)
     assert exportar_slides(3, "varios-juntos") == ["01.jpg", "02.mp4", "03.jpg"]
