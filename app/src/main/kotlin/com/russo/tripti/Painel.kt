@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Borda
 import com.russo.tripti.core.Estilo
+import com.russo.tripti.core.Filme
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Lado
 import com.russo.tripti.core.Layout
@@ -26,11 +27,12 @@ import com.russo.tripti.core.MAX_SLIDES
 import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
+import com.russo.tripti.core.Video
 import kotlin.math.min
 
 /** Um bloco em miniatura, desenhado como vai sair. Serve para a fila de fotos e para mostrar cada estilo com a própria foto. */
 @SuppressLint("ViewConstructor")
-class MiniBloco(ctx: Context, private val pintor: PintorDePrevia, private val b: Bloco, private val altura: Int, private val marcado: Boolean, raio: Float, private val comLixo: Boolean = false) : View(ctx) {
+class MiniBloco(ctx: Context, private val pintor: PintorDePrevia, private val b: Bloco, private val altura: Int, private val marcado: Boolean, raio: Float, private val comLixo: Boolean = false, private val comSelo: Boolean = true) : View(ctx) {
     private val dp = resources.displayMetrics.density
     private val r = raio * dp
     private val borda = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * dp; color = COR_FILME }
@@ -45,7 +47,7 @@ class MiniBloco(ctx: Context, private val pintor: PintorDePrevia, private val b:
     override fun onDraw(c: Canvas) {
         // cobre a área toda e centraliza, porque a miniatura de um bloco comprido é mais curta que ele
         val e = maxOf(height / altura.toFloat(), width / (b.slides * LARGURA).toFloat())
-        pintor.bloco(c, b, altura, (width - b.slides * LARGURA * e) / 2, (height - altura * e) / 2, e, leve = true)
+        pintor.bloco(c, b, altura, (width - b.slides * LARGURA * e) / 2, (height - altura * e) / 2, e, leve = true, comSelo = comSelo)
         lixo?.let {
             c.drawColor(0xB3000000.toInt())
             val m = (12 * dp).toInt(); it.setBounds(width / 2 - m, height / 2 - m, width / 2 + m, height / 2 + m); it.draw(c)
@@ -60,7 +62,7 @@ class MiniBloco(ctx: Context, private val pintor: PintorDePrevia, private val b:
  * As abas mudam conforme o que está escolhido, e a altura é sempre a mesma para a foto não pular de tamanho.
  */
 @SuppressLint("ViewConstructor")
-class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePrevia, private val fotos: Fotos, private val acoes: Acoes) : LinearLayout(ctx) {
+class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePrevia, private val fotos: Fotos, private val tocador: Tocador, private val acoes: Acoes) : LinearLayout(ctx) {
     interface Acoes {
         fun escolher(i: Int)
         fun adicionar()
@@ -72,11 +74,16 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         fun apagar(i: Int)
         fun trocarFoto()
         fun enquadrar(ligado: Boolean)
+        fun mudarVideo(f: (Video) -> Video)
+        /** O dedo está em um dos lados do corte: mostra o [instante] dele. */
+        fun verInstante(instante: Long)
+        fun tocar()
     }
 
     private enum class Aba(val rotulo: String, val icone: Int) {
         ESTILO("Estilo", R.drawable.ic_estilo), FUNDO("Fundo", R.drawable.ic_fundo), DADOS("Dados", R.drawable.ic_camera),
         TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Borda", R.drawable.ic_estilo), FOTO("Foto", R.drawable.ic_foto), FORMA("Formato", R.drawable.ic_forma),
+        VIDEO("Vídeo", R.drawable.ic_video), QUADRO("Quadro", R.drawable.ic_enquadrar),
     }
 
     private val filme = p.linha()
@@ -117,17 +124,21 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         val s = projeto.soltas.firstOrNull { it.id == solta }
         val b = projeto.blocos.getOrNull(escolhido)
         val lista = when {
+            s?.video != null -> listOf(Aba.VIDEO, Aba.QUADRO, Aba.FORMA, Aba.BORDA)
             s != null -> listOf(Aba.FOTO, Aba.FORMA, Aba.BORDA)
             b == null -> emptyList()
             b.liso -> listOf(Aba.FUNDO, Aba.SLIDES)
+            b.video != null -> listOf(Aba.VIDEO, Aba.ESTILO, Aba.FUNDO, if (b.estilo == Estilo.POLAROID) Aba.TEXTO else Aba.DADOS)
             else -> listOf(Aba.ESTILO, Aba.FUNDO, if (b.estilo == Estilo.POLAROID) Aba.TEXTO else Aba.DADOS, Aba.SLIDES)
         }
         val atual = if (aba in lista) aba else lista.firstOrNull() ?: return
         abas.removeAllViews()
         for (a in lista) abas.addView(p.aba(a.icone, a.rotulo, a == atual) { aba = a; ultimo?.let { mostrar(it.first, it.second, it.third) } }, if (lista.size > 3) LayoutParams(0, -1, 1f) else LayoutParams(p.dp(92), -1))
         conteudo.removeAllViews()
+        controles = null
         val v = when {
-            s != null -> when (atual) { Aba.FOTO -> fotoSolta(); Aba.FORMA -> formas(s); else -> bordas(s) }
+            atual == Aba.VIDEO -> video(s?.uri ?: b!!.uri, (s?.video ?: b!!.video)!!)
+            s != null -> when (atual) { Aba.FOTO, Aba.QUADRO -> fotoSolta(s.video != null); Aba.FORMA -> formas(s); else -> bordas(s) }
             else -> when (atual) {
                 Aba.ESTILO -> estilos(projeto, b!!)
                 Aba.FUNDO -> fundos(projeto, b!!)
@@ -139,7 +150,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         conteudo.addView(v, FrameLayout.LayoutParams(-1, -1))
     }
 
-    fun redesenhar() { fun v(g: android.view.ViewGroup) { for (i in 0 until g.childCount) g.getChildAt(i).let { if (it is MiniBloco) it.invalidate() else if (it is android.view.ViewGroup) v(it) } }; v(this) }
+    fun redesenhar() { fun v(g: android.view.ViewGroup) { for (i in 0 until g.childCount) g.getChildAt(i).let { if (it is MiniBloco || it is FaixaDeCorte) it.invalidate() else if (it is android.view.ViewGroup) v(it) } }; v(this) }
 
     private fun montarFilme(projeto: Projeto, escolhido: Int, solta: Long?, mostrarEscolhido: Boolean) {
         filme.removeAllViews()
@@ -149,7 +160,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             val m = i == escolhido && solta == null
             val lixeira = b.id == comLixeira
             val v = MiniBloco(context, pintor, b, projeto.formato.altura, m, 9f, lixeira).apply {
-                val nome = "${if (b.liso) "Slide vazio" else "Foto"} ${i + 1}"
+                val nome = "${if (b.liso) "Slide vazio" else if (b.video != null) "Vídeo" else "Foto"} ${i + 1}"
                 contentDescription = if (lixeira) "Apagar $nome" else "$nome, ${contar(b.slides)}"
                 isSelected = m
                 setOnClickListener { if (lixeira) acoes.apagar(i) else { comLixeira = b.id; tocouAgora = true; acoes.escolher(i) } }
@@ -218,7 +229,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             l.addView(p.coluna().apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 contentDescription = "Estilo ${e.rotulo}"; isSelected = m
-                addView(MiniBloco(context, pintor, b.copy(estilo = e, slides = 1), projeto.formato.altura, m, 9f), LayoutParams(w, w * projeto.formato.altura / LARGURA))
+                addView(MiniBloco(context, pintor, b.copy(estilo = e, slides = 1), projeto.formato.altura, m, 9f, comSelo = false), LayoutParams(w, w * projeto.formato.altura / LARGURA))
                 addView(p.texto(e.rotulo, 12.5f, if (m) COR_FILME else 0xFFC4C4C4.toInt()).apply { gravity = Gravity.CENTER; setPadding(0, p.dp(4), 0, 0) })
                 setOnClickListener { acoes.mudarBloco { it.copy(estilo = e) } }
             }, LayoutParams(-2, -2).apply { marginEnd = p.dp(9) })
@@ -235,7 +246,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         fun por(v: View) = l.addView(v, LayoutParams(p.dp(66), -2))
         for (c in Papel.entries) por(p.cor(c.cor, c.rotulo, b.cor == null && c == b.papel) { acoes.mudarBloco { it.copy(papel = c, cor = null) } })
         // um slide com foto usa as cores dela; um vazio, as das fotos que estão por cima dele e, se não houver, as do carrossel
-        val origem = if (!b.liso) listOf(b.uri) else projeto.soltas.filter { it.ancora == b.id }.map { it.uri }.distinct().ifEmpty { projeto.fotos() }.take(3)
+        val origem = if (!b.liso) listOf(Fotos.capa(b.uri, b.video)) else projeto.soltas.filter { it.ancora == b.id }.map { Fotos.capa(it.uri, it.video) }.distinct().ifEmpty { projeto.fotos() }.take(3)
         val prontas = origem.map { fotos.cores(it) }
         l.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(56)).apply { setMargins(p.dp(6), 0, p.dp(6), p.dp(16)) })
         if (origem.isEmpty() || prontas.any { it == null }) l.addView(p.texto(if (origem.isEmpty()) "Com fotos no carrossel,\nas cores delas aparecem aqui." else "Lendo as cores da foto", 13f, Pecas.FRACO).apply { setPadding(p.dp(8), 0, p.dp(8), p.dp(12)) })
@@ -248,10 +259,41 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         return faixa(l)
     }
 
-    private fun fotoSolta() = centro(
-        p.azulejo(R.drawable.ic_trocar, "Trocar") { acoes.trocarFoto() }.apply { contentDescription = "Trocar foto" },
+    private fun fotoSolta(video: Boolean) = centro(
+        p.azulejo(R.drawable.ic_trocar, "Trocar") { acoes.trocarFoto() }.apply { contentDescription = if (video) "Trocar vídeo" else "Trocar foto" },
         p.azulejo(R.drawable.ic_enquadrar, "Enquadrar", marcado = enquadrando) { enquadrando = !enquadrando; acoes.enquadrar(enquadrando); ultimo?.let { mostrar(it.first, it.second, it.third) } },
     )
+
+    /** Botão de tocar e texto do tempo, atualizados enquanto o vídeo anda sem refazer a aba. */
+    private var controles: (() -> Unit)? = null
+    fun andouOVideo() { controles?.invoke() }
+
+    /** Faixa de corte em cima; tocar, duração, som e troca embaixo. */
+    private fun video(uri: String, v: Video): View = p.coluna().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        val tempo = p.texto("", 15f, Pecas.BRANCO).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum" }
+        fun escrever(t: Video) { tempo.text = "${Filme.tempo(t.inicio, true)} a ${Filme.tempo(t.fim, true)}"; tempo.contentDescription = "Trecho de ${Filme.tempo(t.trecho, true)}" }
+        escrever(v)
+        val faixa = FaixaDeCorte(context, v, { fotos.tira(uri, v.duracao, it) }) { novo, instante, soltou ->
+            escrever(novo)
+            if (soltou) acoes.mudarVideo { it.copy(inicio = novo.inicio, fim = novo.fim) } else acoes.verInstante(instante)
+        }
+        addView(faixa, LayoutParams(-1, p.dp(60)))
+        val tocar = p.icone(R.drawable.ic_tocar, "Tocar") { acoes.tocar() }.apply { background = p.fundo(CAIXA, 24) }
+        addView(p.linha().apply {
+            setPadding(p.dp(20), 0, p.dp(20), 0)
+            addView(tocar, LayoutParams(p.dp(56), p.dp(48)))
+            addView(tempo, LayoutParams(0, -2, 1f))
+            addView(p.icone(if (v.comSom) R.drawable.ic_som else R.drawable.ic_mudo, if (!v.temSom) "Vídeo sem som" else if (v.som) "Som ligado" else "Som desligado", ativo = v.temSom) { acoes.mudarVideo { it.copy(som = !it.som) } }.apply { background = p.fundo(CAIXA, 24) }, LayoutParams(p.dp(56), p.dp(48)).apply { marginEnd = p.dp(8) })
+            addView(p.icone(R.drawable.ic_trocar, "Trocar vídeo") { acoes.trocarFoto() }.apply { background = p.fundo(CAIXA, 24) }, LayoutParams(p.dp(56), p.dp(48)))
+        }, LayoutParams(-1, -2).apply { topMargin = p.dp(8) })
+        var tocava: Boolean? = null
+        controles = {
+            faixa.agulha = if (tocador.tocando) tocador.posicao else -1
+            if (tocava != tocador.tocando) { tocava = tocador.tocando; tocar.setImageResource(if (tocador.tocando) R.drawable.ic_pausa else R.drawable.ic_tocar); tocar.contentDescription = if (tocador.tocando) "Pausar" else "Tocar" }
+        }
+        andouOVideo()
+    }
 
     private fun formas(s: Solta): View {
         val l = p.linha()
@@ -287,7 +329,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         gravity = Gravity.CENTER
         val f = b.ficha
         val linhas = listOf(listOfNotNull(f.camera, f.lente).joinToString(" + "), f.ajustes().joinToString("   ")).filter { it.isNotBlank() }
-        val s = if (linhas.isEmpty()) "Esta foto veio sem os dados da câmera." else linhas.joinToString("\n")
+        val s = if (linhas.isEmpty()) if (b.video != null) "Vídeos não guardam os dados da câmera." else "Esta foto veio sem os dados da câmera." else linhas.joinToString("\n")
         addView(p.texto(s, 14f, if (linhas.isEmpty()) Pecas.FRACO else Pecas.BRANCO).apply { gravity = Gravity.CENTER; maxLines = 3; setPadding(p.dp(20), 0, p.dp(20), p.dp(2)) })
         if (!b.estilo.temFicha) addView(p.texto("Aparecem em Visor, Polaroid e Mínima.", 12.5f, Pecas.FRACO).apply { gravity = Gravity.CENTER })
         addView(p.botao(if (linhas.isEmpty()) "Preencher" else "Editar") { acoes.editarFicha() }.apply { background = p.fundo(CAIXA, 24); contentDescription = "Editar dados da câmera" }, LayoutParams(-2, p.dp(44)).apply { topMargin = p.dp(8) })

@@ -12,8 +12,8 @@ import java.io.File
 import javax.imageio.ImageIO
 
 /** A mesma tela do app, desenhada com Java2D para rodar no computador. */
-class TelaJava(altura: Int, deslocamento: Int) : Montador.Tela {
-    val img = BufferedImage(LARGURA, altura, BufferedImage.TYPE_INT_RGB)
+class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false) : Montador.Tela {
+    val img = BufferedImage(LARGURA, altura, if (transparente) BufferedImage.TYPE_INT_ARGB else BufferedImage.TYPE_INT_RGB)
     private val g: Graphics2D = img.createGraphics().apply {
         setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)

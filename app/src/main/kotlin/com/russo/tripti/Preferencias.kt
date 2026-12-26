@@ -17,5 +17,10 @@ class Preferencias(ctx: Context) {
         if (s.isNotBlank()) p.edit().putString("lugares", (listOf(s) + lugares.filter { !it.equals(s, ignoreCase = true) }).take(8).joinToString("\n")).apply()
     }
 
+    /** Resultado da prova de cor, que só vale para o mesmo Android. */
+    var prova: String?
+        get() = p.getString("prova", null)
+        set(v) = p.edit().putString("prova", v).apply()
+
     fun esquecerLugares() = p.edit().remove("lugares").apply()
 }

@@ -6,6 +6,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log10
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.system.exitProcess
@@ -249,6 +250,183 @@ fun main() {
             exige(r.x >= -1e-6 && r.y >= -1e-6 && r.x + r.w <= s.fotoW + 1e-6 && r.y + r.h <= s.fotoH + 1e-6 && z.largura == 500.0) { "enquadramento saiu da foto: $z" }
         }
         "25 mil mudanças"
+    }
+
+    teste("vídeo fica inteiro em um slide só") {
+        val rnd = Random(21); val v = Video(20_000)
+        val p0 = Projeto(blocos = listOf(Bloco.liso(1, 2), Bloco(2, "a", 1800, 1200), Bloco(3, "v", 1080, 1920, video = v)))
+        var p = p0.copy(soltas = listOf(p0.posicionar(Solta(9, "v", 1920, 1080, 1, 0.0, 0.0, 700.0, video = v), 1080.0, 700.0)))
+        repeat(20000) {
+            var s = p.soltas[0]
+            when (rnd.nextInt(5)) {
+                0 -> p = p.comBlocos(p.blocos.shuffled(rnd))
+                1 -> s = p.posicionar(Layout.redimensionar(s, rnd.nextDouble(.5, 2.0)), rnd.nextDouble(-500.0, 6000.0), rnd.nextDouble(0.0, 1440.0))
+                2 -> s = s.copy(borda = Borda.entries.random(rnd))
+                3 -> s = s.copy(proporcao = rnd.nextDouble(.5, 2.0))
+                else -> p = p.comFormato(Formato.entries.random(rnd))
+            }
+            s = p.encaixar(if (rnd.nextBoolean()) s else p.soltas[0]); p = p.trocar(s)
+            val q = Layout.quadro(p, s); val m = Layout.borda(s)
+            exige((q.x - m + 1).floorDiv(LARGURA) == (q.x + q.w + m - 2).floorDiv(LARGURA) && p.slideDo(s) == (q.x + q.w / 2) / LARGURA) { "atravessou o corte: $q, borda $m" }
+            exige(p.videosPorSlide().sum() == 2) { "contagem" }
+        }
+        // ampliar com dois dedos só posiciona, sem encaixar: o vídeo não pode invadir o slide que já tem outro
+        val b = List(3) { Bloco.liso(it + 1L, 1) }; val a = Solta(8, "a", 3840, 2160, 1, 540.0, 700.0, 900.0, video = v)
+        for (borda in Borda.entries) for (fator in listOf(1.1, 1.6, 9.0)) {
+            val q = Projeto(blocos = b, soltas = listOf(a.copy(borda = borda))).let { it.trocar(it.posicionar(Layout.redimensionar(it.soltas[0], fator), 540.0, 700.0)) }
+            exige((0..2).map { Montador.temVideo(q, it) } == listOf(true, false, false)) { "ampliado $fator vezes, invadiu outro slide: ${q.soltas[0]}" }
+        }
+        "20 mil mudanças"
+    }
+
+    teste("aviso da emenda com vídeo") {
+        val v = Video(9_000); val b = listOf(Bloco.liso(1, 1), Bloco(2, "v", 1080, 1920, video = v), Bloco(3, "a", 6000, 1200, 2))
+        val p = Projeto(blocos = b)
+        fun com(x: Double, video: Video? = null) = p.copy(soltas = listOf(p.posicionar(Solta(9, "s", 800, 600, 1, 0.0, 0.0, 500.0, video = video), x, 700.0)))
+        exige(p.emendasComVideo().isEmpty()) { "avisou sem emenda" }
+        exige(com(1080.0).emendasComVideo() == listOf(1)) { "não viu a foto entrando no vídeo" }
+        exige(com(2160.0).emendasComVideo().isEmpty()) { "saindo do vídeo não tem pulo" }
+        exige(com(3500.0, v).emendasComVideo() == listOf(3)) { "vídeo por cima de foto larga" }
+        exige(com(1500.0, v).videosPorSlide().toList() == listOf(0, 2, 0, 0)) { "dois no mesmo slide" }
+        "ok"
+    }
+
+    teste("trecho do vídeo respeita 3 s, 60 s e o arquivo") {
+        val rnd = Random(4)
+        repeat(20000) {
+            var v = Video(rnd.nextLong(500, 200_000))
+            repeat(5) { val t = rnd.nextLong(-9_000, 210_000); v = when (rnd.nextInt(3)) { 0 -> v.comecarEm(t); 1 -> v.terminarEm(t); else -> v.andarPara(t) } }
+            exige(v.inicio >= 0 && v.fim <= v.duracao && v.trecho <= Video.MAX && v.trecho >= minOf(v.duracao, Video.MIN)) { "$v" }
+        }
+        val r = Filme.Ritmo(1_000_000, 2_000_000)
+        val saem = (0 until 720).map { r.aceitar(it * 1_000_000L / 240) }.filter { it >= 0 }
+        exige(saem.size == 60 && saem[0] == 0L && saem.zipWithNext().all { (a, b) -> b > a }) { "240 quadros por segundo viraram ${saem.size}" }
+        exige(Filme.tempo(7_449, true) == "0:07,4" && Filme.tempo(83_000) == "1:23" && Filme.tempo(59_960, true) == "1:00,0") { "texto do tempo" }
+        exige(Filme.taxa(1440, 30.0) in 15_000_000..18_000_000 && Filme.taxa(1440, 60.0) == Filme.TAXA_MAX) { "taxa" }
+        "20 mil cortes"
+    }
+
+    teste("camadas em volta do vídeo formam o mesmo slide") {
+        // com uma foto no lugar do vídeo, juntar as camadas tem que dar o slide desenhado direto
+        val h = 1440; val v = Video(9_000); var mx = 0
+        for (estilo in Estilo.entries) for (noBloco in listOf(true, false)) {
+            fun montar(video: Video?): Projeto {
+                val p = Projeto(blocos = listOf(Bloco.liso(1, 1), Bloco(2, "a", foto.width, foto.height, estilo = estilo, papel = Papel.CINZA, zoom = 1.3, centroX = .4, ficha = Ficha("Sony a6400", iso = "ISO 400"), video = video.takeIf { noBloco })))
+                return p.copy(soltas = listOf(
+                    p.posicionar(Solta(10, "a", foto.width, foto.height, 2, 0.0, 0.0, 600.0, Borda.BRANCA, proporcao = 0.8, zoom = 1.5, video = video.takeIf { !noBloco }), 1600.0, 300.0),
+                    p.posicionar(Solta(11, "a", foto.width, foto.height, 2, 0.0, 0.0, 400.0, Borda.PRETA), 1500.0, 620.0)))
+            }
+            val certo = TelaJava(h, 0).also { Montador.slide(montar(null), 1, { Montador.Aberta(fonte, 1) }, it, it::origem) }.img
+            val baixo = TelaJava(h, 0); val cima = TelaJava(h, 0, transparente = true); var agora = baixo; var l: Montador.Lugar? = null
+            val tela = object : Montador.Tela {
+                override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = agora.foto(pixels, x, y, w, h)
+                override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) = agora.retangulo(x, y, w, h, cor)
+                override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) = agora.texto(s, x, base, fonte, tamanho, cor)
+                override fun largura(s: String, fonte: Fonte, tamanho: Float) = agora.largura(s, fonte, tamanho)
+            }
+            Montador.slide(montar(v), 1, { Montador.Aberta(fonte, 1) }, tela, { agora.origem(it) }) { l = it; agora = cima }
+            val q = l!!.destino
+            val px = Redutor.reduzir(fonte, 1, l!!.recorte, q.w, q.h)
+            for (y in 0 until h) for (x in 0 until LARGURA) {
+                val fundo = if (x in q.x until q.x + q.w && y in q.y until q.y + q.h) px[(y - q.y) * q.w + x - q.x] else baixo.img.getRGB(x, y)
+                val c = cima.img.getRGB(x, y); val a = (c ushr 24) / 255.0; val o = certo.getRGB(x, y)
+                for (d in intArrayOf(0, 8, 16)) mx = maxOf(mx, abs(((c shr d and 255) * a + (fundo shr d and 255) * (1 - a)).toInt() - (o shr d and 255)))
+            }
+        }
+        exige(mx <= 3) { "diferença $mx" }
+        "5 estilos, diferença máxima $mx"
+    }
+
+    teste("cartela revela e desfaz a tabela de cor errada") {
+        val rnd = Random(9)
+        val cartela = intArrayOf(0xC81E1E, 0x28A03C, 0x283CBE, 0xE0AC8A, 0xD2B428, 0xAA328C, 0x808080, 0x28AAAA)
+        // guarda com uma tabela e lê com a outra, com o arredondamento de 8 bits no meio
+        fun passar(c: Int, grava: TabelaDeCor, le: TabelaDeCor): Int {
+            val m = grava.matriz(false); val z = grava.zero(false)
+            // inverte a leitura por busca no próprio arredondamento: resolve o sistema 3 x 3
+            val v = doubleArrayOf((c shr 16 and 255) / 255.0, (c shr 8 and 255) / 255.0, (c and 255) / 255.0)
+            fun det(a: DoubleArray) = a[0] * (a[4] * a[8] - a[5] * a[7]) - a[1] * (a[3] * a[8] - a[5] * a[6]) + a[2] * (a[3] * a[7] - a[4] * a[6])
+            val y = DoubleArray(3) { k -> val n = m.copyOf(); for (l in 0..2) n[l * 3 + k] = v[l]; Math.round((det(n) / det(m) + z[k]) * 255).toDouble() }
+            return le.paraRgb(y[0], y[1], y[2], false)
+        }
+        var pior = 0
+        for (grava in TabelaDeCor.entries) for (le in TabelaDeCor.entries) for (certa in listOf(grava, le)) {
+            val b = IntArray(cartela.size) { passar(cartela[it], grava, le) }
+            val m = certa.correcao(cartela, b)
+            if (grava == le) { exige(m == null) { "corrigiu o que estava certo" }; continue }
+            exige(m != null) { "$le no lugar de $grava passou" }
+            for (i in b.indices) TabelaDeCor.aplicar(m!!, b[i]).let { c -> for (d in intArrayOf(0, 8, 16)) pior = maxOf(pior, abs((c shr d and 255) - (cartela[i] shr d and 255))) }
+        }
+        repeat(2000) { // o ruído da compressão não pode virar correção
+            val b = IntArray(cartela.size) { i -> var o = 0; for (d in intArrayOf(16, 8, 0)) o = o or ((cartela[i] shr d and 255) + rnd.nextInt(-4, 5)).coerceIn(0, 255).shl(d); o }
+            exige(TabelaDeCor.entries.random(rnd).correcao(cartela, b) == null) { "corrigiu à toa" }
+        }
+        exige(TabelaDeCor.BT709.paraRgb(235.0, 128.0, 128.0, false) == 0xFFFFFF && TabelaDeCor.BT709.paraRgb(16.0, 128.0, 128.0, false) == 0) { "branco e preto" }
+        "sobra de no máximo $pior em 255"
+    }
+
+    teste("som convertido mantém tom, tempo e volume") {
+        // um tom puro em cada taxa e quantidade de canais, entregue em pedaços irregulares
+        val rnd = Random(3); var pior = 0.0
+        for (de in listOf(8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 192000)) for (canais in listOf(1, 2)) {
+            val para = Som.taxaDeSaida(de); val seg = 0.5; val n = (de * seg).toInt(); val f = 997.0
+            val x = FloatArray(n * canais) { (0.5 * sin(2 * PI * f * (it / canais) / de) * if (it % canais == 0) 1.0 else 0.5).toFloat() }
+            val o = ArrayList<Float>()
+            val c = Som.Conversor(canais, de, para) { it.forEach(o::add) }
+            var i = 0
+            while (i < n) { val k = minOf(n - i, rnd.nextInt(1, 3000)); c.receber(x.copyOfRange(i * canais, (i + k) * canais)); i += k }
+            c.terminar()
+            exige(abs(o.size / canais - n.toDouble() * para / de) <= 1) { "$de para $para: ${o.size / canais} amostras" }
+            for (j in 2000 until o.size / canais - 2000) for (k in 0 until canais)
+                pior = maxOf(pior, abs(o[j * canais + k] - 0.5 * sin(2 * PI * f * j / para) * if (k == 0) 1.0 else 0.5))
+        }
+        exige(pior < 0.0005) { "erro $pior" }
+        // agudo que não cabe na taxa nova some, em vez de virar outro som
+        var maior = 0f; val c = Som.Conversor(1, 96000, 48000) { v -> v.forEach { maior = maxOf(maior, abs(it)) } }
+        c.receber(FloatArray(48000) { (0.8 * sin(2 * PI * 30000.0 * it / 96000)).toFloat() * minOf(1f, minOf(it, 47999 - it) / 4000f) }); c.terminar()
+        exige(maior < 0.001) { "sobrou $maior de um agudo de 30 kHz" }
+        // 5.1 com fala só no centro: aparece igual nos dois lados; grave não entra; nada estoura
+        val o = ArrayList<Float>(); val m = Som.Conversor(6, 48000, 48000) { it.forEach(o::add) }
+        m.receber(floatArrayOf(0f, 0f, 1f, 0f, 0f, 0f, /**/ 1f, 1f, 1f, 1f, 1f, 1f, /**/ 1f, 0f, 0f, 1f, 0f, 0f))
+        exige(m.canaisDeSaida == 2 && o[0] == o[1] && abs(o[0] - .5f) < 1e-3 && o[2] in .8f..1f && abs(o[4] - .7071f) < 1e-3 && o[5] == 0f) { "mistura: $o" }
+        "10 taxas, erro máximo de %.5f".format(pior)
+    }
+
+    teste("som sem compressão lido direto do MP4 e do MOV") {
+        class Em(val b: ByteArray) : Arquivo {
+            override val tamanho get() = b.size.toLong()
+            override fun ler(pos: Long, destino: ByteArray, n: Int) { if (pos < 0 || pos + n > b.size) throw java.io.IOException("fora"); System.arraycopy(b, pos.toInt(), destino, 0, n) }
+        }
+        val l = File(raiz, "core/src/test/resources/som").listFiles()!!.sorted(); var pior = 0.0
+        for (f in l) {
+            val p = PcmDoMp4.abrir(Em(f.readBytes())) ?: throw AssertionError("não abriu ${f.name}")
+            exige(p.canais == 2) { "${f.name}: ${p.canais} canais" }
+            val n = p.taxa / 10; val x = p.ler(0, n); val meio = p.ler(n / 2L, n / 4)
+            val folga = if (f.name == "raw8.mov") 0.009 else 0.0001
+            for (i in 0 until n) { val t = i.toDouble() / p.taxa
+                val d = maxOf(abs(x[i * 2] - 0.5 * sin(2 * PI * 440 * t)), abs(x[i * 2 + 1] - 0.25 * sin(2 * PI * 660 * t)))
+                exige(d < folga) { "${f.name}: diferença $d em $i" }; if (folga < .001) pior = maxOf(pior, d) }
+            exige((0 until n / 4 * 2).all { meio[it] == x[(n / 2) * 2 + it] }) { "${f.name}: leitura do meio" }
+            exige(p.ler(-50, 100).take(100).all { it == 0f } && p.ler(p.taxa * 9L, 10).all { it == 0f }) { "${f.name}: fora do som tem que ser silêncio" }
+        }
+        // pedaços de som vazios no começo, no meio e no fim
+        fun u(n: Int) = byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte())
+        fun caixa(nome: String, vararg d: ByteArray): ByteArray { val c = d.fold(ByteArray(0)) { x, y -> x + y }; return u(c.size + 8) + nome.toByteArray() + c }
+        for (q in listOf(listOf(0, 100, 100), listOf(100, 0, 100), listOf(100, 0, 0, 100, 0))) {
+            val z = u(0); val total = q.sum(); var lugar = 8
+            val som = caixa("sowt", ByteArray(6), byteArrayOf(0, 1), ByteArray(8), byteArrayOf(0, 1, 0, 16), ByteArray(4), u(48000 shl 16))
+            val stbl = caixa("stbl", caixa("stsd", z, u(1), som), caixa("stsc", z, u(q.size), *q.mapIndexed { i, n -> u(i + 1) + u(n) + u(1) }.toTypedArray()),
+                caixa("stsz", z, u(2), u(total)), caixa("stco", z, u(q.size), *q.map { n -> u(lugar).also { lugar += n * 2 } }.toTypedArray()))
+            val mdia = caixa("mdia", caixa("mdhd", z, z, z, u(48000), u(total), z), caixa("hdlr", z, z, "soun".toByteArray(), ByteArray(12)), caixa("minf", stbl))
+            val p = PcmDoMp4.abrir(Em(caixa("mdat", ByteArray(total * 2) { if (it % 2 == 0) (it / 2 % 100 + 1).toByte() else 0 }) + caixa("moov", caixa("trak", mdia))))!!
+            var x: FloatArray? = null; val fio = Thread { x = p.ler(0, total) }.apply { isDaemon = true; start(); join(5000) }
+            exige(!fio.isAlive) { "travou com os pedaços $q" }
+            exige(x!!.indices.all { x!![it] == (it % 100 + 1) / 32768f }) { "som errado com os pedaços $q" }
+        }
+        exige(PcmDoMp4.abrir(Em(File(raiz, "core/src/test/resources/videos/retrato.mp4").readBytes())) == null) { "AAC não é PCM" }
+        val rnd = Random(12); val a = l.first { it.name == "in24.mov" }.readBytes()
+        repeat(5000) { val c = a.copyOf(); repeat(6) { c[c.size - 1 - rnd.nextInt(700)] = rnd.nextInt().toByte() }; PcmDoMp4.abrir(Em(c))?.let { p -> try { p.ler(0, 100) } catch (_: java.io.IOException) {} } }
+        "${l.size} formatos, erro máximo de %.6f, 5 mil arquivos estragados".format(pior)
     }
 
     teste("só aceita atualização legítima") {

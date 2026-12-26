@@ -6,6 +6,7 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -15,17 +16,19 @@ import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Montador
 import com.russo.tripti.core.Projeto
 import java.io.BufferedOutputStream
+import java.io.FileDescriptor
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.CancellationException
 
 /** Monta e salva os slides, um por vez, direto dos arquivos originais. */
 object Exportador {
     const val PASTA = "Tripti"
 
     /** Devolve os endereços na ordem dos slides. Se algo falhar, apaga o que já tinha salvo. */
-    fun exportar(ctx: Context, fotos: Fotos, p: Projeto, progresso: (Int, Int) -> Unit): List<Uri> {
+    fun exportar(ctx: Context, fotos: Fotos, filmador: Filmador, p: Projeto, cancelado: () -> Boolean, progresso: (slide: Int, de: Int, parte: Float?) -> Unit): List<Uri> {
         val cr = ctx.contentResolver
         val altura = p.formato.altura
         val total = p.slides
@@ -38,11 +41,25 @@ object Exportador {
         try {
             // do último para o primeiro: a galeria mostra o mais novo antes, então o slide 1 aparece primeiro
             for (n in total - 1 downTo 0) {
-                progresso(total - n, total)
+                if (cancelado()) throw CancellationException()
+                val comVideo = Montador.temVideo(p, n)
+                progresso(total - n, total, if (comVideo) 0f else null)
                 // fotos que o slide anterior já tinha aberto e este também usa continuam abertas
                 val precisa = Montador.fotosDoSlide(p, n)
                 abertas.keys.filter { it !in precisa }.forEach { abertas.remove(it)?.close() }
-                Montador.slide(p, n, { u -> abertas.getOrPut(u) { fotos.original(u) }.let { Montador.Aberta(it.fonte, it.orientacao) } }, tela, tela::origem)
+                val abrir = { u: String -> abertas.getOrPut(u) { fotos.original(u) }.let { Montador.Aberta(it.fonte, it.orientacao) } }
+                if (comVideo) {
+                    val fundo = tela.bitmap; val frente = Bitmap.createBitmap(LARGURA, altura, Bitmap.Config.ARGB_8888)
+                    try {
+                        var lugar: Montador.Lugar? = null
+                        Montador.slide(p, n, abrir, tela, tela::origem) { if (lugar != null) throw IOException("O slide ${n + 1} tem dois vídeos"); lugar = it; tela.trocar(frente) }
+                        gravarVideo(cr, "tripti-$nome-%02d.mp4".format(Locale.US, n + 1), agora - n * 1000L, { salvos[n] = it }) { fd ->
+                            filmador.gravar(lugar!!, fundo, frente, altura, fd, { progresso(total - n, total, it) }, cancelado)
+                        }
+                    } finally { tela.trocar(fundo); frente.recycle() }
+                    continue
+                }
+                Montador.slide(p, n, abrir, tela, tela::origem)
                 tela.bitmap.getPixels(px, 0, LARGURA, 0, 0, LARGURA, altura)
                 salvos[n] = gravar(cr, px, altura, "tripti-$nome-%02d.jpg".format(Locale.US, n + 1), agora - n * 1000L) { salvos[n] = it }
             }
@@ -72,13 +89,30 @@ object Exportador {
         return uri
     }
 
+    private fun gravarVideo(cr: ContentResolver, nome: String, quando: Long, criado: (Uri) -> Unit, escrever: (FileDescriptor) -> Unit) {
+        fun valores(pasta: String) = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, nome)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "$pasta/$PASTA")
+            put(MediaStore.Video.Media.DATE_TAKEN, quando)
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val onde = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        // junto das fotos do mesmo carrossel; se o aparelho não deixar, na pasta de vídeos
+        val uri = runCatching { cr.insert(onde, valores(Environment.DIRECTORY_PICTURES)) }.getOrNull() ?: cr.insert(onde, valores(Environment.DIRECTORY_MOVIES)) ?: throw IOException("A galeria recusou o arquivo")
+        criado(uri)
+        (cr.openFileDescriptor(uri, "rw") ?: throw IOException("Sem espaço ou sem acesso à galeria")).use { escrever(it.fileDescriptor) }
+        cr.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+    }
+
     /**
      * Manda os slides, em ordem, para um post novo. Com uma foto só, o Instagram também oferece mensagem e story,
      * então o app abre a porta do post pelo nome; se não a reconhecer, usa o envio múltiplo, que cai no post.
      */
     fun enviar(ctx: Context, uris: List<Uri>) {
+        val videos = uris.count { ctx.contentResolver.getType(it)?.startsWith("video/") == true }
         fun montar(varios: Boolean) = Intent(if (varios) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
+            type = if (videos == 0) "image/jpeg" else if (videos == uris.size) "video/mp4" else "*/*"
             if (varios) putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)) else putExtra(Intent.EXTRA_STREAM, uris[0])
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             clipData = ClipData.newRawUri(null, uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } }

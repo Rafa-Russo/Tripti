@@ -18,7 +18,9 @@ import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
 import com.russo.tripti.core.Projeto
+import com.russo.tripti.core.Ret
 import com.russo.tripti.core.Solta
+import com.russo.tripti.core.Video
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -44,6 +46,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     var aoEscolher: (Int) -> Unit = {}
     var aoEscolherSolta: (Long) -> Unit = {}
     var aoApagarSolta: (Long) -> Unit = {}
+    /** Toca ou pausa o vídeo escolhido. */
+    var aoTocar: () -> Unit = {}
     /** Ligado, os gestos na foto solta mexem na foto dentro do quadro, e não no quadro. */
     var dentroDoQuadro = false
         set(v) { field = v; invalidate() }
@@ -145,7 +149,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     override fun onDraw(c: Canvas) {
         c.drawColor(COR_MESA)
         val h = projeto.formato.altura * escala; val y = topo()
-        pintor.carrossel(c, projeto, -rolagem, y, escala, width.toFloat())
+        pintor.carrossel(c, projeto, -rolagem, y, escala, width.toFloat(), pausa = true)
         for (k in 1 until projeto.slides) {
             val cx = k * LARGURA * escala - rolagem
             if (cx < 0 || cx > width) continue
@@ -195,6 +199,10 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         if (y < topo() || y > topo() + projeto.formato.altura * escala) return -1
         return projeto.blocos.indices.firstOrNull { val a = inicio(it) - rolagem; x >= a && x <= a + largura(projeto.blocos[it]) } ?: -1
     }
+
+    /** O botão no canto toca e pausa. Com o vídeo passando, tocar em qualquer parte dele também pausa. [ini] é o começo do bloco, em pixels da tela. */
+    private fun pedeVideo(uri: String, v: Video?, q: Ret, ini: Float, e: MotionEvent) =
+        v != null && (pintor.tocando(uri) || pintor.noSelo(q, (e.x + rolagem - ini) / escala, (e.y - topo()) / escala, escala))
 
     private val rolarNaBorda = object : Runnable {
         override fun run() {
@@ -257,11 +265,20 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             if (noLixo(e.x, e.y)) { tocouFoto = true; solta?.let(aoApagarSolta); return true }
-            soltaEm(e.x, e.y)?.let { tocouFoto = true; if (it.id != solta) aoEscolherSolta(it.id); return true }
+            soltaEm(e.x, e.y)?.let {
+                tocouFoto = true
+                val video = pedeVideo(it.uri, it.video, Layout.quadro(projeto, it), 0f, e)
+                if (it.id != solta) aoEscolherSolta(it.id)
+                if (video) aoTocar()
+                return true
+            }
             val i = em(e.x, e.y)
             if (i < 0) return true
             tocouFoto = true
-            if (i != escolhido || solta != null) aoEscolher(i) else centralizar(animar = true)
+            val b = projeto.blocos[i]
+            val video = pedeVideo(b.uri, b.video, Layout.quadro(b, projeto.formato.altura), inicio(i), e)
+            if (i != escolhido || solta != null) aoEscolher(i) else if (!video) centralizar(animar = true)
+            if (video) aoTocar()
             return true
         }
 
@@ -318,6 +335,9 @@ class Passador(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         set(v) { field = v; descrever(); invalidate() }
     private val dp = resources.displayMetrics.density
     private val rolo = OverScroller(ctx, DecelerateInterpolator(1.6f))
+    /** Chamado quando a tela para em um slide. */
+    var aoPousar: (Int) -> Unit = {}
+    private var indo = false
     private var partida = 0
     private val bola = Paint(Paint.ANTI_ALIAS_FLAG)
     private val conta = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 14 * dp; textAlign = Paint.Align.CENTER }
@@ -327,11 +347,11 @@ class Passador(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     private fun ir(n: Int) {
         val alvo = n.coerceIn(0, max(0, projeto.slides - 1)) * width
         val x = (posicao * width).roundToInt()
-        rolo.startScroll(x, 0, alvo - x, 0, 280); postInvalidateOnAnimation()
+        rolo.startScroll(x, 0, alvo - x, 0, 280); indo = true; postInvalidateOnAnimation()
     }
 
     private val gestos = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent): Boolean { rolo.forceFinished(true); partida = posicao.roundToInt(); return true }
+        override fun onDown(e: MotionEvent): Boolean { rolo.forceFinished(true); indo = false; partida = posicao.roundToInt(); return true }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             posicao = (posicao + dx / width).coerceIn(0f, max(0, projeto.slides - 1).toFloat()); return true
         }
@@ -350,7 +370,10 @@ class Passador(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         return true
     }
 
-    override fun computeScroll() { if (rolo.computeScrollOffset()) { posicao = rolo.currX / width.toFloat(); postInvalidateOnAnimation() } }
+    override fun computeScroll() {
+        if (rolo.computeScrollOffset()) { posicao = rolo.currX / width.toFloat(); postInvalidateOnAnimation() }
+        else if (indo) { indo = false; aoPousar(posicao.roundToInt()) }
+    }
 
     override fun onDraw(c: Canvas) {
         c.drawColor(0xFF000000.toInt())

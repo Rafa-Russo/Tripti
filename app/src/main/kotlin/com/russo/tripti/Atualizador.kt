@@ -39,11 +39,14 @@ class Atualizador(private val tela: Activity) {
     private val pasta = File(tela.cacheDir, "atualizacao")
     private var ouvinte: BroadcastReceiver? = null
     val instalada: String = info(tela.packageName).versionName ?: "0.0.0"
+    /** O app de teste tem outra chave e outro nome de pacote, então nunca poderia instalar a versão publicada. */
+    val deTeste = tela.packageName.endsWith(".teste")
     var nova: Nova? = null; private set
     var ocupado = false; private set
 
     /** Busca silenciosa, no máximo uma vez a cada 20 horas. */
     fun procurarSozinho(pronto: () -> Unit) {
+        if (deTeste) return
         if (System.currentTimeMillis() - prefs.getLong("ultima", 0) in 0 until ESPERA) return
         procurar { if (it == Busca.ACHOU) pronto() }
     }

@@ -4,6 +4,7 @@ import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -17,6 +18,8 @@ import com.russo.tripti.core.Pincel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Recorte
 import com.russo.tripti.core.Ret
+import com.russo.tripti.core.Video
+import kotlin.math.hypot
 
 /** Desenha no Canvas do Android as mesmas formas que os testes desenham no computador. */
 open class PincelAndroid(assets: AssetManager) : Pincel {
@@ -43,7 +46,7 @@ open class PincelAndroid(assets: AssetManager) : Pincel {
 
 /** Um slide em tamanho final. Os pixels da foto entram prontos, sem passar pelo filtro do Canvas. */
 class TelaAndroid(assets: AssetManager, altura: Int) : PincelAndroid(assets), Montador.Tela {
-    val bitmap: Bitmap = Bitmap.createBitmap(LARGURA, altura, Bitmap.Config.ARGB_8888)
+    var bitmap: Bitmap = Bitmap.createBitmap(LARGURA, altura, Bitmap.Config.ARGB_8888); private set
     private var deslocamento = 0
 
     /** Coloca a origem do desenho [x] pixels à esquerda do slide. */
@@ -52,18 +55,24 @@ class TelaAndroid(assets: AssetManager, altura: Int) : PincelAndroid(assets), Mo
         canvas = Canvas(bitmap).apply { translate(-x.toFloat(), 0f) }
     }
 
+    /** Troca a folha em que se desenha. O que já foi desenhado na outra fica nela. */
+    fun trocar(b: Bitmap) { bitmap = b; origem(deslocamento) }
+
     override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = bitmap.setPixels(pixels, 0, w, x - deslocamento, y, w, h)
 }
 
 /** Prévia de um bloco na tela. Com `leve`, usa só a miniatura, o bastante para capas pequenas. */
-class PintorDePrevia(assets: AssetManager, private val fotos: Fotos) {
+class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val tocador: Tocador, private val dp: Float) {
     private val pincel = PincelAndroid(assets)
     private val filtro = Paint(Paint.FILTER_BITMAP_FLAG)
     private val exemplo = Exemplo()
+    private val tinta = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val triangulo = Path()
+    private var mostraPausa = false
     private val origem = Rect()
     private val destino = RectF()
 
-    fun bloco(c: Canvas, b: Bloco, altura: Int, x: Float, y: Float, escala: Float, leve: Boolean = false) {
+    fun bloco(c: Canvas, b: Bloco, altura: Int, x: Float, y: Float, escala: Float, leve: Boolean = false, comSelo: Boolean = true) {
         c.save()
         c.translate(x, y)
         c.scale(escala, escala)
@@ -72,13 +81,14 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos) {
         Cartoes.fundo(pincel, b, altura)
         if (b.liso) { c.restore(); return }
         val q = Layout.quadro(b, altura)
-        foto(c, b.uri, Layout.recorte(b, altura), b.fotoW, b.fotoH, q, leve)
+        foto(c, b.uri, b.video, Layout.recorte(b, altura), b.fotoW, b.fotoH, q, leve, escala, comSelo)
         Cartoes.frente(pincel, b, altura)
         c.restore()
     }
 
-    /** O carrossel inteiro, com as fotos soltas por cima. Desenha só o que cai entre [x] zero e [largura]. */
-    fun carrossel(c: Canvas, p: Projeto, x: Float, y: Float, escala: Float, largura: Float, leve: Boolean = false) {
+    /** O carrossel inteiro, com as fotos soltas por cima. Desenha só o que cai entre [x] zero e [largura]. Com [pausa], o vídeo que está tocando mostra o botão de pausar. */
+    fun carrossel(c: Canvas, p: Projeto, x: Float, y: Float, escala: Float, largura: Float, leve: Boolean = false, pausa: Boolean = false) {
+        mostraPausa = pausa
         var bx = x
         for (b in p.blocos) {
             val w = b.slides * LARGURA * escala
@@ -95,23 +105,50 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos) {
             val q = Layout.quadro(p, s); val m = Layout.borda(s)
             if (x + (q.x + q.w + m) * escala < 0 || x + (q.x - m) * escala > largura) continue
             Cartoes.borda(pincel, s, q)
-            foto(c, s.uri, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve)
+            foto(c, s.uri, s.video, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve, escala)
         }
         c.restore()
     }
 
-    private fun foto(c: Canvas, uri: String, r: Recorte, fotoW: Int, fotoH: Int, q: Ret, leve: Boolean) {
+    fun tocando(uri: String) = tocador.tocando && tocador.aberto(uri)
+
+    private fun raioDoSelo(q: Ret, escala: Float) = minOf(13 * dp / escala, minOf(q.w, q.h) * 0.2f)
+
+    /** O dedo está no botão do vídeo? A área é maior que o desenho, para ser fácil de acertar. [px] e [py] em pixels finais. */
+    fun noSelo(q: Ret, px: Float, py: Float, escala: Float): Boolean {
+        val r = raioDoSelo(q, escala)
+        return hypot(px - (q.x + r * 1.5f), py - (q.y + q.h - r * 1.5f)) <= maxOf(r, 26 * dp / escala)
+    }
+
+    /** Botão no canto do vídeo, sempre do mesmo tamanho na tela: triângulo para tocar ou duas barras para pausar. */
+    private fun selo(c: Canvas, q: Ret, escala: Float, pausar: Boolean) {
+        val r = raioDoSelo(q, escala); val x = q.x + r * 1.5f; val y = q.y + q.h - r * 1.5f
+        tinta.color = 0x99000000.toInt(); c.drawCircle(x, y, r, tinta)
+        tinta.color = -1
+        if (pausar) {
+            c.drawRect(x - r * .38f, y - r * .42f, x - r * .12f, y + r * .42f, tinta); c.drawRect(x + r * .12f, y - r * .42f, x + r * .38f, y + r * .42f, tinta)
+            return
+        }
+        triangulo.reset(); triangulo.moveTo(x - r * .3f, y - r * .48f); triangulo.lineTo(x + r * .52f, y); triangulo.lineTo(x - r * .3f, y + r * .48f); triangulo.close()
+        c.drawPath(triangulo, tinta)
+    }
+
+    private fun foto(c: Canvas, arquivo: String, video: Video?, r: Recorte, fotoW: Int, fotoH: Int, q: Ret, leve: Boolean, escala: Float, comSelo: Boolean = true) {
+        val uri = Fotos.capa(arquivo, video)
         if (uri.startsWith(Exemplo.PREFIXO)) { exemplo.desenhar(c, uri, q); return }
-        val previa = (if (leve) null else fotos.previa(uri)) ?: fotos.miniatura(uri)
+        val vivo = if (video != null && !leve) tocador.quadroDe(arquivo) else null
+        val previa = vivo ?: (if (leve) null else fotos.previa(uri)) ?: fotos.miniatura(uri)
         if (previa != null) {
             val kx = previa.width.toDouble() / fotoW
             val ky = previa.height.toDouble() / fotoH
             origem.set((r.x * kx).toInt(), (r.y * ky).toInt(), Math.ceil((r.x + r.w) * kx).toInt(), Math.ceil((r.y + r.h) * ky).toInt())
             destino.set(q.x.toFloat(), q.y.toFloat(), (q.x + q.w).toFloat(), (q.y + q.h).toFloat())
             c.drawBitmap(previa, origem, destino, filtro)
+            val toca = !leve && tocando(arquivo)
+            if (video != null && comSelo && (!toca || mostraPausa)) selo(c, q, escala, toca)
         } else {
             pincel.retangulo(q.x.toFloat(), q.y.toFloat(), q.w.toFloat(), q.h.toFloat(), 0xFF4A4A4A.toInt())
-            val s = if (fotos.falhou(uri)) "Foto não encontrada" else "Abrindo a foto"
+            val s = if (fotos.falhou(uri)) (if (video == null) "Foto não encontrada" else "Vídeo não encontrado") else if (video == null) "Abrindo a foto" else "Abrindo o vídeo"
             pincel.texto(s, q.x + 40f, q.y + q.h / 2f, Fonte.MEDIA, minOf(64f, q.w / 9f), 0xFFFFFFFF.toInt())
         }
     }

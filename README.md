@@ -1,6 +1,6 @@
 # Tripti
 
-App de Android para montar carrosséis do Instagram, sem anúncios e sem estragar a foto.
+App de Android para montar carrosséis do Instagram com fotos e vídeos, sem anúncios e sem estragar a foto.
 Uma imagem que continua de um slide para o outro, fichas com os dados da câmera e exportação feita direto do arquivo original.
 
 ![Uma paisagem dividida em três slides contínuos](docs/img/continuo.jpg)
@@ -12,17 +12,18 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
 - **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro. Dá para mudar o formato do quadro, enquadrar por dentro e trocar a foto.
 - **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
+- **Vídeo na colagem:** em um slide inteiro ou como um quadro por cima, com corte de início e fim, som ligado ou mudo e os mesmos estilos das fotos. O slide com vídeo sai em MP4 e os outros continuam em JPEG.
 - **Cinco estilos:** Cheia, Moldura, Visor, Polaroid e Mínima. Os três últimos levam a ficha da câmera.
 - **Texto na Polaroid:** duas linhas livres, com local, configs e câmera prontos para usar e editar.
 - **Informações onde você quiser** no estilo Mínima: topo, baixo, esquerda ou direita.
 - **Ficha automática:** câmera, lente, distância focal, abertura, velocidade e ISO são lidos da foto, e tudo pode ser corrigido à mão.
 - **Aviso de falta de pixel:** o app diz até quantos slides a foto enche e avisa antes de ampliar.
-- **Prévia deslizando**, um slide por vez, como no feed.
+- **Prévia deslizando**, um slide por vez, como no feed, com os vídeos tocando.
 - **3:4 e 4:5**, sempre com 1080 px de largura.
 - **Exporta em ordem** para a galeria e abre o Instagram com os slides.
 - **Projetos:** cada post fica salvo sozinho, e dá para alternar entre eles, renomear, duplicar e apagar.
 - **Atualização pelo app**, que só instala um APK com hash e assinatura conferidos.
-- **Sem anúncio, conta ou rastreio.** A internet serve só para procurar versão nova no GitHub, e as fotos não saem do celular pelo app.
+- **Sem anúncio, conta ou rastreio.** A internet serve só para procurar versão nova no GitHub, e as fotos e os vídeos não saem do celular pelo app.
 
 ![Três slides vazios com fotos por cima atravessando os cortes](docs/img/soltas.jpg)
 
@@ -34,10 +35,10 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
   <img src="docs/img/tela-modelos.jpg" width="23%" alt="Galeria de modelos prontos">
   <img src="docs/img/tela-cores.jpg" width="23%" alt="Aba Fundo com as cores tiradas das fotos">
   <img src="docs/img/tela-estilos.jpg" width="23%" alt="Polaroid com o local e as configurações escritos à mão">
-  <img src="docs/img/tela-minima.jpg" width="23%" alt="Estilo Mínima com as informações à direita da foto">
+  <img src="docs/img/tela-video.jpg" width="23%" alt="Aba Vídeo com o corte de início e fim, tocar e som">
 </p>
 
-Os exemplos usam ilustrações no lugar de fotos.
+Os exemplos usam ilustrações e vídeos de teste no lugar de fotos e vídeos de verdade.
 
 ## Como usar
 
@@ -45,8 +46,9 @@ Os exemplos usam ilustrações no lugar de fotos.
 2. Arraste o fundo cinza para passar pelas fotos. Na foto escolhida, arraste para enquadrar e use dois dedos para o zoom.
 3. Nas abas de baixo, escolha o estilo, o fundo, os dados da câmera e quantos slides a foto ocupa.
 4. Na fila de fotos, segure e arraste para mudar a ordem. Um toque mostra a lixeira e o segundo apaga.
-5. Para uma foto menor por cima, toque no **+** e em **Foto por cima**. Arraste para mover e use dois dedos para o tamanho.
-6. Confira em **Prévia** e toque em **Exportar**.
+5. Para uma foto ou vídeo menor por cima, toque no **+** e em **Foto ou vídeo por cima**. Arraste para mover e use dois dedos para o tamanho.
+6. Em um vídeo, a aba **Vídeo** corta o começo e o fim, toca o trecho e liga ou desliga o som. O botão em cima do vídeo também toca e pausa.
+7. Confira em **Prévia** e toque em **Exportar**.
 
 ## Qualidade
 
@@ -60,6 +62,8 @@ O Tripti faz essa redução com cuidado, para a rede receber o arquivo já no ta
 
 Testes automáticos conferem cada item com fotos reais. Se algum reprovar, o APK não é gerado.
 A compressão que o próprio Instagram aplica depois do envio está fora do alcance do app. Detalhes em [Qualidade](docs/qualidade.md).
+
+Vídeo é diferente: colocar um vídeo em um slide exige comprimir de novo. O app reduz com o mesmo filtro das fotos e grava com a maior taxa que o Instagram aproveita. Detalhes e limites em [Vídeo](docs/video.md).
 
 ## Como funciona
 
@@ -81,25 +85,27 @@ Os testes do miolo rodam no computador, sem celular nem emulador:
 ./gradlew :core:check
 ```
 
-A cada mudança, o GitHub também abre o app em um Android emulado, monta um carrossel tocando na tela e confere os slides exportados.
+A cada mudança, o GitHub também abre o app em um Android emulado, monta um carrossel tocando na tela e confere os slides exportados. Os MP4 são comparados com uma conta feita à parte por `tools/conferir_video.py`.
 
 Para gerar o APK, `./gradlew :app:assembleRelease`. No GitHub isso acontece sozinho a cada push na `main`.
 
 ## Situação
 
-Versão 0.6.0. Testada no computador, em um Android 15 emulado e em uso no celular.
+Versão 0.7.0. Testada no computador, em um Android 15 emulado e em uso no celular.
 
 Próximos passos:
 
 1. Desenhos de fundo nos modelos, a começar pelo Passeio, e texturas como papel rasgado e fita
 2. Rotação leve nas fotos por cima
 3. Prévia do perfil
-4. Colagens que misturam foto e vídeo
+4. Modelos prontos com lugar para vídeo e mais de um vídeo no mesmo slide
 
 ## Documentação
 
 - [Qualidade](docs/qualidade.md): o que é feito com a foto, o que é medido e os limites
+- [Vídeo](docs/video.md): como o vídeo é gravado, o que o Instagram faz com ele e os limites
 - [Estilos](docs/estilos.md): como criar um estilo ou um modelo novo
+- [Segurança](docs/seguranca.md): quem pode mudar o quê e como as IAs colaboram, com as regras em [AGENTS.md](AGENTS.md)
 - [Lançamento](docs/lancamento.md): versão, assinatura, APK e atualização pelo app
 
 ## Créditos

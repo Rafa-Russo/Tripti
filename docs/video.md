@@ -1,0 +1,59 @@
+# Vídeo
+
+## As regras
+
+- **Um vídeo fica inteiro em um slide.** No carrossel, cada slide é um arquivo e começa a tocar sozinho. Um vídeo dividido em dois tocaria fora de sincronia.
+- **Cada slide aceita um vídeo.** Fotos podem ficar atrás, na frente e em volta.
+- **De 3 a 60 segundos.** Em um vídeo mais longo, você escolhe o trecho.
+- **O projeto guarda só o endereço do vídeo**, como faz com as fotos. Se o original for apagado, ele some do projeto.
+
+## O caminho do vídeo
+
+1. O decodificador do celular abre o original, só no trecho escolhido.
+2. Cada quadro é girado, recortado e reduzido de uma vez para o lugar dele, com Lanczos 3 em luz linear, na placa de vídeo.
+3. O que está atrás e na frente é desenhado uma vez só, como nos slides de foto, e juntado a cada quadro.
+4. O slide é gravado em H.264, com 1080 px de largura e de 12 a 25 Mbps, conforme os quadros por segundo.
+5. O som em AAC passa sem ser recomprimido. Qualquer outro vira AAC, já descontada a folga que o gravador põe no começo. Se o som do arquivo acaba antes do trecho, o vídeo sai sem som.
+
+Os quadros por segundo do original são mantidos, até 60. Câmera lenta gravada a 120 ou 240 entra com 60.
+
+## Cor
+
+- **HDR vira SDR**, para combinar com as fotos e não sair lavado. Quando o decodificador do celular sabe converter, ele faz isso. Se não, a conversão é do app.
+- **O app converte as cores ele mesmo.** Alguns celulares leem vídeo HD com a tabela de cor dos vídeos antigos, e o vermelho e a pele mudam de tom. Por isso o app pega os números direto do decodificador e usa a tabela que o arquivo declara. Só o HDR de 10 bits ainda passa pela conversão do aparelho.
+- **Cartela de cor:** na primeira vez, o app grava um vídeo curto com cores fortes, lê de volta e compara. Se o celular errar ao gravar ou ao mostrar, a correção entra em tudo. O resultado fica guardado até o Android mudar.
+
+## Som
+
+Entra qualquer formato que o celular abra, como AAC, MP3, Opus, Vorbis e FLAC, em mono, estéreo ou 5.1.
+O som sem compressão das câmeras, que o Android nem sempre reconhece no MP4 e no MOV, é lido pelo próprio app.
+Tudo sai em AAC, com até dois canais e 48 kHz. Se nem o celular nem o app abrirem o som, o vídeo entra mudo e o app avisa.
+
+## O que o Instagram faz
+
+Testado com um carrossel de foto e vídeo postado de verdade, em 25/12/2026, em 3:4 e em 4:5:
+
+- os dois formatos passam sem corte, e foto e vídeo entram juntos pelo botão Compartilhar;
+- a cor não muda na emenda entre a foto e o vídeo;
+- **até o vídeo carregar, o Instagram mostra o quadrado do meio dele, esticado na altura.** Uma foto que entra nesse slide vinda do anterior dá um pulo. O app avisa quando isso vai acontecer.
+
+## O que foi medido
+
+`tools/conferir_video.py` compara os MP4 exportados no Android 15 emulado com uma conta feita à parte:
+
+| Item | Resultado |
+| --- | --- |
+| Quadros | todos, em ordem, sem falta nem repetição |
+| Imagem | 37 a 40 dB contra a redução ideal, já com a compressão do vídeo |
+| Cores do vídeo | diferença de até 3 em 255 |
+| Emenda entre a foto em JPEG e a mesma foto no MP4 | diferença típica de 2 em 255 |
+| HDR de 8 bits convertido pelo app | diferença de até 2 em 255 |
+| Som convertido, em 7 formatos | tom e canais certos; sincronia exata em PCM, FLAC e AAC 5.1, e até 12 ms de diferença em MP3, Opus e Vorbis |
+
+O teste automático reprova se algum desses números piorar além do limite.
+
+## Limites
+
+- Vídeo em um slide sempre é comprimido de novo. A promessa de não perder nada vale para as fotos.
+- Uma foto dentro de um slide com vídeo também vira vídeo.
+- HDR de 10 bits, que é o do celular, ainda não foi conferido. Veja a [issue 1](https://github.com/Rafa-Russo/tripti/issues/1).
