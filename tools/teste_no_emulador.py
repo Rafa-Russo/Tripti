@@ -314,6 +314,10 @@ def tocar_no_triangulo(x, y, nome):
         antes = mesa(); time.sleep(1); assert mesa() != antes, f"{nome}: o botão não tocou o vídeo"
         adb("shell", "input", "tap", str(px), str(py)); time.sleep(2)
         antes = mesa(); time.sleep(1); assert mesa() == antes, f"{nome}: tocar em {px}, {py} não pausou"
+    # o vídeo de teste tem 5 s: pausa em volta do fim, quando ele está para recomeçar
+    for espera in (0, .2, .4, .6, .8):
+        adb("shell", f"input tap {x} {y}; sleep {4.6 + espera}; input tap {x} {y}"); time.sleep(3)
+        antes = mesa(); time.sleep(1); assert mesa() == antes, f"{nome}: pausado perto do fim, voltou a tocar"
 
 
 def videos():

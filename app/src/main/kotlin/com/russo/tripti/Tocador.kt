@@ -95,12 +95,14 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
         private var buscando = false
         private var depois = -1L
         private var desenhou = false
+        /** O fim do vídeo chega atrasado: sem isto, quem pausasse bem no fim veria ele recomeçar. */
+        private var querTocar = false
 
         init {
             textura.setOnFrameAvailableListener({ desenhar() }, fio)
             player.setSurface(saida)
             player.setOnPreparedListener { pronto = true; pendente?.invoke(); pendente = null }
-            player.setOnCompletionListener { trecho?.let { t -> buscar(t.inicio); player.start() } }
+            player.setOnCompletionListener { trecho?.let { t -> buscar(t.inicio); if (querTocar) player.start() } }
             player.setOnSeekCompleteListener { buscando = false; if (depois >= 0) { val t = depois; depois = -1; buscar(t) } }
             player.setOnErrorListener { _, a, b -> falhou(minha, IOException("player $a, $b")); true }
             // o arquivo pode ter sido apagado: sem fechar aqui, cada tentativa deixaria a placa de vídeo e o player presos
@@ -116,15 +118,15 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
             val volume = if (som) 1f else 0f; player.setVolume(volume, volume)
             depois = -1
             if (!mesmo) buscar(v.inicio)
-            player.start()
+            querTocar = true; player.start()
         }
 
-        fun mostrar(ms: Long) = quandoPronto { trecho = null; if (player.isPlaying) player.pause(); buscar(ms) }
+        fun mostrar(ms: Long) = quandoPronto { trecho = null; querTocar = false; if (player.isPlaying) player.pause(); buscar(ms) }
 
         /** Uma busca por vez: enquanto o dedo anda, só a última posição interessa. */
         private fun buscar(ms: Long) { if (buscando) depois = ms else { buscando = true; player.seekTo(ms, MediaPlayer.SEEK_CLOSEST) } }
 
-        fun pausar() = quandoPronto { if (player.isPlaying) player.pause() }
+        fun pausar() = quandoPronto { querTocar = false; if (player.isPlaying) player.pause() }
 
         private fun desenhar() {
             if (sessao !== this) return
