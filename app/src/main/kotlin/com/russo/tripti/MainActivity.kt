@@ -388,7 +388,8 @@ class MainActivity : Activity() {
 
     private fun escolher(i: Int) { escolhido = i; solta = null; atualizar() }
 
-    private fun escolherSolta(id: Long) { solta = id; atualizar(); soltaAtual()?.let { mesa.irPara(projeto.centro(it)) } }
+    /** Chega perto para mexer com o dedo. Em um espaço vazio não, para o modelo continuar inteiro na tela enquanto é preenchido. */
+    private fun escolherSolta(id: Long) { solta = id; atualizar(); soltaAtual()?.let { if (!it.vaga) mesa.irPara(projeto.centro(it)) } }
 
     private fun soltaAtual() = projeto.soltas.firstOrNull { it.id == solta }
 
@@ -709,7 +710,7 @@ class MainActivity : Activity() {
     }
 
     private val acoesDoPainel = object : Painel.Acoes {
-        override fun escolher(i: Int) = this@MainActivity.escolher(i)
+        override fun escolher(i: Int) { this@MainActivity.escolher(i); mesa.verInteiro() }
         override fun adicionar() = Folha.abrir(this@MainActivity, p, "O que você quer adicionar?", listOf(
             Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(Destino.SOLTAS) }, Novidade.SLIDE_VAZIO to { porLiso(1) },
         ))

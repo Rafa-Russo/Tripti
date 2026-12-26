@@ -134,6 +134,9 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         if (i != escolhido) { escolhido = i; solta = null; invalidate(); aoEscolher(i) }
     }
 
+    /** Volta a mostrar o bloco escolhido inteiro. */
+    fun verInteiro() = centralizar(animar = isLaidOut)
+
     private fun centralizar(animar: Boolean) {
         if (width == 0 || projeto.blocos.isEmpty()) return
         val e = escalaIdeal()
