@@ -119,7 +119,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         c.translate(x, y)
         c.scale(escala, escala)
         c.clipRect(0f, 0f, (b.slides * LARGURA).toFloat(), altura.toFloat())
-        if (b.liso && b.desenho != null) fundoEmCache(c, b, altura, leve)
+        if (b.liso && b.desenho != null) fundoEmCache(c, b, altura, escala, leve)
         else { pincel.canvas = c; Cartoes.fundo(pincel, b, altura) }
         if (b.liso) { c.restore(); return }
         val q = Layout.quadro(b, altura)
@@ -129,9 +129,13 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
     }
 
     /** Guarda cada slide do fundo desenhado como imagem, refazendo só quando desenho, cor, papel ou tamanho mudam. */
-    private fun fundoEmCache(c: Canvas, b: Bloco, altura: Int, leve: Boolean) {
+    private fun fundoEmCache(c: Canvas, b: Bloco, altura: Int, escala: Float, leve: Boolean) {
         if (!c.getClipBounds(recorte) || recorte.right <= recorte.left) return
-        val lw = if (leve) 270 else 720
+        val lw = when {
+            leve -> 270
+            escala * LARGURA <= 760f -> 720
+            else -> LARGURA
+        }
         val lh = altura * lw / LARGURA
         val k = lw.toFloat() / LARGURA
         val ini = (recorte.left / LARGURA).coerceIn(0, b.slides - 1)
