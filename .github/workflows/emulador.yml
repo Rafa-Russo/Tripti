@@ -1,7 +1,7 @@
 name: Testar no emulador
 
 # Demora, então não roda a cada envio. Roda inteiro quando a main recebe uma versão nova, antes da aprovação do lançamento.
-# Em uma branch, a mensagem do commit pede só o que interessa: [editor], [videos], [sons], [atualizar] ou [emulador] para tudo.
+# Em uma branch, a mensagem do commit pede só o que interessa: [editor], [videos], [sons], [varios], [atualizar] ou [emulador] para tudo.
 on:
   push:
     branches-ignore: [capturas]
@@ -10,7 +10,7 @@ on:
       etapa:
         description: O que testar
         type: choice
-        options: [emulador, editor, videos, sons, atualizar]
+        options: [emulador, editor, videos, sons, varios, atualizar]
 
 permissions:
   contents: read
@@ -31,9 +31,9 @@ jobs:
           MENSAGEM: ${{ github.event.head_commit.message }}
           PEDIDO: ${{ inputs.etapa }}
         run: |
-          TUDO='["editor","videos","sons","atualizar"]'; E='[]'
+          TUDO='["editor","videos","sons","varios","atualizar"]'; E='[]'
           if [ -n "$PEDIDO" ]; then MENSAGEM="[$PEDIDO]"; fi
-          for x in editor videos sons atualizar; do case "$MENSAGEM" in *"[$x]"*) E=$(echo "$E" | jq -c --arg x "$x" '. + [$x]');; esac; done
+          for x in editor videos sons varios atualizar; do case "$MENSAGEM" in *"[$x]"*) E=$(echo "$E" | jq -c --arg x "$x" '. + [$x]');; esac; done
           case "$MENSAGEM" in *"[emulador]"*) E=$TUDO;; esac
           V=$(sed -n 's/^versao=//p' gradle.properties)
           if [ "$GITHUB_REF" = refs/heads/main ] && ! gh release view "v$V" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then E=$TUDO; fi
@@ -103,7 +103,7 @@ jobs:
         run: python3 tools/teste_no_emulador.py "$ETAPA" atual.apk capturas
 
       - name: Conferir os MP4 exportados
-        if: matrix.etapa == 'videos' || matrix.etapa == 'sons'
+        if: matrix.etapa == 'videos' || matrix.etapa == 'sons' || matrix.etapa == 'varios'
         env:
           ETAPA: ${{ matrix.etapa }}
         run: |

@@ -3,6 +3,7 @@
 retrato.mp4  gravado deitado com aviso de giro, como faz o celular em pé
 som_*        o mesmo tipo de vídeo com MP3, Opus, PCM de 96 kHz, AAC 5.1, FLAC e Vorbis
 curto_*      o som acaba aos 0,6 s e a imagem segue até os 5 s
+vario_*      quatro vídeos para o mesmo slide, com cor, duração e ritmo próprios; um deles não tem som
 hdr.mp4      em HLG, com cores que precisam voltar iguais em SDR (em 8 bits, porque o emulador não abre 10)
 """
 import subprocess, sys
@@ -99,6 +100,26 @@ def curtos():
                         "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", som, str(S / nome)], check=True)
 
 
+# nome: largura, altura, quadros por segundo, segundos, cor, tom do bipe
+VARIOS = {"vario_a": (720, 960, 30, 7, (190, 48, 40), 500), "vario_b": (960, 720, 30, 3.5, (28, 44, 110), 800),
+          "vario_c": (720, 960, 24, 4, (224, 172, 138), None), "vario_d": (720, 720, 30, 3, (40, 160, 60), 1100)}
+
+
+def varios():
+    for nome, (w, h, fps, s, cor, tom) in VARIOS.items():
+        def quadros():
+            for n in range(round(fps * s)):
+                f = np.full((h, w, 3), cor, np.uint8)
+                for b in range(8):
+                    f[40:120, 40 + b * 80:120 + b * 80] = 230 if n >> b & 1 else 20
+                f[h - 100:h - 40, 40 + n % 60 * 10:80 + n % 60 * 10] = 240
+                yield f
+        som = [] if tom is None else ["-f", "lavfi", "-i", f"aevalsrc='0.5*sin(2*PI*{tom}*t)*lt(mod(t,1),0.25)':s=48000:d={s}"]
+        rodar(["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-", *som,
+               "-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p", "-c:v", "libx264", "-crf", "16", "-g", "48", "-bf", "2",
+               "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", *(["-c:a", "aac", "-b:a", "96k"] if som else []), str(S / f"{nome}.mp4")], quadros())
+
+
 S.mkdir(parents=True, exist_ok=True)
 if len(sys.argv) < 2 or sys.argv[1] == 'retrato':
     retrato()
@@ -108,3 +129,5 @@ if len(sys.argv) < 2 or sys.argv[1] == 'sons':
     sons()
 if len(sys.argv) < 2 or sys.argv[1] == 'curtos':
     curtos()
+if len(sys.argv) < 2 or sys.argv[1] == 'varios':
+    varios()

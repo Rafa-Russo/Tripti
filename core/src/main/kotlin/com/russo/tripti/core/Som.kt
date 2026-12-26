@@ -6,6 +6,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.tanh
@@ -109,6 +110,22 @@ object Som {
         }
 
         private companion object { const val ZEROS = 32.0 }
+    }
+
+    /**
+     * Repete o som até [total] quadros, uma volta a cada [volta], junto com a imagem que recomeça. O que faltar em uma volta
+     * é silêncio. Cada emenda desce e sobe em 5 ms, porque cortar a onda no meio faz um estalo.
+     */
+    fun repetir(x: ShortArray, canais: Int, volta: Int, total: Int, taxa: Int): ShortArray {
+        val cabe = min(x.size / canais, volta); val rampa = min(taxa / 200, cabe / 2)
+        val o = ShortArray(total * canais)
+        for (i in 0 until total) {
+            val p = i % volta; if (p >= cabe) continue
+            // o começo e o fim do slide ficam como estão
+            val g = if (p < rampa && i >= volta) p.toFloat() / rampa else if (cabe - 1 - p < rampa && i / volta < (total - 1) / volta) (cabe - 1 - p).toFloat() / rampa else 1f
+            for (k in 0 until canais) o[i * canais + k] = (x[p * canais + k] * g).roundToInt().toShort()
+        }
+        return o
     }
 
     fun para16(x: FloatArray) = ShortArray(x.size) { floor(x[it].coerceIn(-1f, 1f) * 32767.0 + 0.5).toInt().toShort() }

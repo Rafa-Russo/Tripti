@@ -16,75 +16,122 @@ import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import com.russo.tripti.core.Video
+import com.russo.tripti.core.VideoNoSlide
 import java.io.IOException
 import kotlin.math.max
 
 /**
- * Toca um vídeo por vez e entrega cada quadro como imagem, para a tela desenhar no lugar certo: atrás do texto,
+ * Toca os vídeos de um slide e entrega cada quadro como imagem, para a tela desenhar no lugar certo: atrás do texto,
  * dentro da Polaroid ou embaixo de outra foto. Nada roda quando não há vídeo tocando.
+ *
+ * Cada vídeo tem a própria thread. Como na exportação, o mais longo manda: quando ele recomeça, todos recomeçam.
  */
-class Tocador(private val ctx: Context, private val filmador: Filmador, private val aoFalhar: (Exception) -> Unit, private val aoMudar: () -> Unit) {
+class Tocador(private val ctx: Context, private val filmador: Filmador, private val aoFalhar: (e: Exception, outrosSeguem: Boolean) -> Unit, private val aoMudar: () -> Unit) {
     private val principal = Handler(Looper.getMainLooper())
-    private var linha: HandlerThread? = null
-    private var fio: Handler? = null
 
     // só na thread da tela
-    private var uri: String? = null
-    private var quadro: Bitmap? = null
-    private var vez = 0
+    private val abertos = LinkedHashMap<Long, Aberto>()
     var tocando = false; private set
-    var posicao = 0L; private set
+    /** Muda a cada pedido, para uma largada atrasada não valer depois de uma pausa. */
+    private var vez = 0
+    /** Avisa a largada em curso que um vídeo não falta mais: ficou pronto ou falhou. */
+    private var naoFalta: (Long) -> Unit = {}
 
-    // só na thread do vídeo
-    private var sessao: Sessao? = null
+    private inner class Aberto(val id: Long, val uri: String, val w: Int, val h: Int, val lado: Float) {
+        val linha = HandlerThread("video").apply { start() }
+        val fio = Handler(linha.looper)
+        var quadro: Bitmap? = null
+        var posicao = 0L
+        var fechado = false
+        @Volatile var aoRecomecar: (() -> Unit)? = null
+        // só na thread do vídeo
+        var sessao: Sessao? = null
 
-    fun aberto(u: String) = u == uri
+        fun pedir(acao: (Sessao) -> Unit) {
+            fio.post {
+                val s = sessao ?: try { Sessao(this).also { sessao = it } } catch (e: Exception) { falhou(this, e); return@post }
+                try { acao(s) } catch (e: Exception) { falhou(this, e) }
+            }
+        }
 
-    /** Quadro atual do vídeo, ou nulo se não é ele que está aberto. */
-    fun quadroDe(u: String): Bitmap? = if (u == uri) quadro else null
-
-    fun tocar(u: String, w: Int, h: Int, v: Video, som: Boolean = v.comSom) = pedir(u, w, h, true) { it.tocar(v, som) }
-
-    /** Para em um instante do vídeo, para escolher o corte vendo a imagem. */
-    fun mostrar(u: String, w: Int, h: Int, ms: Long) { posicao = ms; pedir(u, w, h, false) { it.mostrar(ms) } }
-
-    fun pausar() { if (!tocando) return; tocando = false; fio?.post { sessao?.pausar() }; aoMudar() }
-
-    /** Fecha o vídeo e libera tudo. */
-    fun parar() {
-        if (uri == null) return
-        uri = null; quadro = null; tocando = false; vez++
-        val l = linha; fio?.post { sessao?.close(); sessao = null; l?.quitSafely() }
-        linha = null; fio = null
-        aoMudar()
+        fun fechar() { fechado = true; quadro = null; aoRecomecar = null; fio.post { sessao?.close(); sessao = null; linha.quitSafely() } }
     }
 
-    /** De qualquer thread. Fecha o vídeo e avisa, a não ser que a pessoa já tenha ido para outro. */
-    private fun falhou(minha: Int, e: Exception) {
-        Log.w("Tripti", "o vídeo não tocou", e)
-        principal.post { if (minha == vez) { parar(); aoFalhar(e) } }
-    }
+    /** O arquivo conta junto com o [id]: ao trocar um vídeo por outro, o lugar no slide continua com o mesmo número. */
+    fun aberto(id: Long, uri: String) = abertos[id]?.uri == uri
 
-    private fun pedir(u: String, w: Int, h: Int, toca: Boolean, acao: (Sessao) -> Unit) {
-        if (u != uri) { parar(); uri = u }
-        tocando = toca
-        val f = fio ?: HandlerThread("video").apply { start() }.let { linha = it; Handler(it.looper).also { f -> fio = f } }
-        val minha = vez
-        f.post {
-            val s = sessao ?: try { Sessao(u, w, h, f, minha).also { sessao = it } } catch (e: Exception) { falhou(minha, e); return@post }
-            try { acao(s) } catch (e: Exception) { falhou(minha, e) }
+    /** Estão abertos exatamente estes vídeos? */
+    fun abertos(l: List<VideoNoSlide>) = l.size == abertos.size && l.all { aberto(it.id, it.uri) }
+
+    /** Quadro atual do vídeo, ou nulo se ele não está aberto. */
+    fun quadroDe(id: Long, uri: String): Bitmap? = if (aberto(id, uri)) abertos[id]?.quadro else null
+
+    fun posicaoDe(id: Long): Long = abertos[id]?.posicao ?: -1
+
+    /** Toca juntos os vídeos de um slide e fecha os que não estão na lista. */
+    fun tocar(l: List<VideoNoSlide>) {
+        manter(l)
+        tocando = l.isNotEmpty()
+        val minha = ++vez; val faltam = l.map { it.id }.toMutableSet(); var partiu = false
+        fun partir(ids: List<Long>) { if (minha == vez) ids.forEach { id -> abertos[id]?.let { a -> a.fio.post { a.sessao?.partir() } } } }
+        // todos se preparam e largam juntos; quem demorar demais entra depois, sem prender os outros
+        fun armou(id: Long) { faltam -= id; if (partiu) partir(listOf(id)) else if (faltam.isEmpty()) { partiu = true; partir(l.map { it.id }) } }
+        naoFalta = ::armou
+        if (l.size > 1) principal.postDelayed({ if (!partiu) { partiu = true; partir(l.map { it.id } - faltam) } }, LARGADA)
+        val longo = l.maxByOrNull { it.video.trecho }
+        for (v in l) {
+            val a = abertos.getValue(v.id)
+            // fechado, um vídeo não recebe mais pedidos: a thread dele já terminou
+            a.aoRecomecar = if (v === longo && l.size > 1) l.filter { it !== v }.mapNotNull { abertos[it.id] }.let { outros -> { outros.forEach { o -> o.fio.post { o.sessao?.recomecar() } } } } else null
+            a.pedir { it.armar(v.video, v.video.comSom) { principal.post { armou(v.id) } } }
         }
         aoMudar()
     }
 
-    private inner class Sessao(u: String, w: Int, h: Int, fio: Handler, private val minha: Int) {
-        private val k = minOf(1f, LADO / max(w, h).toFloat())
-        private val lw = max(2, (w * k).toInt()); private val lh = max(2, (h * k).toInt())
+    /** Para em um instante de um vídeo, para escolher o corte vendo a imagem. */
+    fun mostrar(v: VideoNoSlide, ms: Long) {
+        if (!aberto(v.id, v.uri)) manter(listOf(v))
+        tocando = false; vez++
+        abertos.forEach { (id, a) -> if (id != v.id) a.fio.post { a.sessao?.pausar() } }
+        abertos.getValue(v.id).let { it.posicao = ms; it.pedir { s -> s.mostrar(ms) } }
+        aoMudar()
+    }
+
+    fun pausar() { if (!tocando) return; tocando = false; vez++; abertos.values.forEach { a -> a.fio.post { a.sessao?.pausar() } }; aoMudar() }
+
+    /** Fecha tudo e libera a placa de vídeo. */
+    fun parar() {
+        if (abertos.isEmpty()) return
+        abertos.values.forEach { it.fechar() }; abertos.clear(); tocando = false; vez++
+        aoMudar()
+    }
+
+    private fun manter(l: List<VideoNoSlide>) {
+        abertos.values.filter { a -> l.none { it.id == a.id && it.uri == a.uri } }.forEach { it.fechar(); abertos -= it.id }
+        // vários na tela são menores, e quadros menores poupam memória e bateria
+        for (v in l) abertos.getOrPut(v.id) { Aberto(v.id, v.uri, v.largura, v.altura, if (l.size > 1) 960f else 1280f) }
+    }
+
+    /** De qualquer thread. Fecha o vídeo e avisa, a não ser que a pessoa já tenha ido para outro. */
+    private fun falhou(a: Aberto, e: Exception) {
+        Log.w("Tripti", "o vídeo não tocou", e)
+        principal.post {
+            if (a.fechado) return@post
+            a.fechar(); abertos -= a.id
+            if (abertos.isEmpty()) tocando = false
+            naoFalta(a.id) // os outros não esperam por ele
+            aoMudar(); aoFalhar(e, abertos.isNotEmpty())
+        }
+    }
+
+    private inner class Sessao(private val a: Aberto) {
+        private val k = minOf(1f, a.lado / max(a.w, a.h).toFloat())
+        private val lw = max(2, (a.w * k).toInt()); private val lh = max(2, (a.h * k).toInt())
         // antes de abrir a placa de vídeo aqui: a prova usa a mesma thread
-        private val acerto = if (filmador.comum(u)) filmador.prova.fazer().aoTocar else null
+        private val acerto = if (filmador.comum(a.uri)) filmador.prova.fazer().aoTocar else null
         private val leitor = ImageReader.newInstance(lw, lh, PixelFormat.RGBA_8888, 4, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
         private val vidro = try { Vidro(leitor.surface).also { it.aoTocar = acerto } } catch (e: Exception) { leitor.close(); throw e }
-        private val cor = filmador.corDe(u)
+        private val cor = filmador.corDe(a.uri)
         private val textura = SurfaceTexture(vidro.textura)
         private val saida = Surface(textura)
         private val player = MediaPlayer()
@@ -94,53 +141,63 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
         private var trecho: Video? = null
         private var buscando = false
         private var depois = -1L
+        private var aoBuscar: (() -> Unit)? = null
         private var desenhou = false
         /** O fim do vídeo chega atrasado: sem isto, quem pausasse bem no fim veria ele recomeçar. */
         private var querTocar = false
 
         init {
-            textura.setOnFrameAvailableListener({ desenhar() }, fio)
+            textura.setOnFrameAvailableListener({ desenhar() }, a.fio)
             player.setSurface(saida)
             player.setOnPreparedListener { pronto = true; pendente?.invoke(); pendente = null }
-            player.setOnCompletionListener { trecho?.let { t -> buscar(t.inicio); if (querTocar) player.start() } }
-            player.setOnSeekCompleteListener { buscando = false; if (depois >= 0) { val t = depois; depois = -1; buscar(t) } }
-            player.setOnErrorListener { _, a, b -> falhou(minha, IOException("player $a, $b")); true }
+            player.setOnCompletionListener { if (trecho != null) { voltar(); if (querTocar) player.start() } }
+            player.setOnSeekCompleteListener { buscando = false; if (depois >= 0) { val t = depois; depois = -1; buscar(t) } else { aoBuscar?.invoke(); aoBuscar = null } }
+            player.setOnErrorListener { _, x, y -> falhou(a, IOException("player $x, $y")); true }
             // o arquivo pode ter sido apagado: sem fechar aqui, cada tentativa deixaria a placa de vídeo e o player presos
-            try { player.setDataSource(ctx, Uri.parse(u)); player.prepareAsync() } catch (e: Exception) { close(); throw e }
-            fio.postDelayed({ if (sessao === this && !desenhou) falhou(minha, IOException("nenhuma imagem em ${ESPERA / 1000} s")) }, ESPERA)
+            try { player.setDataSource(ctx, Uri.parse(a.uri)); player.prepareAsync() } catch (e: Exception) { close(); throw e }
+            a.fio.postDelayed({ if (a.sessao === this && !desenhou) falhou(a, IOException("nenhuma imagem em ${ESPERA / 1000} s")) }, ESPERA)
         }
 
         private fun quandoPronto(f: () -> Unit) { if (pronto) f() else pendente = f }
 
-        fun tocar(v: Video, som: Boolean) = quandoPronto {
+        /** Vai para o começo do trecho, se não estiver no meio dele, e avisa quando dá para largar. */
+        fun armar(v: Video, som: Boolean, armou: () -> Unit) = quandoPronto {
             val mesmo = trecho?.inicio == v.inicio && player.currentPosition in v.inicio until v.fim
             trecho = v
             val volume = if (som) 1f else 0f; player.setVolume(volume, volume)
             depois = -1
             if (!mesmo) buscar(v.inicio)
-            querTocar = true; player.start()
+            if (buscando) aoBuscar = armou else armou()
         }
 
-        fun mostrar(ms: Long) = quandoPronto { trecho = null; querTocar = false; if (player.isPlaying) player.pause(); buscar(ms) }
+        fun partir() { if (trecho != null) { querTocar = true; player.start() } }
+
+        fun mostrar(ms: Long) = quandoPronto { trecho = null; querTocar = false; aoBuscar = null; if (player.isPlaying) player.pause(); buscar(ms) }
+
+        /** O trecho acabou: volta ao começo dele e, se este é o mais longo do slide, leva os outros junto. */
+        private fun voltar() { trecho?.let { buscar(it.inicio) }; if (querTocar) a.aoRecomecar?.invoke() }
+
+        /** O vídeo mais longo do slide recomeçou. */
+        fun recomecar() { if (pronto && querTocar) trecho?.let { buscar(it.inicio); if (!player.isPlaying) player.start() } }
 
         /** Uma busca por vez: enquanto o dedo anda, só a última posição interessa. */
         private fun buscar(ms: Long) { if (buscando) depois = ms else { buscando = true; player.seekTo(ms, MediaPlayer.SEEK_CLOSEST) } }
 
-        fun pausar() = quandoPronto { querTocar = false; if (player.isPlaying) player.pause() }
+        fun pausar() = quandoPronto { querTocar = false; aoBuscar = null; if (player.isPlaying) player.pause() }
 
         private fun desenhar() {
-            if (sessao !== this) return
+            if (a.sessao !== this) return
             textura.updateTexImage()
             val agora = if (pronto) player.currentPosition.toLong() else 0L
-            trecho?.let { if (player.isPlaying && !buscando && agora >= it.fim) buscar(it.inicio) }
-            try { vidro.simples(textura, lw, lh, cor); vidro.entregar(textura.timestamp) } catch (e: Exception) { falhou(minha, e); return }
+            trecho?.let { if (player.isPlaying && !buscando && agora >= it.fim) voltar() }
+            try { vidro.simples(textura, lw, lh, cor); vidro.entregar(textura.timestamp) } catch (e: Exception) { falhou(a, e); return }
             val i = leitor.acquireLatestImage() ?: return
             val b = i.hardwareBuffer?.let { h -> Bitmap.wrapHardwareBuffer(h, ColorSpace.get(ColorSpace.Named.SRGB)).also { h.close() } }
             usadas.addLast(i)
             // a tela ainda pode estar desenhando o quadro anterior, então ele só é devolvido depois
             while (usadas.size > 2) usadas.removeFirst().close()
             if (b != null) desenhou = true
-            if (b != null) principal.post { if (minha == vez) { quadro = b; if (tocando) posicao = agora; aoMudar() } }
+            if (b != null) principal.post { if (!a.fechado) { a.quadro = b; if (tocando) a.posicao = agora; aoMudar() } }
         }
 
         fun close() {
@@ -150,5 +207,5 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
         }
     }
 
-    private companion object { const val LADO = 1280f; const val ESPERA = 15_000L }
+    private companion object { const val ESPERA = 15_000L; const val LARGADA = 3_000L }
 }
