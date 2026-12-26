@@ -2,12 +2,15 @@ package com.russo.tripti
 
 import android.content.res.AssetManager
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
+import java.util.IdentityHashMap
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Cartoes
 import com.russo.tripti.core.Fonte
@@ -25,12 +28,34 @@ import kotlin.math.hypot
 open class PincelAndroid(assets: AssetManager) : Pincel {
     lateinit var canvas: Canvas
     private val forma = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val linha = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val papel = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val estampas = IdentityHashMap<IntArray, BitmapShader>()
+    private val caminho = Path()
     private val letra = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val fontes = Fonte.entries.associateWith { Typeface.createFromAsset(assets, "fontes/${it.arquivo}") }
 
     override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) {
         forma.color = cor
         canvas.drawRect(x, y, x + w, y + h, forma)
+    }
+
+    override fun traco(xy: FloatArray, espessura: Float, cor: Int, fechado: Boolean) {
+        if (xy.size < 4) return
+        caminho.reset()
+        caminho.moveTo(xy[0], xy[1])
+        var i = 2
+        while (i + 1 < xy.size) { caminho.lineTo(xy[i], xy[i + 1]); i += 2 }
+        if (fechado) caminho.close()
+        linha.color = cor; linha.strokeWidth = espessura
+        canvas.drawPath(caminho, linha)
+    }
+
+    override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {
+        papel.shader = estampas.getOrPut(pixels) {
+            BitmapShader(Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        }
+        canvas.drawRect(0f, 0f, largura, altura, papel)
     }
 
     override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) {

@@ -321,6 +321,8 @@ fun main() {
             val tela = object : Montador.Tela {
                 override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = agora.foto(pixels, x, y, w, h)
                 override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) = agora.retangulo(x, y, w, h, cor)
+                override fun traco(xy: FloatArray, espessura: Float, cor: Int, fechado: Boolean) = agora.traco(xy, espessura, cor, fechado)
+                override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) = agora.estampa(pixels, w, h, largura, altura)
                 override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) = agora.texto(s, x, base, fonte, tamanho, cor)
                 override fun largura(s: String, fonte: Fonte, tamanho: Float) = agora.largura(s, fonte, tamanho)
             }
@@ -477,6 +479,74 @@ fun main() {
             }, b, h)
         }
         "todos os estilos, lados e formatos"
+    }
+
+    teste("doodles do Passeio atravessam os cortes sem emenda") {
+        val passeio = Modelos.todos.first { it.id == "passeio" }
+        val fotos = listOf(FotoDoModelo("f0", foto.width, foto.height, cores = listOf(0xFFF3EDE4.toInt(), 0xFF1F2430.toInt())))
+        for (m in Modelos.todos) {
+            val p = m.montar(fotos, Formato.F34)
+            if (m.id == "passeio") exige(p.blocos.all { it.desenho == Desenho.PASSEIO }) { "Passeio sem desenho" }
+            else exige(p.blocos.all { it.desenho == null }) { "${m.id} não devia ter desenho" }
+        }
+        var mx = 0
+        val fundos = listOf(Papel.BRANCO to null, Papel.PRETO to null, Papel.BRANCO to 0xFFF3EDE4.toInt(), Papel.PRETO to 0xFF1F2430.toInt())
+        for (desenho in Desenho.entries) for (f in Formato.entries) for ((papel, cor) in fundos) {
+            val h = f.altura
+            val b = Bloco.liso(1, 3, papel, desenho).copy(cor = cor)
+            val inteiro = TelaJava(h, 0, largura = 3 * LARGURA).also { Cartoes.fundo(it, b, h) }.img
+            val slides = (0..2).map { k -> TelaJava(h, k * LARGURA).also { Montador.slide(b, k, h, fonte, 1, it) }.img }
+            var desenhados = 0
+            for (k in 0..2) for (y in 0 until h) for (x in 0 until LARGURA) {
+                val e = inteiro.getRGB(k * LARGURA + x, y); val o = slides[k].getRGB(x, y)
+                if (o != b.fundo) desenhados++
+                for (d in intArrayOf(0, 8, 16)) mx = maxOf(mx, abs((e shr d and 255) - (o shr d and 255)))
+            }
+            exige(desenhados > 10_000) { "pouco desenho ($desenho) em ${f.rotulo}: $desenhados px" }
+            // confere que o desenho de fato atravessa os dois cortes, nos espaços livres do modelo
+            for (corte in listOf(0, 1)) {
+                val cruzou = (0 until h).any { y -> slides[corte].getRGB(LARGURA - 1, y) != b.fundo && slides[corte + 1].getRGB(0, y) != b.fundo }
+                exige(cruzou) { "nenhum traço de $desenho cruzou o corte ${corte + 1} em ${f.rotulo}" }
+            }
+            // confere que há traço visível fora das fotos do Passeio
+            val p = passeio.montar(fotos, f).let { it.copy(blocos = listOf(it.blocos[0].copy(papel = papel, cor = cor, desenho = desenho))) }
+            val qs = p.soltas.map { Layout.quadro(p, it) }
+            val livres = (0 until h).sumOf { y -> (0 until 3 * LARGURA).count { x -> inteiro.getRGB(x, y) != b.fundo && qs.none { q -> x in q.x until q.x + q.w && y in q.y until q.y + q.h } } }
+            exige(livres > 10_000) { "traços de $desenho escondidos atrás das fotos em ${f.rotulo}: $livres px" }
+            // desligado volta a ser fundo liso
+            val desligado = TelaJava(h, 0).also { Cartoes.fundo(it, b.copy(desenho = null), h) }.img
+            exige(pixels(desligado).all { it == b.fundo }) { "desligado ainda desenhou" }
+        }
+        // bloco maior que 3 slides continua sem quebra na emenda
+        val longo = Bloco.liso(1, 5, Papel.BRANCO, Desenho.PASSEIO)
+        val h = Formato.F34.altura
+        val todo5 = TelaJava(h, 0, largura = 5 * LARGURA).also { Cartoes.fundo(it, longo, h) }.img
+        for (k in 0..4) {
+            val s = TelaJava(h, k * LARGURA).also { Montador.slide(longo, k, h, fonte, 1, it) }.img
+            for (y in 0 until h) for (x in 0 until LARGURA) for (d in intArrayOf(0, 8, 16))
+                mx = maxOf(mx, abs((todo5.getRGB(k * LARGURA + x, y) shr d and 255) - (s.getRGB(x, y) shr d and 255)))
+        }
+        exige(mx <= 1) { "emenda com diferença $mx" }
+        "3:4 e 4:5, claro e escuro, diferença máxima $mx"
+    }
+
+    teste("papéis de colagem atravessam os cortes sem emenda") {
+        var mx = 0
+        for (papel in Papel.entries.filter { it.textura }) for (f in Formato.entries) for (desenho in listOf(null, Desenho.PASSEIO)) {
+            val h = f.altura
+            val b = Bloco.liso(1, 3, papel, desenho)
+            val inteiro = TelaJava(h, 0, largura = 3 * LARGURA).also { Cartoes.fundo(it, b, h) }.img
+            val slides = (0..2).map { k -> TelaJava(h, k * LARGURA).also { Montador.slide(b, k, h, fonte, 1, it) }.img }
+            var mudados = 0
+            for (k in 0..2) for (y in 0 until h) for (x in 0 until LARGURA) {
+                val e = inteiro.getRGB(k * LARGURA + x, y); val o = slides[k].getRGB(x, y)
+                if (o != papel.cor) mudados++
+                for (d in intArrayOf(0, 8, 16)) mx = maxOf(mx, abs((e shr d and 255) - (o shr d and 255)))
+            }
+            exige(mudados > 10_000) { "${papel.rotulo} quase liso em ${f.rotulo}: $mudados px" }
+        }
+        exige(mx <= 1) { "emenda dos papéis com diferença $mx" }
+        "${Papel.entries.count { it.textura }} papéis, 3:4 e 4:5, diferença máxima $mx"
     }
 
     teste("tempo de um slide a partir de 24 MP") {
