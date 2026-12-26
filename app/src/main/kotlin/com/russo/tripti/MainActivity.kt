@@ -92,7 +92,7 @@ class MainActivity : Activity() {
         prefs = Preferencias(this)
         atualizador = Atualizador(this)
         filmador = Filmador(applicationContext)
-        tocador = Tocador(applicationContext, filmador) { mesa.invalidate(); passador.invalidate(); painel.andouOVideo() }
+        tocador = Tocador(applicationContext, filmador, ::naoTocou) { mesa.invalidate(); passador.invalidate(); painel.andouOVideo() }
         fotos = Fotos(contentResolver, filmador) { mesa.invalidate(); passador.invalidate(); if (aberto != null) painel.redesenhar() else inicio.redesenhar() }
         montarTela()
         fotos.aoTerCores = { if (aberto != null) painel.coresProntas() }
@@ -537,6 +537,7 @@ class MainActivity : Activity() {
             aoEscolher = ::escolher
             aoEscolherSolta = ::escolherSolta
             aoApagarSolta = ::apagarSolta
+            aoTocar = { acoesDoPainel.tocar() }
             aoMudar = ::enquadrar
         }
         passador = Passador(this, pintor).apply { visibility = View.GONE; aoPousar = ::tocarNaPrevia }
@@ -688,6 +689,8 @@ class MainActivity : Activity() {
         aviso.setTextColor(if (alerta) COR_FILME else branco)
         if (aviso.text.toString() != s) aviso.text = s
     }
+
+    private fun naoTocou(e: Exception) = avisar("Este vídeo não tocou aqui, mas ainda pode ser exportado." + if (packageName.endsWith(".teste")) " Motivo: ${e.message ?: e.javaClass.simpleName}" else "")
 
     private fun avisar(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 

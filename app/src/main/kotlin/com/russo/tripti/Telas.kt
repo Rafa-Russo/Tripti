@@ -18,7 +18,9 @@ import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
 import com.russo.tripti.core.Projeto
+import com.russo.tripti.core.Ret
 import com.russo.tripti.core.Solta
+import com.russo.tripti.core.Video
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -44,6 +46,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     var aoEscolher: (Int) -> Unit = {}
     var aoEscolherSolta: (Long) -> Unit = {}
     var aoApagarSolta: (Long) -> Unit = {}
+    /** Toca ou pausa o vídeo escolhido. */
+    var aoTocar: () -> Unit = {}
     /** Ligado, os gestos na foto solta mexem na foto dentro do quadro, e não no quadro. */
     var dentroDoQuadro = false
         set(v) { field = v; invalidate() }
@@ -196,6 +200,10 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         return projeto.blocos.indices.firstOrNull { val a = inicio(it) - rolagem; x >= a && x <= a + largura(projeto.blocos[it]) } ?: -1
     }
 
+    /** Tocar no triângulo começa o vídeo, e tocar em um vídeo que está passando pausa. [ini] é o começo do bloco, em pixels da tela. */
+    private fun pedeVideo(uri: String, v: Video?, q: Ret, ini: Float, e: MotionEvent) =
+        v != null && (pintor.tocando(uri) || pintor.noSelo(q, (e.x + rolagem - ini) / escala, (e.y - topo()) / escala, escala))
+
     private val rolarNaBorda = object : Runnable {
         override fun run() {
             val s = projeto.soltas.firstOrNull { it.id == solta }
@@ -257,11 +265,20 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             if (noLixo(e.x, e.y)) { tocouFoto = true; solta?.let(aoApagarSolta); return true }
-            soltaEm(e.x, e.y)?.let { tocouFoto = true; if (it.id != solta) aoEscolherSolta(it.id); return true }
+            soltaEm(e.x, e.y)?.let {
+                tocouFoto = true
+                val video = pedeVideo(it.uri, it.video, Layout.quadro(projeto, it), 0f, e)
+                if (it.id != solta) aoEscolherSolta(it.id)
+                if (video) aoTocar()
+                return true
+            }
             val i = em(e.x, e.y)
             if (i < 0) return true
             tocouFoto = true
-            if (i != escolhido || solta != null) aoEscolher(i) else centralizar(animar = true)
+            val b = projeto.blocos[i]
+            val video = pedeVideo(b.uri, b.video, Layout.quadro(b, projeto.formato.altura), inicio(i), e)
+            if (i != escolhido || solta != null) aoEscolher(i) else if (!video) centralizar(animar = true)
+            if (video) aoTocar()
             return true
         }
 

@@ -13,15 +13,17 @@ import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.util.Log
 import android.view.Surface
 import com.russo.tripti.core.Video
+import java.io.IOException
 import kotlin.math.max
 
 /**
  * Toca um vídeo por vez e entrega cada quadro como imagem, para a tela desenhar no lugar certo: atrás do texto,
  * dentro da Polaroid ou embaixo de outra foto. Nada roda quando não há vídeo tocando.
  */
-class Tocador(private val ctx: Context, private val filmador: Filmador, private val aoMudar: () -> Unit) {
+class Tocador(private val ctx: Context, private val filmador: Filmador, private val aoFalhar: (Exception) -> Unit, private val aoMudar: () -> Unit) {
     private val principal = Handler(Looper.getMainLooper())
     private var linha: HandlerThread? = null
     private var fio: Handler? = null
@@ -57,14 +59,20 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
         aoMudar()
     }
 
+    /** De qualquer thread. Fecha o vídeo e avisa, a não ser que a pessoa já tenha ido para outro. */
+    private fun falhou(minha: Int, e: Exception) {
+        Log.w("Tripti", "o vídeo não tocou", e)
+        principal.post { if (minha == vez) { parar(); aoFalhar(e) } }
+    }
+
     private fun pedir(u: String, w: Int, h: Int, toca: Boolean, acao: (Sessao) -> Unit) {
         if (u != uri) { parar(); uri = u }
         tocando = toca
         val f = fio ?: HandlerThread("video").apply { start() }.let { linha = it; Handler(it.looper).also { f -> fio = f } }
         val minha = vez
         f.post {
-            val s = sessao ?: try { Sessao(u, w, h, f, minha).also { sessao = it } } catch (_: Exception) { principal.post { if (minha == vez) parar() }; return@post }
-            runCatching { acao(s) }
+            val s = sessao ?: try { Sessao(u, w, h, f, minha).also { sessao = it } } catch (e: Exception) { falhou(minha, e); return@post }
+            try { acao(s) } catch (e: Exception) { falhou(minha, e) }
         }
         aoMudar()
     }
@@ -86,6 +94,7 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
         private var trecho: Video? = null
         private var buscando = false
         private var depois = -1L
+        private var desenhou = false
 
         init {
             textura.setOnFrameAvailableListener({ desenhar() }, fio)
@@ -93,9 +102,10 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
             player.setOnPreparedListener { pronto = true; pendente?.invoke(); pendente = null }
             player.setOnCompletionListener { trecho?.let { t -> buscar(t.inicio); player.start() } }
             player.setOnSeekCompleteListener { buscando = false; if (depois >= 0) { val t = depois; depois = -1; buscar(t) } }
-            player.setOnErrorListener { _, _, _ -> principal.post { if (minha == vez) parar() }; true }
+            player.setOnErrorListener { _, a, b -> falhou(minha, IOException("player $a, $b")); true }
             // o arquivo pode ter sido apagado: sem fechar aqui, cada tentativa deixaria a placa de vídeo e o player presos
             try { player.setDataSource(ctx, Uri.parse(u)); player.prepareAsync() } catch (e: Exception) { close(); throw e }
+            fio.postDelayed({ if (sessao === this && !desenhou) falhou(minha, IOException("nenhuma imagem em ${ESPERA / 1000} s")) }, ESPERA)
         }
 
         private fun quandoPronto(f: () -> Unit) { if (pronto) f() else pendente = f }
@@ -121,12 +131,13 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
             textura.updateTexImage()
             val agora = if (pronto) player.currentPosition.toLong() else 0L
             trecho?.let { if (player.isPlaying && !buscando && agora >= it.fim) buscar(it.inicio) }
-            try { vidro.simples(textura, lw, lh, cor); vidro.entregar(textura.timestamp) } catch (_: Exception) { principal.post { if (minha == vez) parar() }; return }
+            try { vidro.simples(textura, lw, lh, cor); vidro.entregar(textura.timestamp) } catch (e: Exception) { falhou(minha, e); return }
             val i = leitor.acquireLatestImage() ?: return
             val b = i.hardwareBuffer?.let { h -> Bitmap.wrapHardwareBuffer(h, ColorSpace.get(ColorSpace.Named.SRGB)).also { h.close() } }
             usadas.addLast(i)
             // a tela ainda pode estar desenhando o quadro anterior, então ele só é devolvido depois
             while (usadas.size > 2) usadas.removeFirst().close()
+            if (b != null) desenhou = true
             if (b != null) principal.post { if (minha == vez) { quadro = b; if (tocando) posicao = agora; aoMudar() } }
         }
 
@@ -137,5 +148,5 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
         }
     }
 
-    private companion object { const val LADO = 1280f }
+    private companion object { const val LADO = 1280f; const val ESPERA = 15_000L }
 }

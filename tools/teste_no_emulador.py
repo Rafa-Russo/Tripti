@@ -307,12 +307,21 @@ def exportar_slides(quantos, pasta, limpar=True):
     return l
 
 
+def tocar_no_triangulo(x, y, nome):
+    """O triângulo desenhado em cima do vídeo começa a tocar, e um toque no meio do vídeo pausa. Posições vistas nas capturas."""
+    adb("shell", "input", "tap", str(x), str(y)); time.sleep(4); captura(nome)
+    antes = mesa(); time.sleep(1); assert mesa() != antes, f"{nome}: o triângulo não tocou o vídeo"
+    adb("shell", "input", "tap", "540", "1000"); time.sleep(2)
+    antes = mesa(); time.sleep(1); assert mesa() == antes, f"{nome}: tocar no vídeo não pausou"
+
+
 def videos():
     """Vídeo por cima e vídeo em um slide: corta, toca, mistura com foto que atravessa e exporta. O conteúdo é conferido por conferir_video.py."""
     por_na_galeria(VIDEOS / "hdr.mp4", "/sdcard/Movies/hdr.mp4"); por_na_galeria(VIDEOS / "retrato.mp4", "/sdcard/Movies/retrato.mp4")
     tocar("^Novo$"); tocar("^Slide vazio"); esperar("^Slide vazio 1, 3 slides$")
     tocar("^Adicionar$"); tocar("^Foto ou vídeo por cima"); escolher_video(0)
     esperar("^Aba Vídeo$"); time.sleep(4); captura("v1-por-cima")
+    tocar_no_triangulo(408, 1248, "v1b-triangulo")
     # corta um pedaço do começo e confere que o resto não mudou
     a = list(map(int, re.findall(r"\d+", esperar("^Corte do vídeo, de 0:00,0 a 0:05,0$").get("bounds")))); y = (a[1] + a[3]) // 2
     arrastar(a[0] + 72, y, a[0] + 72 + 300, y, 1200); time.sleep(2); captura("v2-cortou")
@@ -323,7 +332,8 @@ def videos():
     assert exportar_slides(3, "video-por-cima") == ["01.jpg", "02.mp4", "03.jpg"]
     # slide de vídeo com uma foto entrando pelo corte
     tocar("^Slide vazio 1"); tocar("^Adicionar$"); tocar("^Slide com foto ou vídeo"); escolher_video(0)
-    esperar("^Vídeo 2, 1 slide$"); tocar("^Aba Estilo$"); time.sleep(2); captura("v4-estilos"); tocar("^Estilo Cheia$")
+    esperar("^Vídeo 2, 1 slide$"); tocar("^Aba Estilo$"); time.sleep(2); captura("v4-estilos"); tocar("^Estilo Cheia$"); time.sleep(4)
+    tocar_no_triangulo(202, 1437, "v4b-triangulo")
     tocar("^Adicionar$"); tocar("^Foto ou vídeo por cima"); escolher_no_seletor(1); captura("v5-emenda")
     tocar("^Prévia$"); time.sleep(3); captura("v6-previa"); antes = mesa(); time.sleep(1); assert mesa() != antes, "a prévia não tocou"
     tocar("^Voltar a editar$")

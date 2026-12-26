@@ -19,6 +19,7 @@ import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Recorte
 import com.russo.tripti.core.Ret
 import com.russo.tripti.core.Video
+import kotlin.math.hypot
 
 /** Desenha no Canvas do Android as mesmas formas que os testes desenham no computador. */
 open class PincelAndroid(assets: AssetManager) : Pincel {
@@ -107,9 +108,19 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         c.restore()
     }
 
+    fun tocando(uri: String) = tocador.tocando && tocador.aberto(uri)
+
+    private fun raioDoSelo(q: Ret, escala: Float) = minOf(13 * dp / escala, minOf(q.w, q.h) * 0.2f)
+
+    /** O dedo está no triângulo? A área é maior que o desenho, para ser fácil de acertar. [px] e [py] em pixels finais. */
+    fun noSelo(q: Ret, px: Float, py: Float, escala: Float): Boolean {
+        val r = raioDoSelo(q, escala)
+        return hypot(px - (q.x + r * 1.5f), py - (q.y + q.h - r * 1.5f)) <= maxOf(r, 26 * dp / escala)
+    }
+
     /** Triângulo no canto de um vídeo parado, sempre do mesmo tamanho na tela. */
     private fun selo(c: Canvas, q: Ret, escala: Float) {
-        val r = minOf(13 * dp / escala, minOf(q.w, q.h) * 0.2f); val x = q.x + r * 1.5f; val y = q.y + q.h - r * 1.5f
+        val r = raioDoSelo(q, escala); val x = q.x + r * 1.5f; val y = q.y + q.h - r * 1.5f
         tinta.color = 0x99000000.toInt(); c.drawCircle(x, y, r, tinta)
         tinta.color = -1
         triangulo.reset(); triangulo.moveTo(x - r * .3f, y - r * .48f); triangulo.lineTo(x + r * .52f, y); triangulo.lineTo(x - r * .3f, y + r * .48f); triangulo.close()
