@@ -72,7 +72,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
     private val origem = Rect()
     private val destino = RectF()
 
-    fun bloco(c: Canvas, b: Bloco, altura: Int, x: Float, y: Float, escala: Float, leve: Boolean = false) {
+    fun bloco(c: Canvas, b: Bloco, altura: Int, x: Float, y: Float, escala: Float, leve: Boolean = false, comSelo: Boolean = true) {
         c.save()
         c.translate(x, y)
         c.scale(escala, escala)
@@ -81,7 +81,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         Cartoes.fundo(pincel, b, altura)
         if (b.liso) { c.restore(); return }
         val q = Layout.quadro(b, altura)
-        foto(c, b.uri, b.video, Layout.recorte(b, altura), b.fotoW, b.fotoH, q, leve, escala)
+        foto(c, b.uri, b.video, Layout.recorte(b, altura), b.fotoW, b.fotoH, q, leve, escala, comSelo)
         Cartoes.frente(pincel, b, altura)
         c.restore()
     }
@@ -133,7 +133,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         c.drawPath(triangulo, tinta)
     }
 
-    private fun foto(c: Canvas, arquivo: String, video: Video?, r: Recorte, fotoW: Int, fotoH: Int, q: Ret, leve: Boolean, escala: Float) {
+    private fun foto(c: Canvas, arquivo: String, video: Video?, r: Recorte, fotoW: Int, fotoH: Int, q: Ret, leve: Boolean, escala: Float, comSelo: Boolean = true) {
         val uri = Fotos.capa(arquivo, video)
         if (uri.startsWith(Exemplo.PREFIXO)) { exemplo.desenhar(c, uri, q); return }
         val vivo = if (video != null && !leve) tocador.quadroDe(arquivo) else null
@@ -145,7 +145,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
             destino.set(q.x.toFloat(), q.y.toFloat(), (q.x + q.w).toFloat(), (q.y + q.h).toFloat())
             c.drawBitmap(previa, origem, destino, filtro)
             val toca = !leve && tocando(arquivo)
-            if (video != null && (!toca || mostraPausa)) selo(c, q, escala, toca)
+            if (video != null && comSelo && (!toca || mostraPausa)) selo(c, q, escala, toca)
         } else {
             pincel.retangulo(q.x.toFloat(), q.y.toFloat(), q.w.toFloat(), q.h.toFloat(), 0xFF4A4A4A.toInt())
             val s = if (fotos.falhou(uri)) (if (video == null) "Foto não encontrada" else "Vídeo não encontrado") else if (video == null) "Abrindo a foto" else "Abrindo o vídeo"

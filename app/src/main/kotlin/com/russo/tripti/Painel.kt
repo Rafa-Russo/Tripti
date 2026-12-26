@@ -32,7 +32,7 @@ import kotlin.math.min
 
 /** Um bloco em miniatura, desenhado como vai sair. Serve para a fila de fotos e para mostrar cada estilo com a própria foto. */
 @SuppressLint("ViewConstructor")
-class MiniBloco(ctx: Context, private val pintor: PintorDePrevia, private val b: Bloco, private val altura: Int, private val marcado: Boolean, raio: Float, private val comLixo: Boolean = false) : View(ctx) {
+class MiniBloco(ctx: Context, private val pintor: PintorDePrevia, private val b: Bloco, private val altura: Int, private val marcado: Boolean, raio: Float, private val comLixo: Boolean = false, private val comSelo: Boolean = true) : View(ctx) {
     private val dp = resources.displayMetrics.density
     private val r = raio * dp
     private val borda = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * dp; color = COR_FILME }
@@ -47,7 +47,7 @@ class MiniBloco(ctx: Context, private val pintor: PintorDePrevia, private val b:
     override fun onDraw(c: Canvas) {
         // cobre a área toda e centraliza, porque a miniatura de um bloco comprido é mais curta que ele
         val e = maxOf(height / altura.toFloat(), width / (b.slides * LARGURA).toFloat())
-        pintor.bloco(c, b, altura, (width - b.slides * LARGURA * e) / 2, (height - altura * e) / 2, e, leve = true)
+        pintor.bloco(c, b, altura, (width - b.slides * LARGURA * e) / 2, (height - altura * e) / 2, e, leve = true, comSelo = comSelo)
         lixo?.let {
             c.drawColor(0xB3000000.toInt())
             val m = (12 * dp).toInt(); it.setBounds(width / 2 - m, height / 2 - m, width / 2 + m, height / 2 + m); it.draw(c)
@@ -229,7 +229,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             l.addView(p.coluna().apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 contentDescription = "Estilo ${e.rotulo}"; isSelected = m
-                addView(MiniBloco(context, pintor, b.copy(estilo = e, slides = 1), projeto.formato.altura, m, 9f), LayoutParams(w, w * projeto.formato.altura / LARGURA))
+                addView(MiniBloco(context, pintor, b.copy(estilo = e, slides = 1), projeto.formato.altura, m, 9f, comSelo = false), LayoutParams(w, w * projeto.formato.altura / LARGURA))
                 addView(p.texto(e.rotulo, 12.5f, if (m) COR_FILME else 0xFFC4C4C4.toInt()).apply { gravity = Gravity.CENTER; setPadding(0, p.dp(4), 0, 0) })
                 setOnClickListener { acoes.mudarBloco { it.copy(estilo = e) } }
             }, LayoutParams(-2, -2).apply { marginEnd = p.dp(9) })

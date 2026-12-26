@@ -353,7 +353,6 @@ class MainActivity : Activity() {
 
     private fun reordenar(de: Int, para: Int) {
         if (de !in projeto.blocos.indices || para !in projeto.blocos.indices) return
-        aprendeu(DICA_ORDEM)
         solta = null
         mudar(projeto.comBlocos(projeto.blocos.toMutableList().also { it.add(para, it.removeAt(de)) }), para)
     }
@@ -679,7 +678,6 @@ class MainActivity : Activity() {
         }, true)
         else if (b.video == null && b.slides > 1 && emenda.any { it > projeto.inicio(escolhido) && it < projeto.inicio(escolhido) + b.slides }) dizer(PULO, false)
         else if (!dicas.getBoolean(DICA_FOTO, false)) dica(DICA_FOTO, "Arraste a foto para enquadrar e o fundo cinza para passar.")
-        else if (projeto.blocos.size > 1) dica(DICA_ORDEM, "Na fila de baixo, segure uma foto e arraste para mudar a ordem.")
         else dizer(null, false)
     }
 
@@ -699,7 +697,6 @@ class MainActivity : Activity() {
         const val PULO = "Esta foto entra em um slide com vídeo. No Instagram, ela dá um pulo até o vídeo carregar."
         const val DICA_FOTO = "enquadrar"
         const val DICA_SOLTA = "mover"
-        const val DICA_ORDEM = "ordem"
         const val MAX_SOLTAS = 30
         const val ABERTO = "aberto"
         const val DESTINO = "destino"
