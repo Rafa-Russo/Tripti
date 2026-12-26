@@ -363,6 +363,12 @@ object Layout {
         return (if (kotlin.math.abs(x - cx) <= alcance) x else cx) to (if (kotlin.math.abs(y - cy) <= alcance) y else cy)
     }
 
+    /** Nome do lugar em que o ímã prendeu o centro na horizontal, para a linha-guia dizer o que está alinhado. */
+    fun guia(p: Projeto, x: Double): String {
+        val meios = Math.round(x / (LARGURA / 2.0)).toInt()
+        return if (meios % 2 != 0) "Meio do slide" else if (meios in 1 until p.slides * 2) "Corte" else "Borda"
+    }
+
     /** Lugares para vários vídeos em um slide, inteiros e sem um cobrir o outro: dois deitados ficam empilhados e o resto, em duas colunas. */
     fun grade(formas: List<Double>, altura: Int): List<Ret> {
         val margem = 48; val vao = 24

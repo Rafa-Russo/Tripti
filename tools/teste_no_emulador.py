@@ -204,6 +204,10 @@ def soltas():
     for p in l[:-3]:
         p.unlink()
     antes = mesa()
+    # com o dedo ainda na tela, o ímã mostra a linha-guia e o nome dela
+    for acao, x in (("DOWN", 540), ("MOVE", 700), ("MOVE", 544)):
+        adb("shell", "input", "motionevent", acao, str(x), "700"); time.sleep(0.5)
+    captura("s2b-guia"); adb("shell", "input", "motionevent", "UP", "544", "700"); time.sleep(1.5); tocar("^Desfazer$"); time.sleep(1)
     # segurar perto da borda leva a foto para o slide vizinho
     arrastar(540, 700, 40, 760, 3500); captura("s3-borda-da-tela")
     assert mesa() != antes, "a foto não andou"

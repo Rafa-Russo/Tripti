@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -64,6 +65,11 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     private val borda = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * dp; color = COR_FILME }
     private val corte = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * dp; color = 0xFFFFFFFF.toInt(); pathEffect = DashPathEffect(floatArrayOf(6 * dp, 6 * dp), 0f) }
     private val corteSombra = Paint(corte).apply { color = 0xFF000000.toInt(); pathEffect = DashPathEffect(floatArrayOf(6 * dp, 6 * dp), 6 * dp) }
+    // amarelo com contorno escuro: aparece sobre qualquer foto ou papel
+    private val guia = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2 * dp; color = COR_FILME }
+    private val guiaSombra = Paint(guia).apply { strokeWidth = 4 * dp; color = 0xB3000000.toInt() }
+    private val etiqueta = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COR_FILME }
+    private val letra = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt(); textSize = 12 * dp; textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
     private var enquadrando = false
     private var mexeu = false
     private var rolou = false
@@ -166,12 +172,28 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             val r = naTela(s)
             c.drawRoundRect(r.left - m, r.top - m, r.right + m, r.bottom + m, 5 * dp, 5 * dp, borda)
             if (!mexeu && !dentroDoQuadro) desenharLixo(c, r)
-            if (mexeu && ima.first) c.drawLine(r.centerX(), y, r.centerX(), y + h, borda)
-            if (mexeu && ima.second) c.drawLine(max(0f, -rolagem), r.centerY(), min(width.toFloat(), total() - rolagem), r.centerY(), borda)
+            if (mexeu) desenharGuias(c, r, y, h)
         } else projeto.blocos.getOrNull(escolhido)?.let { b ->
             val x = inicio(escolhido) - rolagem
             c.drawRoundRect(x - m, y - m, x + largura(b) + m, y + h + m, 5 * dp, 5 * dp, borda)
         }
+    }
+
+    /** Enquanto o dedo arrasta, mostra onde o ímã prendeu a foto. O nome fica na ponta da linha, longe do dedo. */
+    private fun desenharGuias(c: Canvas, r: RectF, y: Float, h: Float) {
+        val x = r.centerX(); val m = r.centerY()
+        val a = max(0f, -rolagem); val b = min(width.toFloat(), total() - rolagem)
+        for (p in arrayOf(guiaSombra, guia)) {
+            if (ima.first) c.drawLine(x, y, x, y + h, p)
+            if (ima.second) c.drawLine(a, m, b, m, p)
+        }
+        fun nome(s: String, cx: Float, cy: Float) {
+            val l = letra.measureText(s) / 2 + 8 * dp; val px = cx.coerceIn(l + 4 * dp, max(l + 4 * dp, width - l - 4 * dp))
+            c.drawRoundRect(px - l, cy - 11 * dp, px + l, cy + 11 * dp, 11 * dp, 11 * dp, etiqueta)
+            c.drawText(s, px, cy - (letra.ascent() + letra.descent()) / 2, letra)
+        }
+        if (ima.first) nome(Layout.guia(projeto, ((x + rolagem) / escala).toDouble()), x, y + 16 * dp)
+        if (ima.second) nome("Meio da altura", a, m)
     }
 
     private fun naTela(s: Solta): RectF {

@@ -280,6 +280,7 @@ fun main() {
         p.comBlocos(listOf(a, c)).let { exige(it.centro(it.soltas[0]) == 2500.0 && it.soltas[0].ancora == 3L) { "mudou de lugar ao remover o bloco" } }
         exige(p.comBlocos(emptyList()).soltas.isEmpty()) { "sobrou foto sem bloco" }
         exige(Layout.ima(p, 1085.0, 725.0, 10.0) == (1080.0 to 720.0) && Layout.ima(p, 1200.0, 600.0, 10.0) == (1200.0 to 600.0)) { "ímã" }
+        exige((0..2 * p.slides).map { Layout.guia(p, it * 540.0) } == listOf("Borda") + (1 until 2 * p.slides).map { if (it % 2 == 1) "Meio do slide" else "Corte" } + "Borda") { "nome da linha-guia" }
         val rnd = Random(8); var q = p
         repeat(20000) {
             q = when (rnd.nextInt(4)) {

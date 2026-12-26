@@ -47,7 +47,7 @@ Os exemplos usam ilustrações e vídeos de teste no lugar de fotos e vídeos de
 2. Arraste o fundo cinza para passar pelas fotos. Na foto escolhida, arraste para enquadrar e use dois dedos para o zoom.
 3. Nas abas de baixo, escolha o estilo, o fundo (material e cor), o desenho de fundo em slides vazios, os dados da câmera e quantos slides a foto ocupa.
 4. Na fila de fotos, segure e arraste para mudar a ordem. Um toque mostra a lixeira e o segundo apaga.
-5. Para uma foto ou vídeo menor por cima, toque no **+** e em **Foto ou vídeo por cima**. Arraste para mover e use dois dedos para o tamanho.
+5. Para uma foto ou vídeo menor por cima, toque no **+** e em **Foto ou vídeo por cima**. Arraste para mover e use dois dedos para o tamanho. Uma linha amarela avisa quando ela está no meio do slide, na altura do meio ou bem no corte.
 6. Em um vídeo, a aba **Vídeo** corta o começo e o fim, toca o trecho e liga ou desliga o som. O botão em cima do vídeo também toca e pausa. Com mais de um vídeo no slide, todos tocam juntos e só um fica com som.
 7. Confira em **Prévia** e toque em **Exportar**.
 
