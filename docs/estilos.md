@@ -51,10 +51,14 @@ O teste "modelo abre vazio e é preenchido um a um" confere tudo isso em todos o
 `Cores.daFoto` agrupa os pixels de uma miniatura em OKLab, um espaço de cor em que distância acompanha o que o olho vê, e devolve até seis fundos.
 O texto sobre a cor escolhida fica claro ou escuro conforme o contraste.
 
-## Papéis de colagem
+## Material e cor
 
-Além dos fundos lisos (Branco, Preto e Cinza), `Papel` (`Modelo.kt`) oferece seis papéis com textura (`textura = true`): Kraft, Creme, Linho, Pontos, Grade e Cartolina.
+O fundo tem um material e uma cor, escolhidos em separado. Em `Papel` (`Modelo.kt`), Branco, Preto e Cinza são lisos, e os outros são materiais com textura: Cartolina, Algodão, Linho, Pontos, Grade e Kraft.
+`Bloco.comMaterial` e `Bloco.comCor` trocam um sem mexer no outro. O kraft não aceita cor (`tinge = false`), porque tingido deixa de parecer kraft; a cor escolhida fica guardada e volta com outro material.
+
 As texturas ficam em `Papeis.kt`, sintetizadas em código puro em ladrilhos periódicos de 540 × 540 px, gerados uma vez e repetidos via `Pincel.estampa`. Como 540 divide 1080 e 45 divide 540, 1080, 1440 e 1350, os padrões encaixam sem emenda nos cortes.
+Para tingir, o app soma o relevo do material à cor pedida, sem gerar tudo de novo. Os pontos e as linhas ficam claros ou escuros conforme o contraste. Até oito ladrilhos tingidos ficam guardados.
+As cores prontas ficam em `Cartela`, em `Cores.kt`.
 
 O teste "papéis de colagem atravessam os cortes sem emenda" confere todos os seis papéis nos dois formatos.
 

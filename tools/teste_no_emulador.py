@@ -244,6 +244,13 @@ def modelos():
     inteiro(); tocar("^Aba Espaços$"); tocar("^Escolher várias$"); escolher_no_seletor(3); inteiro(); captura("m2d-falta-um")
     assert achar("^Falta 1 espaço") is not None, "deveria faltar um espaço"
     tocar("^Aba Fundo$"); esperar("^Escuro$", 20); captura("m3-cores"); tocar("^Escuro$"); captura("m4-escuro")
+    # material e cor combinam, e a lista de cores fica onde estava
+    antes = mesa(); tocar("^Material Cartolina$"); time.sleep(2); captura("m4b-cartolina-escura"); assert mesa() != antes, "a cartolina não apareceu"
+    y = centro(achar("^Escuro$"))[1]; arrastar(950, y, 100, y, 500); arrastar(950, y, 100, y, 500); arrastar(950, y, 100, y, 500); time.sleep(1)
+    x = centro(esperar("^Vinho$"))[0]; antes = mesa(); tocar("^Vinho$"); time.sleep(1); captura("m4c-cartolina-vinho")
+    assert mesa() != antes, "a cor não mudou"; assert achar("^Vinho$") is not None and abs(centro(achar("^Vinho$"))[0] - x) < 6, "a lista de cores saiu do lugar"
+    tocar("^Material Linho$"); time.sleep(1); assert abs(centro(achar("^Vinho$"))[0] - x) < 6, "trocar de material moveu a lista de cores"; captura("m4d-linho-vinho")
+    tocar("^Material Kraft$"); time.sleep(1); captura("m4e-kraft"); assert achar("^O Kraft tem a cor dele") is not None and achar("^Vinho$") is None, "o kraft aceitou cor"
     adb("shell", "input", "tap", "679", "978"); esperar("^Aba Foto$"); tocar("^Aba Foto$"); captura("m5-foto")
     antes = mesa(); tocar("^Enquadrar$"); captura("m6-enquadrar"); arrastar(540, 850, 640, 1000, 700); captura("m6b-enquadrou")
     assert mesa() != antes, "enquadrar não mexeu na foto"
