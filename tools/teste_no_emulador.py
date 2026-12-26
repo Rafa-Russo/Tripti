@@ -308,11 +308,12 @@ def exportar_slides(quantos, pasta, limpar=True):
 
 
 def tocar_no_triangulo(x, y, nome):
-    """O triângulo desenhado em cima do vídeo começa a tocar, e um toque no meio do vídeo pausa. Posições vistas nas capturas."""
-    adb("shell", "input", "tap", str(x), str(y)); time.sleep(4); captura(nome)
-    antes = mesa(); time.sleep(1); assert mesa() != antes, f"{nome}: o triângulo não tocou o vídeo"
-    adb("shell", "input", "tap", "540", "1000"); time.sleep(2)
-    antes = mesa(); time.sleep(1); assert mesa() == antes, f"{nome}: tocar no vídeo não pausou"
+    """O botão desenhado em cima do vídeo toca e pausa, e um toque no meio do vídeo passando também pausa. Posições vistas nas capturas."""
+    for px, py in ((x, y), (540, 1000)):
+        adb("shell", "input", "tap", str(x), str(y)); time.sleep(4); captura(nome)
+        antes = mesa(); time.sleep(1); assert mesa() != antes, f"{nome}: o botão não tocou o vídeo"
+        adb("shell", "input", "tap", str(px), str(py)); time.sleep(2)
+        antes = mesa(); time.sleep(1); assert mesa() == antes, f"{nome}: tocar em {px}, {py} não pausou"
 
 
 def videos():

@@ -149,7 +149,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     override fun onDraw(c: Canvas) {
         c.drawColor(COR_MESA)
         val h = projeto.formato.altura * escala; val y = topo()
-        pintor.carrossel(c, projeto, -rolagem, y, escala, width.toFloat())
+        pintor.carrossel(c, projeto, -rolagem, y, escala, width.toFloat(), pausa = true)
         for (k in 1 until projeto.slides) {
             val cx = k * LARGURA * escala - rolagem
             if (cx < 0 || cx > width) continue
@@ -200,7 +200,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         return projeto.blocos.indices.firstOrNull { val a = inicio(it) - rolagem; x >= a && x <= a + largura(projeto.blocos[it]) } ?: -1
     }
 
-    /** Tocar no triângulo começa o vídeo, e tocar em um vídeo que está passando pausa. [ini] é o começo do bloco, em pixels da tela. */
+    /** O botão no canto toca e pausa. Com o vídeo passando, tocar em qualquer parte dele também pausa. [ini] é o começo do bloco, em pixels da tela. */
     private fun pedeVideo(uri: String, v: Video?, q: Ret, ini: Float, e: MotionEvent) =
         v != null && (pintor.tocando(uri) || pintor.noSelo(q, (e.x + rolagem - ini) / escala, (e.y - topo()) / escala, escala))
 

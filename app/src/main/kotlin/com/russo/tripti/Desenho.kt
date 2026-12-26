@@ -68,6 +68,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
     private val exemplo = Exemplo()
     private val tinta = Paint(Paint.ANTI_ALIAS_FLAG)
     private val triangulo = Path()
+    private var mostraPausa = false
     private val origem = Rect()
     private val destino = RectF()
 
@@ -85,8 +86,9 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         c.restore()
     }
 
-    /** O carrossel inteiro, com as fotos soltas por cima. Desenha só o que cai entre [x] zero e [largura]. */
-    fun carrossel(c: Canvas, p: Projeto, x: Float, y: Float, escala: Float, largura: Float, leve: Boolean = false) {
+    /** O carrossel inteiro, com as fotos soltas por cima. Desenha só o que cai entre [x] zero e [largura]. Com [pausa], o vídeo que está tocando mostra o botão de pausar. */
+    fun carrossel(c: Canvas, p: Projeto, x: Float, y: Float, escala: Float, largura: Float, leve: Boolean = false, pausa: Boolean = false) {
+        mostraPausa = pausa
         var bx = x
         for (b in p.blocos) {
             val w = b.slides * LARGURA * escala
@@ -112,17 +114,21 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
 
     private fun raioDoSelo(q: Ret, escala: Float) = minOf(13 * dp / escala, minOf(q.w, q.h) * 0.2f)
 
-    /** O dedo está no triângulo? A área é maior que o desenho, para ser fácil de acertar. [px] e [py] em pixels finais. */
+    /** O dedo está no botão do vídeo? A área é maior que o desenho, para ser fácil de acertar. [px] e [py] em pixels finais. */
     fun noSelo(q: Ret, px: Float, py: Float, escala: Float): Boolean {
         val r = raioDoSelo(q, escala)
         return hypot(px - (q.x + r * 1.5f), py - (q.y + q.h - r * 1.5f)) <= maxOf(r, 26 * dp / escala)
     }
 
-    /** Triângulo no canto de um vídeo parado, sempre do mesmo tamanho na tela. */
-    private fun selo(c: Canvas, q: Ret, escala: Float) {
+    /** Botão no canto do vídeo, sempre do mesmo tamanho na tela: triângulo para tocar ou duas barras para pausar. */
+    private fun selo(c: Canvas, q: Ret, escala: Float, pausar: Boolean) {
         val r = raioDoSelo(q, escala); val x = q.x + r * 1.5f; val y = q.y + q.h - r * 1.5f
         tinta.color = 0x99000000.toInt(); c.drawCircle(x, y, r, tinta)
         tinta.color = -1
+        if (pausar) {
+            c.drawRect(x - r * .38f, y - r * .42f, x - r * .12f, y + r * .42f, tinta); c.drawRect(x + r * .12f, y - r * .42f, x + r * .38f, y + r * .42f, tinta)
+            return
+        }
         triangulo.reset(); triangulo.moveTo(x - r * .3f, y - r * .48f); triangulo.lineTo(x + r * .52f, y); triangulo.lineTo(x - r * .3f, y + r * .48f); triangulo.close()
         c.drawPath(triangulo, tinta)
     }
@@ -138,7 +144,8 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
             origem.set((r.x * kx).toInt(), (r.y * ky).toInt(), Math.ceil((r.x + r.w) * kx).toInt(), Math.ceil((r.y + r.h) * ky).toInt())
             destino.set(q.x.toFloat(), q.y.toFloat(), (q.x + q.w).toFloat(), (q.y + q.h).toFloat())
             c.drawBitmap(previa, origem, destino, filtro)
-            if (video != null && !(vivo != null && tocador.tocando)) selo(c, q, escala)
+            val toca = !leve && tocando(arquivo)
+            if (video != null && (!toca || mostraPausa)) selo(c, q, escala, toca)
         } else {
             pincel.retangulo(q.x.toFloat(), q.y.toFloat(), q.w.toFloat(), q.h.toFloat(), 0xFF4A4A4A.toInt())
             val s = if (fotos.falhou(uri)) (if (video == null) "Foto não encontrada" else "Vídeo não encontrado") else if (video == null) "Abrindo a foto" else "Abrindo o vídeo"

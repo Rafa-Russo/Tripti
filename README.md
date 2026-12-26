@@ -47,7 +47,7 @@ Os exemplos usam ilustrações e vídeos de teste no lugar de fotos e vídeos de
 3. Nas abas de baixo, escolha o estilo, o fundo, os dados da câmera e quantos slides a foto ocupa.
 4. Na fila de fotos, segure e arraste para mudar a ordem. Um toque mostra a lixeira e o segundo apaga.
 5. Para uma foto ou vídeo menor por cima, toque no **+** e em **Foto ou vídeo por cima**. Arraste para mover e use dois dedos para o tamanho.
-6. Em um vídeo, a aba **Vídeo** corta o começo e o fim, toca o trecho e liga ou desliga o som. Tocar no triângulo em cima do vídeo também faz ele passar.
+6. Em um vídeo, a aba **Vídeo** corta o começo e o fim, toca o trecho e liga ou desliga o som. O botão em cima do vídeo também toca e pausa.
 7. Confira em **Prévia** e toque em **Exportar**.
 
 ## Qualidade
