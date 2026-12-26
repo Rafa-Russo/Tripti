@@ -405,6 +405,8 @@ def varios():
     assert achar("^Som desligado$") is not None, "o último vídeo entrou com som junto do primeiro"
     ir("B"); tocar("^Som desligado$"); esperar("^Som ligado$"); captura("w2-som-no-b")
     ir("A"); assert achar("^Som desligado$") is not None, "dois vídeos ficaram com som"
+    adb("shell", "input", "tap", "873", "744"); time.sleep(3)  # escolher o A rolou a mesa; voltar ao B desfaz
+    assert achar("^Som ligado$") is not None, "o B perdeu o som"
     def mexe():
         """Quais vídeos mudaram de quadro em um segundo."""
         a = mesa(); time.sleep(1); b = mesa()
@@ -412,8 +414,11 @@ def varios():
             # quase até as bordas: o número do quadro fica em cima e a barra que anda, embaixo
             return b"".join(m[((y - 300 + k) * 1080 + x - 150) * 4:((y - 300 + k) * 1080 + x + 150) * 4] for k in range(-204, 204, 4))
         return "".join(n for n, (x, y) in lugares.items() if pedaco(a, x, y) != pedaco(b, x, y))
-    tocar("^Tocar$"); time.sleep(4); captura("w3-tocando"); m = mexe(); assert m == "ABCD", f"só tocaram {m or 'nenhum'}"
-    time.sleep(6); m = mexe(); assert m == "ABCD", f"depois de recomeçar, só tocam {m or 'nenhum'}"
+    tocar("^Tocar$")
+    for k in range(4):
+        time.sleep(1); captura(f"w3-tocando-{k}")
+    m = mexe(); assert m == "ABCD", f"só tocaram {m or 'nenhum'}"
+    time.sleep(6); captura("w3-tocando-depois"); m = mexe(); assert m == "ABCD", f"depois de recomeçar, só tocam {m or 'nenhum'}"
     tocar("^Pausar$"); time.sleep(2); m = mexe(); assert m == "", f"não pausou {m}"
     tocar("^Prévia$"); time.sleep(4); captura("w4-previa"); antes = mesa(); time.sleep(1); assert mesa() != antes, "a prévia não tocou"
     tocar("^Voltar a editar$"); time.sleep(2)
