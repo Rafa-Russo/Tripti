@@ -9,6 +9,7 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 
 - **Modelos prontos:** seis layouts montados (Passeio, Folha de contato, Revista, Horizonte, Postais, Foto e ficha). É só escolher as fotos, e depois tudo pode ser mudado.
 - **Cores da foto:** o fundo sugere tons claros, escuros e marcantes tirados da própria imagem.
+- **Papéis e desenhos de fundo:** além de cor lisa, há papéis com textura de colagem (Kraft, Creme, Linho, Pontos, Grade e Cartolina) e quatro desenhos feitos à mão em slides vazios (Passeio, Mapa, Caderno e Simples), contínuos nas emendas.
 - **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
 - **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro. Dá para mudar o formato do quadro, enquadrar por dentro e trocar a foto.
 - **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
@@ -44,7 +45,7 @@ Os exemplos usam ilustrações e vídeos de teste no lugar de fotos e vídeos de
 
 1. Toque em **Novo** e comece por um modelo pronto, por fotos ou por slides vazios, ou compartilhe fotos da galeria com o Tripti.
 2. Arraste o fundo cinza para passar pelas fotos. Na foto escolhida, arraste para enquadrar e use dois dedos para o zoom.
-3. Nas abas de baixo, escolha o estilo, o fundo, os dados da câmera e quantos slides a foto ocupa.
+3. Nas abas de baixo, escolha o estilo, o fundo (cor lisa, cores da foto ou papel com textura), o desenho de fundo em slides vazios, os dados da câmera e quantos slides a foto ocupa.
 4. Na fila de fotos, segure e arraste para mudar a ordem. Um toque mostra a lixeira e o segundo apaga.
 5. Para uma foto ou vídeo menor por cima, toque no **+** e em **Foto ou vídeo por cima**. Arraste para mover e use dois dedos para o tamanho.
 6. Em um vídeo, a aba **Vídeo** corta o começo e o fim, toca o trecho e liga ou desliga o som. O botão em cima do vídeo também toca e pausa.
@@ -95,7 +96,7 @@ Versão 0.7.0. Testada no computador, em um Android 15 emulado e em uso no celul
 
 Próximos passos:
 
-1. Desenhos de fundo nos modelos, a começar pelo Passeio, e texturas como papel rasgado e fita
+1. Mais desenhos de fundo nos outros modelos e detalhes de colagem como papel rasgado e fita
 2. Rotação leve nas fotos por cima
 3. Prévia do perfil
 4. Modelos prontos com lugar para vídeo e mais de um vídeo no mesmo slide

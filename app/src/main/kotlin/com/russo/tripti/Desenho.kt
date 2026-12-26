@@ -2,18 +2,24 @@ package com.russo.tripti
 
 import android.content.res.AssetManager
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.util.LruCache
+import java.util.IdentityHashMap
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Cartoes
+import com.russo.tripti.core.Desenho
 import com.russo.tripti.core.Fonte
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
 import com.russo.tripti.core.Montador
+import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Pincel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Recorte
@@ -24,13 +30,43 @@ import kotlin.math.hypot
 /** Desenha no Canvas do Android as mesmas formas que os testes desenham no computador. */
 open class PincelAndroid(assets: AssetManager) : Pincel {
     lateinit var canvas: Canvas
+    /** Faixa horizontal visível em coordenadas lógicas; quando finita, pula traços fora dela. */
+    var xMin = Float.NEGATIVE_INFINITY
+    var xMax = Float.POSITIVE_INFINITY
     private val forma = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val linha = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val papel = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val estampas = IdentityHashMap<IntArray, BitmapShader>()
+    private val caminho = Path()
     private val letra = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val fontes = Fonte.entries.associateWith { Typeface.createFromAsset(assets, "fontes/${it.arquivo}") }
 
     override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) {
         forma.color = cor
         canvas.drawRect(x, y, x + w, y + h, forma)
+    }
+
+    override fun traco(xy: FloatArray, espessura: Float, cor: Int, fechado: Boolean) {
+        if (xy.size < 4) return
+        if (xMin.isFinite()) {
+            var a = xy[0]; var b = a; var k = 2
+            while (k < xy.size) { val v = xy[k]; if (v < a) a = v else if (v > b) b = v; k += 2 }
+            if (b + espessura < xMin || a - espessura > xMax) return
+        }
+        caminho.reset()
+        caminho.moveTo(xy[0], xy[1])
+        var i = 2
+        while (i + 1 < xy.size) { caminho.lineTo(xy[i], xy[i + 1]); i += 2 }
+        if (fechado) caminho.close()
+        linha.color = cor; linha.strokeWidth = espessura
+        canvas.drawPath(caminho, linha)
+    }
+
+    override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {
+        papel.shader = estampas.getOrPut(pixels) {
+            BitmapShader(Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        }
+        canvas.drawRect(0f, 0f, largura, altura, papel)
     }
 
     override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) {
@@ -52,6 +88,7 @@ class TelaAndroid(assets: AssetManager, altura: Int) : PincelAndroid(assets), Mo
     /** Coloca a origem do desenho [x] pixels à esquerda do slide. */
     fun origem(x: Int) {
         deslocamento = x
+        xMin = x.toFloat(); xMax = (x + LARGURA).toFloat()
         canvas = Canvas(bitmap).apply { translate(-x.toFloat(), 0f) }
     }
 
@@ -70,20 +107,54 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
     private val triangulo = Path()
     private var mostraPausa = false
     private val origem = Rect()
+    private val recorte = Rect()
     private val destino = RectF()
+    private data class ChaveFundo(val desenho: Desenho, val cor: Int?, val papel: Papel, val slides: Int, val altura: Int, val slide: Int, val largura: Int)
+    private val fundos = object : LruCache<ChaveFundo, Bitmap>(minOf(32 * 1024, (Runtime.getRuntime().maxMemory() / 1024 / 8).toInt().coerceAtLeast(8 * 1024))) {
+        override fun sizeOf(k: ChaveFundo, v: Bitmap) = maxOf(1, v.allocationByteCount / 1024)
+    }
 
     fun bloco(c: Canvas, b: Bloco, altura: Int, x: Float, y: Float, escala: Float, leve: Boolean = false, comSelo: Boolean = true) {
         c.save()
         c.translate(x, y)
         c.scale(escala, escala)
         c.clipRect(0f, 0f, (b.slides * LARGURA).toFloat(), altura.toFloat())
-        pincel.canvas = c
-        Cartoes.fundo(pincel, b, altura)
+        if (b.liso && b.desenho != null) fundoEmCache(c, b, altura, escala, leve)
+        else { pincel.canvas = c; Cartoes.fundo(pincel, b, altura) }
         if (b.liso) { c.restore(); return }
         val q = Layout.quadro(b, altura)
         foto(c, b.uri, b.video, Layout.recorte(b, altura), b.fotoW, b.fotoH, q, leve, escala, comSelo)
         Cartoes.frente(pincel, b, altura)
         c.restore()
+    }
+
+    /** Guarda cada slide do fundo desenhado como imagem, refazendo só quando desenho, cor, papel ou tamanho mudam. */
+    private fun fundoEmCache(c: Canvas, b: Bloco, altura: Int, escala: Float, leve: Boolean) {
+        if (!c.getClipBounds(recorte) || recorte.right <= recorte.left) return
+        val lw = when {
+            leve -> 270
+            escala * LARGURA <= 760f -> 720
+            else -> LARGURA
+        }
+        val lh = altura * lw / LARGURA
+        val k = lw.toFloat() / LARGURA
+        val ini = (recorte.left / LARGURA).coerceIn(0, b.slides - 1)
+        val fim = ((recorte.right - 1) / LARGURA).coerceIn(0, b.slides - 1)
+        for (s in ini..fim) {
+            val chave = ChaveFundo(b.desenho!!, b.cor, b.papel, b.slides, altura, s, lw)
+            val img = fundos.get(chave) ?: Bitmap.createBitmap(lw, lh, Bitmap.Config.ARGB_8888).also { bmp ->
+                val off = Canvas(bmp).apply { scale(k, k); translate(-s * LARGURA.toFloat(), 0f) }
+                pincel.canvas = off
+                pincel.xMin = s * LARGURA.toFloat(); pincel.xMax = (s + 1) * LARGURA.toFloat()
+                try { Cartoes.fundo(pincel, b, altura) } finally {
+                    pincel.xMin = Float.NEGATIVE_INFINITY; pincel.xMax = Float.POSITIVE_INFINITY
+                    pincel.canvas = c
+                }
+                fundos.put(chave, bmp)
+            }
+            destino.set(s * LARGURA.toFloat(), 0f, (s + 1) * LARGURA.toFloat(), altura.toFloat())
+            c.drawBitmap(img, null, destino, filtro)
+        }
     }
 
     /** O carrossel inteiro, com as fotos soltas por cima. Desenha só o que cai entre [x] zero e [largura]. Com [pausa], o vídeo que está tocando mostra o botão de pausar. */

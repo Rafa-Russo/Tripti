@@ -7,7 +7,7 @@ data class FotoDoModelo(val uri: String, val w: Int, val h: Int, val ficha: Fich
 class Vaga(val x: Double, val y: Double, val largura: Double, val forma: Double, val borda: Borda = Borda.SEM, val foto: Int, val centroX: Double = 0.5, val centroY: Double = 0.5, val zoom: Double = 1.0)
 
 /** Parte do fundo: slides vazios ou uma foto em um dos estilos do app. */
-class Base(val slides: Int, val foto: Int? = null, val estilo: Estilo = Estilo.CHEIA, val fundo: Tom = Tom.CLARO, val lado: Lado = Lado.BAIXO)
+class Base(val slides: Int, val foto: Int? = null, val estilo: Estilo = Estilo.CHEIA, val fundo: Tom = Tom.CLARO, val lado: Lado = Lado.BAIXO, val desenho: Desenho? = null)
 
 /** Que cor o fundo usa, tirada das fotos escolhidas. */
 enum class Tom { CLARO, ESCURO, MARCANTE, BRANCO, PRETO }
@@ -28,7 +28,7 @@ class Modelo(val id: String, val nome: String, val explicacao: String, val bases
             val x = foto(b.foto ?: 0)
             val cor = when (b.fundo) { Tom.CLARO -> x.cores.getOrNull(0); Tom.ESCURO -> x.cores.getOrNull(1); Tom.MARCANTE -> x.cores.getOrNull(2); else -> null }
             val papel = if (b.fundo == Tom.PRETO || b.fundo == Tom.ESCURO) Papel.PRETO else Papel.BRANCO
-            (if (b.foto == null) Bloco.liso(id++, b.slides, papel) else Bloco(id++, x.uri, x.w, x.h, b.slides, b.estilo, papel, ficha = x.ficha, lado = b.lado)).copy(cor = cor)
+            (if (b.foto == null) Bloco.liso(id++, b.slides, papel, b.desenho) else Bloco(id++, x.uri, x.w, x.h, b.slides, b.estilo, papel, ficha = x.ficha, lado = b.lado)).copy(cor = cor)
         }
         val p = Projeto(formato, blocos)
         return p.copy(soltas = vagas.map { v ->
@@ -43,7 +43,7 @@ object Modelos {
     private const val RETRATO = 3.0 / 4
 
     val todos = listOf(
-        Modelo("passeio", "Passeio", "Fotos de tamanhos diferentes que atravessam os cortes", listOf(Base(3)), listOf(
+        Modelo("passeio", "Passeio", "Fotos de tamanhos diferentes que atravessam os cortes", listOf(Base(3, desenho = Desenho.PASSEIO)), listOf(
             Vaga(0.36, 0.60, 0.50, RETRATO, foto = 0), Vaga(1.02, 0.30, 0.64, PAISAGEM, foto = 1), Vaga(1.13, 0.73, 0.46, 1.0, foto = 2),
             Vaga(1.93, 0.52, 0.86, 0.8, foto = 3), Vaga(2.68, 0.33, 0.42, RETRATO, foto = 4), Vaga(2.68, 0.76, 0.42, PAISAGEM, foto = 5),
         )),
