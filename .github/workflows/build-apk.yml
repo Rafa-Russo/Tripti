@@ -53,9 +53,19 @@ jobs:
           name: Tripti-teste-${{ steps.ver.outputs.nome }}
           path: Tripti-teste-*.apk
 
-  # o único lugar com a chave do Tripti: só na main, só com versão nova e só depois da aprovação no ambiente "lancamento"
-  lancar:
+  # o teste completo, antes de pedir a aprovação. Não recebe segredo nenhum
+  emulador:
     needs: testar
+    if: github.ref == 'refs/heads/main' && needs.testar.outputs.nova == 'sim'
+    permissions:
+      contents: write # só para publicar as capturas de tela
+    uses: ./.github/workflows/emulador.yml
+    with:
+      etapa: emulador
+
+  # o único lugar com a chave do Tripti: só na main, só com versão nova, só se todos os testes passarem e só depois da aprovação no ambiente "lancamento"
+  lancar:
+    needs: [testar, emulador]
     if: github.ref == 'refs/heads/main' && needs.testar.outputs.nova == 'sim'
     runs-on: ubuntu-latest
     environment: lancamento
