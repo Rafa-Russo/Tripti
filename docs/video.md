@@ -23,6 +23,8 @@ Com mais de um vídeo no slide:
 - o som que precisa recomeçar é sempre convertido, com 5 ms de descida e subida em cada emenda, para não estalar;
 - o app tenta abrir todos no chip de vídeo. O que não couber abre no processador, que é mais lento e dá a mesma imagem. Se nem assim abrir, a exportação para com um aviso e nada é salvo.
 
+Na prévia, os vídeos largam juntos e o mais longo leva os outros de volta ao começo. Em um celular lento eles podem se desencontrar um pouco na tela, mas o arquivo sai certo.
+
 Os quadros por segundo do original são mantidos, até 60. Câmera lenta gravada a 120 ou 240 entra com 60.
 
 ## Cor
