@@ -200,6 +200,14 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     /** Foto solta sob o dedo, da mais da frente para a mais de trás. */
     private fun soltaEm(x: Float, y: Float): Solta? = projeto.soltas.lastOrNull { naTela(it).contains(x, y) }
 
+    /** A que um toque escolhe. Tocar de novo no mesmo lugar passa para a de trás, senão uma foto coberta nunca mais seria alcançada. */
+    private fun soltaDoToque(x: Float, y: Float): Solta? {
+        val l = projeto.soltas.filter { naTela(it).contains(x, y) }.asReversed()
+        val i = l.indexOfFirst { it.id == solta }
+        // na da frente, um segundo toque já serve para tocar o vídeo ou preencher o espaço
+        return if (i < 0 || i == 0 && (l[0].video != null || l[0].vaga)) l.firstOrNull() else l[(i + 1) % l.size]
+    }
+
     private fun em(x: Float, y: Float): Int {
         if (y < topo() || y > topo() + projeto.formato.altura * escala) return -1
         return projeto.blocos.indices.firstOrNull { val a = inicio(it) - rolagem; x >= a && x <= a + largura(projeto.blocos[it]) } ?: -1
@@ -231,7 +239,6 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         }
         if (!mexeu) {
             livreX = projeto.centro(s); livreY = s.y
-            projeto = projeto.copy(soltas = projeto.soltas.filter { it.id != s.id } + s) // quem se mexe vem para a frente
             postOnAnimation(rolarNaBorda)
         }
         // a posição livre do dedo é guardada à parte: sem isso o ímã nunca mais soltaria a foto
@@ -264,13 +271,14 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             rolou = voando; voando = false; tocouFoto = false
             inercia.forceFinished(true)
             val s = soltaEm(e.x, e.y)
-            enquadrando = if (noLixo(e.x, e.y)) false else if (solta != null) s?.id == solta else s == null && escolhido >= 0 && em(e.x, e.y) == escolhido
+            // a escolhida obedece ao dedo mesmo quando está atrás de outra
+            enquadrando = if (noLixo(e.x, e.y)) false else if (solta != null) projeto.soltas.any { it.id == solta && naTela(it).contains(e.x, e.y) } else s == null && escolhido >= 0 && em(e.x, e.y) == escolhido
             return true
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             if (noLixo(e.x, e.y)) { tocouFoto = true; solta?.let(aoApagarSolta); return true }
-            soltaEm(e.x, e.y)?.let {
+            soltaDoToque(e.x, e.y)?.let {
                 tocouFoto = true
                 val video = pedeVideo(it.id, it.uri, it.video, Layout.quadro(projeto, it), 0f, e)
                 if (it.id != solta) aoEscolherSolta(it.id)

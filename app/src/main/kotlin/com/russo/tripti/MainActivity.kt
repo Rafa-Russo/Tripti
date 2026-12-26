@@ -406,7 +406,7 @@ class MainActivity : Activity() {
         projeto = p
         if (!soltou) { informar(); return }
         antesDoGesto = null
-        projeto = p.umSom()
+        projeto = p.umSomSemTirarDe(solta)
         if (projeto !== p) avisar("Este slide já tem um vídeo com som, então este ficou mudo.")
         if (!mesa.dentroDoQuadro) aprendeu(if (solta != null) DICA_SOLTA else DICA_FOTO)
         desfazer.addLast(antes); if (desfazer.size > 40) desfazer.removeFirst()
@@ -716,6 +716,7 @@ class MainActivity : Activity() {
         ))
         override fun mudarBloco(f: (Bloco) -> Bloco) = this@MainActivity.mudarBloco(f = f)
         override fun mudarSolta(f: (Solta) -> Solta) = this@MainActivity.mudarSolta(f = f)
+        override fun mudarCamada(frente: Boolean) { solta?.let { projeto.mudarCamada(it, frente) }?.let { mudar(it) } }
         override fun editarFicha() = this@MainActivity.editarFicha()
         override fun editarLegenda(emCima: Boolean) = this@MainActivity.editarLegenda(emCima)
         override fun reordenar(de: Int, para: Int) = this@MainActivity.reordenar(de, para)

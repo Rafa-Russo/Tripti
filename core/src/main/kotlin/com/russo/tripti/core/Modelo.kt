@@ -210,6 +210,24 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
 
     fun trocar(s: Solta) = copy(soltas = soltas.map { if (it.id == s.id) s else it })
 
+    /** Área que uma foto por cima ocupa, com a borda. */
+    private fun area(s: Solta): Ret { val q = Layout.quadro(this, s); val m = Layout.borda(s); return Ret(q.x - m, q.y - m, q.w + 2 * m, q.h + 2 * m) }
+
+    /**
+     * Passa a foto por cima [id] para a [frente] ou para trás da próxima que encosta nela, para cada toque mudar algo na tela.
+     * Nulo quando não há nenhuma nessa direção.
+     */
+    fun mudarCamada(id: Long, frente: Boolean): Projeto? {
+        val i = soltas.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return null
+        val a = area(soltas[i])
+        fun encosta(s: Solta) = area(s).let { it.x < a.x + a.w && a.x < it.x + it.w && it.y < a.y + a.h && a.y < it.y + it.h }
+        val j = (if (frente) i + 1..soltas.lastIndex else i - 1 downTo 0).firstOrNull { encosta(soltas[it]) } ?: return null
+        return copy(soltas = soltas.toMutableList().also { it.add(j, it.removeAt(i)) })
+    }
+
+    /** O vídeo por cima [id] mudou de lugar: se o slide em que ele parou já tem um com som, é o que chegou que fica mudo. */
+    fun umSomSemTirarDe(id: Long?): Projeto = umSom(soltas.firstOrNull { it.id == id && it.video != null }?.let { s -> videosDe(slideDo(s)).firstOrNull { it.video.comSom && it.id != id }?.id })
+
     /** Slide em que está um vídeo por cima. */
     fun slideDo(s: Solta) = (centro(s) / LARGURA).toInt().coerceIn(0, maxOf(0, slides - 1))
 
@@ -225,7 +243,7 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
 
     /**
      * Em cada slide, no máximo um vídeo com som: duas falas juntas não se entendem. Fica com o som o [preferido], que
-     * é o que a pessoa acabou de ligar, ou o que está mais atrás. Quem chega a um slide vem para a frente, então entra mudo.
+     * é o que a pessoa acabou de ligar, ou o que está mais atrás.
      */
     fun umSom(preferido: Long? = null): Projeto {
         val mudos = (0 until slides).flatMap { n ->

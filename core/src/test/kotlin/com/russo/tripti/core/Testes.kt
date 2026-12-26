@@ -300,6 +300,25 @@ fun main() {
         "25 mil mudanças"
     }
 
+    teste("ordem das fotos por cima") {
+        val b = Bloco.liso(1, 3)
+        fun s(id: Long, x: Double) = Solta(id, "f$id", 1000, 1000, 1, x, 700.0, 400.0)
+        // a 11 e a 12 encostam; a 13 está longe; a 14 encosta só na 11
+        val p = Projeto(blocos = listOf(b), soltas = listOf(s(11, 600.0), s(12, 800.0), s(13, 2500.0), s(14, 300.0)))
+        fun ordem(q: Projeto?) = q?.soltas?.map { it.id }
+        check(ordem(p.mudarCamada(11, true)) == listOf(12L, 11L, 13L, 14L)) { "passa só a que encosta" }
+        check(ordem(p.mudarCamada(11, true)?.mudarCamada(11, true)) == listOf(12L, 13L, 14L, 11L)) { "pula a que está longe" }
+        check(ordem(p.mudarCamada(14, false)) == listOf(14L, 11L, 12L, 13L)) { "vai para trás" }
+        check(p.mudarCamada(11, false) == null && p.mudarCamada(13, true) == null && p.mudarCamada(99, true) == null) { "nada a fazer" }
+        check(p.mudarCamada(11, true)?.mudarCamada(11, false)?.soltas == p.soltas) { "ida e volta" }
+        // vídeo levado para um slide que já tem som entra mudo, esteja na frente ou atrás
+        val v = Video(5_000, 0, 5_000, true, true)
+        for (l in listOf(listOf(21L, 22L), listOf(22L, 21L))) {
+            val q = Projeto(blocos = listOf(b), soltas = l.map { s(it, 540.0).copy(video = v) }).umSomSemTirarDe(21)
+            check(q.soltas.first { it.id == 22L }.video!!.comSom && !q.soltas.first { it.id == 21L }.video!!.comSom) { "o som de quem já estava" }
+        }
+        "toque a toque, só entre as que encostam"
+    }
     teste("vídeo fica inteiro em um slide só") {
         val rnd = Random(21); val v = Video(20_000)
         val p0 = Projeto(blocos = listOf(Bloco.liso(1, 2), Bloco(2, "a", 1800, 1200), Bloco(3, "v", 1080, 1920, video = v)))
