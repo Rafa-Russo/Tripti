@@ -24,14 +24,17 @@ class Galeria(tela: Activity, p: Pecas, pintor: PintorDePrevia, voltar: () -> Un
         val lista = p.coluna().apply { setPadding(p.dp(16), 0, p.dp(16), p.dp(24)) }
         for (m in Modelos.todos) lista.addView(p.coluna().apply {
             setPadding(0, p.dp(12), 0, p.dp(8))
-            contentDescription = "Usar modelo ${m.nome}. ${m.explicacao}"
+            contentDescription = "Usar modelo ${m.nome}, ${conta(m)}. ${m.explicacao}"
             val largura = resources.displayMetrics.widthPixels - p.dp(32)
-            addView(Capa(tela, pintor, m.montar(Exemplo.fotos(m.fotos), Formato.F34)).apply { clipToOutline = true; outlineProvider = Inicio.CANTOS; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+            addView(Capa(tela, pintor, m.montar(Exemplo.fotos(m), Formato.F34)).apply { clipToOutline = true; outlineProvider = Inicio.CANTOS; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
                 LayoutParams(-1, largura * Formato.F34.altura / (m.slides * com.russo.tripti.core.LARGURA)))
             addView(p.texto(m.nome, 17f, Pecas.BRANCO).apply { setPadding(0, p.dp(8), 0, 0); typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) })
-            addView(p.texto("${if (m.fotos == 1) "1 foto" else "${m.fotos} fotos"}. ${m.explicacao}", 14f, Pecas.FRACO).apply { setPadding(0, p.dp(2), 0, 0) })
+            addView(p.texto("${conta(m)}. ${m.explicacao}", 14f, Pecas.FRACO).apply { setPadding(0, p.dp(2), 0, 0) })
             setOnClickListener { escolher(m) }
         })
         addView(ScrollView(tela).apply { addView(lista) }, LayoutParams(-1, 0, 1f))
     }
+
+    /** "1 vídeo e 4 fotos". */
+    private fun conta(m: Modelo) = listOf(m.videos.size to "vídeo", m.fotos to "foto").filter { it.first > 0 }.joinToString(" e ") { (n, s) -> if (n == 1) "1 $s" else "$n ${s}s" }
 }

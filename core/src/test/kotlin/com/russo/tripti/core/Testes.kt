@@ -167,7 +167,7 @@ fun main() {
     }
 
     teste("modelos cabem no carrossel, sem esticar foto") {
-        for (m in Modelos.todos) for (h in Formato.entries) for (n in listOf(1, 2, m.fotos)) {
+        for (m in Modelos.todos) for (h in Formato.entries) for (n in listOf(1, 2, m.lugares)) {
             val p = m.montar(List(n) { FotoDoModelo("f$it", listOf(6000, 3000, 1800)[it % 3], listOf(4000, 4000, 1200)[it % 3]) }, h, 50)
             exige(p.slides == m.slides && p.slides <= MAX_SLIDES && p.soltas.size == m.vagas.size) { "${m.id}: quantidade" }
             val ids = p.blocos.map { it.id } + p.soltas.map { it.id }; exige(ids.toSet().size == ids.size) { "${m.id}: ids repetidos" }
@@ -181,6 +181,54 @@ fun main() {
             for (i in qs.indices) for (j in 0 until i) { val a = qs[i]; val b = qs[j]
                 exige(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h) { "${m.id} em ${h.rotulo}: quadros ${j + 1} e ${i + 1} se cobrem" } }
         }
+        "${Modelos.todos.size} modelos, nos dois formatos"
+    }
+
+    teste("modelo abre vazio e é preenchido um a um") {
+        fun f(n: Int, de: Int = 0) = List(n) { FotoDoModelo("f${it + de}", 6000, 4000, cores = listOf(0xFF000000.toInt() + it + 1, 0xFF101010.toInt() + it, 0xFF202020.toInt() + it)) }
+        fun v(n: Int) = List(n) { FotoDoModelo("v$it", 1920, 1080, video = Video(8_000)) }
+        fun Projeto.lugar(id: Long) = soltas.firstOrNull { it.id == id }?.let { Layout.quadro(this, it) } ?: Ret(inicio(blocos.indexOfFirst { it.id == id }), 0, 0, 0)
+        fun Projeto.uri(id: Long) = soltas.firstOrNull { it.id == id }?.uri ?: blocos.first { it.id == id }.uri
+        for (m in Modelos.todos) for (h in Formato.entries) {
+            val onde = "${m.id} em ${h.rotulo}"
+            val z = m.vazio(h, 50); val nums = z.vagos().map { it.espaco.n }
+            exige(!z.temFoto() && z.slides == m.slides && nums.toSet() == (0 until m.lugares).toSet() && nums == nums.sorted()) { "$onde: espaços $nums" }
+            exige(z.semVagos().let { p -> p.soltas.isEmpty() && p.slides == m.slides && p.blocos.all { it.liso } } && z.slidesDoPost().isEmpty()) { "$onde: vazio ainda mostra algo" }
+            exige(m.videos.all { n -> z.vagos().filter { it.espaco.n == n }.all { it.emUmSlide && it.espaco.video } }) { "$onde: espaço de vídeo em cima de um corte" }
+            // de trás para a frente, para provar que a ordem é da pessoa: só o espaço tocado muda, e nada sai do lugar
+            var p = z; var k = 0
+            while (p.vagos().isNotEmpty()) {
+                val alvo = p.vagos().last(); val antes = p; p = p.por(alvo.id, f(1, k++)[0])
+                val novos = antes.vagos().map { it.id } - p.vagos().map { it.id }.toSet()
+                exige(alvo.id in novos && antes.vagos().filter { it.id in novos }.all { it.espaco.n == alvo.espaco.n }) { "$onde: encheu $novos ao tocar em ${alvo.id}" }
+                exige((p.blocos.map { it.id } + p.soltas.map { it.id }).all { antes.lugar(it) == p.lugar(it) && (it in novos || antes.uri(it) == p.uri(it)) }) { "$onde: mexeu em outro espaço" }
+            }
+            exige(k == m.lugares && p.slidesDoPost() == (0 until m.slides).toList() && p.blocos.all { it.tom == null }) { "$onde: $k fotos, slides ${p.slidesDoPost()}" }
+            // tirar devolve o espaço no mesmo lugar, e outra foto pode entrar nele
+            for (id in p.blocos.filter { it.espaco != null }.map { it.id } + p.soltas.map { it.id }) {
+                val q = p.esvaziar(id)
+                exige(q.vagos().map { it.id } == listOf(id) && q.lugar(id) == p.lugar(id)) { "$onde: tirar $id" }
+                exige(q.por(id, f(1, 90)[0]).let { it.uri(id) == "f90" && it.vagos().isEmpty() }) { "$onde: voltar $id" }
+            }
+            // várias de uma vez, em qualquer mistura
+            for (nv in 0..5) for (nf in 0..m.lugares) {
+                val l = v(nv) + f(nf); val (c, sobra) = z.preencher(l)
+                val usados = (c.blocos.map { it.uri } + c.soltas.map { it.uri }).filter { it.isNotEmpty() }
+                exige(usados.toSet() == (l - sobra.toSet()).map { it.uri }.toSet() && usados.filter { it[0] == 'v' }.let { it.size == it.toSet().size }) { "$onde: $usados de ${l.size}, sobra ${sobra.size}" }
+                exige(sobra.none { it.video == null } || c.vagos().isEmpty()) { "$onde: foto de fora com espaço livre" }
+                exige(c.videosPorSlide().all { it <= Video.POR_SLIDE } || m.videos.isEmpty()) { "$onde: ${c.videosPorSlide().toList()} vídeos" }
+                exige(c.umSom().let { x -> (0 until x.slides).all { n -> x.videosDe(n).count { it.video.comSom } <= 1 } }) { "$onde: duas falas" }
+                if (nv <= m.videos.size) exige(c.emendasComVideo().isEmpty()) { "$onde: foto entra em um slide de vídeo" }
+                if (nf + nv > 0 && c.vagos().isNotEmpty()) c.semVagos().let { s -> exige(s.vagos().isEmpty() && s.slides == c.slides) { "$onde: sem vagos" } }
+            }
+        }
+        // a cor do fundo vem da primeira foto que entrar, e só dela
+        val passeio = Modelos.todos.first { it.id == "passeio" }.vazio(Formato.F34)
+        val um = passeio.por(passeio.vagos()[3].id, f(1)[0]); exige(um.blocos[0].cor == f(1)[0].cores[0]) { "cor da primeira" }
+        exige(um.por(um.vagos()[0].id, f(2)[1]).blocos[0].cor == um.blocos[0].cor) { "a segunda foto mudou a cor" }
+        // um slide vazio de propósito vai para o post; um só com espaços vazios, não
+        val r = Modelos.todos.first { it.id == "cenas" }.vazio(Formato.F34).preencher(v(2)).first
+        exige(r.slidesDoPost() == listOf(0) && r.copy(soltas = r.soltas.filter { !it.vaga }).slidesDoPost() == listOf(0, 1, 2)) { "${r.slidesDoPost()}" }
         "${Modelos.todos.size} modelos, nos dois formatos"
     }
 

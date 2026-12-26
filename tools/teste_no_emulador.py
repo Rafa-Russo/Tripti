@@ -94,6 +94,18 @@ def aquecer_seletor():
     adb("shell", "input", "keyevent", "KEYCODE_BACK"); esperar("^Escolher fotos$")
 
 
+def escolher_um(qual):
+    """Escolhe uma foto no seletor de uma só, que às vezes fecha no primeiro toque e às vezes pede confirmação."""
+    time.sleep(8)
+    l = [x for x in tela() if re.search(r"(?i)^photo taken", x.get("content-desc") or "")]
+    if len(l) <= qual:
+        captura("erro"); raise SystemExit("o seletor não mostrou as fotos")
+    adb("shell", "input", "tap", *map(str, centro(l[qual])))
+    if achar(r"(?i)^(add|done)") is not None:
+        tocar(r"(?i)^(add|done)")
+    esperar("^Prévia$"); time.sleep(3)
+
+
 def escolher_no_seletor(quantas):
     time.sleep(8)
     nos = [n for n in tela() if re.search(r"(?i)^(photo|foto|image).*(taken|tirada|on )", n.get("content-desc") or "")]
@@ -218,26 +230,53 @@ def modelos():
     adb("shell", "content", "delete", "--uri", "content://media/external/images/media", "--where", "\"_display_name LIKE 'tripti-%'\"", ok=True)
     tocar("^Novo$"); time.sleep(1); captura("m0-novo"); tocar("^Modelo pronto"); esperar("^Modelos$"); time.sleep(1); captura("m1-galeria")
     arrastar(540, 2000, 540, 500, 600); captura("m1b-galeria"); arrastar(540, 500, 540, 2100, 600)
-    tocar("^Usar modelo Passeio"); escolher_no_seletor(3); captura("m2-montado")
+    # olhar um modelo e voltar não cria projeto
+    tocar("^Usar modelo Passeio"); esperar("^Escolher várias$"); captura("m2-vazio"); tocar("^Voltar aos projetos$"); esperar("^Modelos$"); time.sleep(1)
+    tocar("^Usar modelo Passeio"); esperar("^Escolher várias$"); time.sleep(1)
+    def espaco(u, v):
+        """Toca em um ponto do modelo de três slides visto inteiro: [u] em slides, [v] de 0 a 1."""
+        adb("shell", "input", "tap", str(round(46 + u * 329.3)), str(round(751 + v * 437)))
+    def inteiro():
+        tocar("^Slide vazio 1, 3 slides$"); time.sleep(1)
+    # um a um: dentro de um slide e em cima de um corte
+    espaco(0.36, 0.60); escolher_um(0); esperar("^Trocar foto$"); captura("m2b-um")
+    inteiro(); espaco(1.02, 0.30); escolher_um(1); esperar("^Trocar foto$"); captura("m2c-dois")
+    inteiro(); tocar("^Aba Espaços$"); tocar("^Escolher várias$"); escolher_no_seletor(3); inteiro(); captura("m2d-falta-um")
+    assert achar("^Falta 1 espaço") is not None, "deveria faltar um espaço"
     tocar("^Aba Fundo$"); esperar("^Escuro$", 20); captura("m3-cores"); tocar("^Escuro$"); captura("m4-escuro")
     adb("shell", "input", "tap", "679", "978"); esperar("^Aba Foto$"); tocar("^Aba Foto$"); captura("m5-foto")
     antes = mesa(); tocar("^Enquadrar$"); captura("m6-enquadrar"); arrastar(540, 850, 640, 1000, 700); captura("m6b-enquadrou")
     assert mesa() != antes, "enquadrar não mexeu na foto"
     tocar("^Enquadrar$"); tocar("^Aba Formato$"); tocar("^Formato 1:1$"); captura("m7-quadrada")
-    tocar("^Aba Foto$"); antes = mesa(); tocar("^Trocar foto$"); time.sleep(8)
-    n = [x for x in tela() if re.search(r"(?i)^photo taken", x.get("content-desc") or "")][2]
-    adb("shell", "input", "tap", *map(str, centro(n)))
-    if achar(r"(?i)^(add|done)") is not None:
-        tocar(r"(?i)^(add|done)")
-    esperar("^Prévia$"); time.sleep(3); captura("m8-trocada")
+    tocar("^Aba Foto$"); antes = mesa(); tocar("^Trocar foto$"); escolher_um(2); captura("m8-trocada")
     assert mesa() != antes, "a foto não foi trocada"
-    tocar("^Exportar$"); time.sleep(1)
+    tocar("^Prévia$"); time.sleep(1)
+    for _ in range(3):
+        adb("shell", "input", "swipe", "900", "1000", "150", "1000", "120"); time.sleep(1)
+    captura("m8b-previa-sem-espaco"); tocar("^Voltar a editar$")
+    tocar("^Exportar$"); esperar("^Falta 1 espaço$"); captura("m8c-falta"); tocar("(?i)^exportar assim$"); time.sleep(1)
     if achar("^Vai perder nitidez$") is not None:
         tocar("(?i)^exportar assim$")
     esperar("^3 slides na galeria$"); tocar("(?i)^fechar$")
     adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "modelo"))
     assert len(list((SAIDA / "modelo").rglob("*.jpg"))) == 3
     tocar("^Voltar aos projetos$"); time.sleep(2); captura("m9-lista")
+    # espaço que é um slide inteiro: preenche, tira, preenche de novo e exporta só o que tem foto
+    limpar_exportados()  # senão o seletor mostraria primeiro os slides que acabaram de sair
+    tocar("^Novo$"); time.sleep(1); tocar("^Modelo pronto"); esperar("^Modelos$"); time.sleep(1)
+    for _ in range(6):
+        if achar("^Usar modelo Postais") is not None:
+            break
+        arrastar(540, 2000, 540, 900, 900); time.sleep(1)
+    tocar("^Usar modelo Postais"); tocar("^Escolher$"); escolher_um(0); esperar("^Foto 1, 1 slide$"); captura("m10-postal")
+    tocar("^Foto 1, 1 slide$"); tocar("^Apagar Foto 1$"); time.sleep(1)
+    if achar("(?i)^tirar$") is not None:
+        captura("m10b-tirar"); tocar("(?i)^tirar$")
+    esperar("^Espaço 1, 1 slide$"); captura("m11-tirou"); tocar("^Desfazer$"); esperar("^Foto 1, 1 slide$")
+    tocar("^Exportar$"); esperar("^Faltam 2 espaços$"); captura("m12-faltam-dois"); tocar("(?i)^exportar assim$"); time.sleep(1)
+    if achar("^Vai perder nitidez$") is not None:
+        tocar("(?i)^exportar assim$")
+    esperar("^1 slide na galeria$"); tocar("(?i)^fechar$"); tocar("^Voltar aos projetos$")
     print("modelos: ok")
 
 
@@ -264,13 +303,16 @@ def escolher_video(qual=0):
     esperar("^Prévia$"); time.sleep(4)
 
 
-def escolher_videos(quantos):
-    time.sleep(8)
+def escolher_videos(quantos, fotos=0):
+    """Marca os vídeos mais novos e, se pedido, também as [fotos] mais novas."""
+    time.sleep(8); quantos_videos, quantos = quantos, quantos + fotos
     for k in range(1, quantos + 1):
         for _ in range(4):
-            l = [n for n in tela() if re.search(r"(?i)^video.*(taken|tirad|on )", n.get("content-desc") or "")]
+            nos = tela()
+            l = [n for n in nos if re.search(r"(?i)^video.*(taken|tirad|on )", n.get("content-desc") or "")][:quantos_videos]
+            l += [n for n in nos if re.search(r"(?i)^(photo|foto|image).*(taken|tirada|on )", n.get("content-desc") or "")][:fotos]
             if len(l) < quantos:
-                captura("erro"); raise SystemExit(f"o seletor mostrou {len(l)} vídeos")
+                captura("erro"); raise SystemExit(f"o seletor mostrou {len(l)} de {quantos} arquivos")
             adb("shell", "input", "tap", *map(str, centro(l[k - 1]))); fim = time.time() + 20
             while time.time() < fim and achar(rf"\({k}\)$") is None:
                 time.sleep(1)
@@ -432,6 +474,18 @@ def varios():
     assert exportar_slides(3, "varios-juntos") == ["01.jpg", "02.mp4", "03.jpg"]
     tocar("^Voltar aos projetos$"); tocar("^Abrir Post de"); time.sleep(4); captura("w5-reaberto"); tocar("^Voltar aos projetos$")
     print("vários vídeos: ok")
+    # modelo que já nasce com lugar para vídeo, com quatro vídeos e três fotos escolhidos juntos
+    tocar("^Novo$"); time.sleep(1); tocar("^Modelo pronto"); esperar("^Modelos$"); time.sleep(1)
+    for _ in range(6):
+        if achar("^Usar modelo Quatro cenas, 4 vídeos e 3 fotos") is not None:
+            break
+        arrastar(540, 2000, 540, 700, 900); time.sleep(1)
+    arrastar(540, 2000, 540, 700, 900); time.sleep(1); captura("w6-galeria"); tocar("^Usar modelo Quatro cenas"); esperar("^Escolher várias$"); captura("w7a-vazio"); tocar("^Escolher várias$"); escolher_videos(4, fotos=3); captura("w7-modelo")
+    adb("shell", "input", "tap", "175", "795"); esperar("^Aba Vídeo$"); time.sleep(3); captura("w8-video-do-modelo")
+    tocar("^Tocar$", opcional=True); esperar("^Pausar$"); time.sleep(3); antes = mesa(); time.sleep(1); assert mesa() != antes, "os vídeos do modelo não tocaram"
+    captura("w9-tocando"); tocar("^Pausar$")
+    assert exportar_slides(3, "modelo-com-video") == ["01.mp4", "02.jpg", "03.jpg"]
+    tocar("^Voltar aos projetos$"); print("modelo com vídeo: ok")
 
 
 def mesa():

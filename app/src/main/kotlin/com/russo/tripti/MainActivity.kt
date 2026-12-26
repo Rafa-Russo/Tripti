@@ -32,12 +32,17 @@ import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
 import com.russo.tripti.core.MAX_SLIDES
 import com.russo.tripti.core.Modelo
-import com.russo.tripti.core.Modelos
 import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
 import com.russo.tripti.core.Video
 import com.russo.tripti.core.VideoNoSlide
+import com.russo.tripti.core.esvaziar
+import com.russo.tripti.core.por
+import com.russo.tripti.core.preencher
+import com.russo.tripti.core.semVagos
+import com.russo.tripti.core.slidesDoPost
+import com.russo.tripti.core.vagos
 import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
@@ -59,9 +64,12 @@ class MainActivity : Activity() {
     private var escolhido = -1
     private var solta: Long? = null
     /** Para onde vão as fotos do seletor aberto agora. */
-    private enum class Destino { SLIDES, SOLTAS, TROCA, MODELO }
+    private enum class Destino { SLIDES, SOLTAS, TROCA, ESPACO, ESPACOS }
     private var destino = Destino.SLIDES
-    private var modelo: Modelo? = null
+    /** Espaço vazio que espera a escolha do seletor aberto agora. */
+    private var alvo = 0L
+    /** Modelo recém-aberto, do jeito que veio. Se a pessoa sair sem mudar nada, não vira projeto. */
+    private var intacto: Projeto? = null
     private val desfazer = ArrayDeque<Projeto>()
     private var antesDoGesto: Projeto? = null
     private var ocupado = false
@@ -97,8 +105,8 @@ class MainActivity : Activity() {
         fotos = Fotos(contentResolver, filmador) { mesa.invalidate(); passador.invalidate(); if (aberto != null) painel.redesenhar() else inicio.redesenhar() }
         montarTela()
         fotos.aoTerCores = { if (aberto != null) painel.coresProntas() }
-        estado?.getString(DESTINO)?.let { destino = Destino.valueOf(it) }
-        modelo = estado?.getString(MODELO)?.let { id -> Modelos.todos.firstOrNull { it.id == id } }
+        estado?.getString(DESTINO)?.let { d -> destino = Destino.entries.firstOrNull { it.name == d } ?: Destino.SLIDES }
+        alvo = estado?.getLong(ALVO) ?: 0L
         // volta ao projeto aberto se o Android tiver encerrado o app em segundo plano
         val volta = estado?.getString(ABERTO)?.let(projetos::abrir)
         if (volta != null) abrir(volta) else irParaInicio()
@@ -108,7 +116,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); receber(i) }
 
-    override fun onSaveInstanceState(e: Bundle) { super.onSaveInstanceState(e); guardar(); e.putString(ABERTO, aberto?.id); e.putString(DESTINO, destino.name); e.putString(MODELO, modelo?.id) }
+    override fun onSaveInstanceState(e: Bundle) { super.onSaveInstanceState(e); guardar(); e.putString(ABERTO, aberto?.id); e.putString(DESTINO, destino.name); e.putLong(ALVO, alvo) }
 
     override fun onStop() { super.onStop(); tocador.parar(); guardar() }
 
@@ -125,7 +133,7 @@ class MainActivity : Activity() {
     private fun abrir(s: Salvo) {
         aberto = s; projeto = s.projeto.umSom()
         proximoId = ((projeto.blocos.map { it.id } + projeto.soltas.map { it.id }).maxOrNull() ?: 0) + 1
-        solta = null
+        solta = null; intacto = null
         escolhido = if (projeto.blocos.isEmpty()) -1 else 0
         desfazer.clear(); antesDoGesto = null
         passador.visibility = View.GONE
@@ -143,11 +151,15 @@ class MainActivity : Activity() {
     }
 
     private fun irParaInicio() {
+        // só olhou o modelo: volta para a galeria, e nenhum projeto fica para trás
+        val soOlhou = intacto != null && projeto == intacto
+        if (soOlhou) aberto?.let { projetos.apagar(it.id); aberto = null }
         if (!guardar()) { avisar("Não consegui salvar o projeto. Libere espaço no celular e tente de novo."); return }
         tocador.parar()
         aberto = null; projeto = Projeto(); escolhido = -1; desfazer.clear()
         editor.visibility = View.GONE; inicio.visibility = View.VISIBLE
         inicio.mostrar(projetos.listar())
+        if (soOlhou) galeria.visibility = View.VISIBLE
     }
 
     private fun comecar() { abrir(projetos.novo(projetos.listar().map { it.nome })) }
@@ -179,7 +191,14 @@ class MainActivity : Activity() {
 
     // ---------- fotos ----------
 
-    private fun usarModelo(m: Modelo) { comecar(); modelo = m; escolherFotos(Destino.MODELO) }
+    /** Abre o modelo vazio. Cada espaço é preenchido com um toque nele. */
+    private fun usarModelo(m: Modelo) {
+        comecar()
+        projeto = m.vazio(projeto.formato, proximoId); intacto = projeto
+        proximoId = (projeto.blocos.map { it.id } + projeto.soltas.map { it.id }).max() + 1
+        escolhido = 0
+        painel.irParaEspacos(); atualizar()
+    }
 
     private fun escolherFotos(para: Destino = Destino.SLIDES) {
         destino = para
@@ -187,12 +206,14 @@ class MainActivity : Activity() {
         val livres = when (para) {
             Destino.SOLTAS -> MAX_SOLTAS - projeto.soltas.size
             Destino.TROCA -> 1
-            Destino.MODELO -> modelo?.fotos ?: 1
+            Destino.ESPACO -> 1
+            Destino.ESPACOS -> projeto.vagos().distinctBy { it.espaco.n }.size
             Destino.SLIDES -> MAX_SLIDES - projeto.slides
         }
         if (soltas && livres <= 0) { avisar("São no máximo $MAX_SOLTAS fotos ou vídeos por cima em cada carrossel."); return }
         if (livres <= 0) { avisar("O carrossel já tem $MAX_SLIDES slides, o máximo do Instagram."); return }
-        val soFotos = para == Destino.MODELO
+        // um vídeo não passa de um slide para o outro
+        val soFotos = para == Destino.ESPACO && projeto.vagos().any { it.id == alvo && !it.emUmSlide } || para == Destino.ESPACOS && projeto.vagos().none { it.emUmSlide }
         val i = if (Build.VERSION.SDK_INT >= 33) {
             Intent(MediaStore.ACTION_PICK_IMAGES).apply { if (soFotos) setType("image/*") // sem tipo, o seletor mostra fotos e vídeos
                 if (livres > 1) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, livres); putExtra("android.provider.extra.PICK_IMAGES_IN_ORDER", true) }
@@ -207,7 +228,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(pedido: Int, resultado: Int, d: Intent?) {
         if (pedido != PEDIDO_FOTOS) return
         if (resultado != RESULT_OK || d == null) {
-            if (projeto.blocos.isEmpty() && desfazer.isEmpty()) { irParaInicio(); if (destino == Destino.MODELO) galeria.visibility = View.VISIBLE }
+            if (projeto.blocos.isEmpty() && desfazer.isEmpty()) irParaInicio()
             return
         }
         if (aberto == null) comecar() // o Android encerrou o app enquanto o seletor estava aberto
@@ -239,12 +260,27 @@ class MainActivity : Activity() {
         mudar(projeto.comBlocos(projeto.blocos.toMutableList().also { it.add(i, Bloco.liso(proximoId++, n, papel)) }), i)
     }
 
-    private fun aplicar(m: Modelo, novas: List<Bloco>, cores: Map<String, List<Int>>) {
+    private fun paraModelo(b: Bloco, cores: Map<String, List<Int>>) = FotoDoModelo(b.uri, b.fotoW, b.fotoH, b.ficha, cores[b.uri].orEmpty(), b.video)
+
+    /** Põe [b] no espaço em que a pessoa tocou. Se ele não existir mais, por um Desfazer no meio, vale o primeiro vazio. */
+    private fun preencherEspaco(b: Bloco, cores: Map<String, List<Int>>) {
+        val v = projeto.vagos().firstOrNull { it.id == alvo } ?: projeto.vagos().firstOrNull() ?: return
+        if (b.video != null && !v.emUmSlide) { avisar("Este espaço passa de um slide para o outro, então recebe só foto."); return }
+        val n = projeto.vagos().size
+        val p = projeto.por(v.id, paraModelo(b, cores))
+        val i = p.blocos.indexOfFirst { it.id == v.id }
+        solta = if (i < 0) v.id else null
+        mudar(p, if (i < 0) escolhido else i)
+        val iguais = n - p.vagos().size
+        if (iguais > 1) avisar("Neste modelo a mesma foto aparece em $iguais espaços. Para mudar um deles, toque nele e em Trocar.")
+    }
+
+    /** Várias de uma vez, na ordem em que foram escolhidas. */
+    private fun preencherEspacos(novas: List<Bloco>, cores: Map<String, List<Int>>) {
+        val (p, fora) = projeto.preencher(novas.map { paraModelo(it, cores) })
         solta = null
-        val p = m.montar(novas.map { FotoDoModelo(it.uri, it.fotoW, it.fotoH, it.ficha, cores[it.uri].orEmpty()) }, projeto.formato, proximoId)
-        proximoId = (p.blocos.map { it.id } + p.soltas.map { it.id }).max() + 1
-        mudar(p, 0)
-        if (novas.size < m.fotos) avisar("O modelo tem ${m.fotos} lugares. Repeti suas fotos para completar; toque em uma e em Trocar para mudar.")
+        mudar(p)
+        if (fora.isNotEmpty()) avisar((if (fora.size == 1) "Uma ficou" else "${fora.size} ficaram") + " de fora: não há mais espaço que sirva.")
     }
 
     /** Põe outra foto no mesmo lugar, com o mesmo tamanho, estilo e texto. */
@@ -292,13 +328,14 @@ class MainActivity : Activity() {
 
     private fun adicionar(uris: List<Uri>) {
         // foto por cima e troca só fazem sentido com um carrossel aberto
-        val para = if (projeto.blocos.isEmpty() && destino != Destino.MODELO || destino == Destino.MODELO && modelo == null) Destino.SLIDES else destino
+        val para = if (projeto.blocos.isEmpty() || (destino == Destino.ESPACO || destino == Destino.ESPACOS) && projeto.vagos().isEmpty()) Destino.SLIDES else destino
         destino = Destino.SLIDES
         val soltas = para == Destino.SOLTAS
         val livres = when (para) {
             Destino.SOLTAS -> MAX_SOLTAS - projeto.soltas.size
             Destino.TROCA -> 1
-            Destino.MODELO -> modelo!!.fotos
+            Destino.ESPACO -> 1
+            Destino.ESPACOS -> projeto.vagos().distinctBy { it.espaco.n }.size
             Destino.SLIDES -> MAX_SLIDES - projeto.slides
         }
         val l = uris.take(livres)
@@ -307,14 +344,15 @@ class MainActivity : Activity() {
         fotos.esquecerFalhas()
         val id = proximoId; proximoId += l.size
         val dono = aberto?.id
-        fotos.importar(l, id, comCores = para == Destino.MODELO) { novos, erros, mudos, cores ->
+        fotos.importar(l, id, comCores = para == Destino.ESPACO || para == Destino.ESPACOS) { novos, erros, mudos, cores ->
             if (isDestroyed || aberto?.id != dono) return@importar
             val cabem = if (para == Destino.SLIDES) novos.take(MAX_SLIDES - projeto.slides) else novos
             if (cabem.isNotEmpty()) {
                 when (para) {
                     Destino.SOLTAS -> soltar(cabem)
                     Destino.TROCA -> trocarPor(cabem[0])
-                    Destino.MODELO -> aplicar(modelo!!, cabem, cores)
+                    Destino.ESPACO -> preencherEspaco(cabem[0], cores)
+                    Destino.ESPACOS -> preencherEspacos(cabem, cores)
                     Destino.SLIDES -> { val n = projeto.blocos.size; solta = null; mudar(projeto.comBlocos(projeto.blocos + cabem), n) }
                 }
                 guardar()
@@ -324,6 +362,7 @@ class MainActivity : Activity() {
                 erros > 0 -> avisar(if (erros == 1) "Um arquivo não abriu. Se for foto RAW, exporte em JPEG antes." else "$erros arquivos não abriram. Se forem fotos RAW, exporte em JPEG antes.")
                 mudos > 0 -> avisar(if (mudos == 1) "O som de um vídeo está em um formato que este celular não abre. Ele entrou mudo." else "O som de $mudos vídeos está em formatos que este celular não abre. Eles entraram mudos.")
                 longo != null -> avisar("O vídeo tem ${Filme.tempo(longo.duracao)}. Entrou o primeiro minuto, e você muda o trecho na aba Vídeo.")
+                para == Destino.ESPACO || para == Destino.ESPACOS -> Unit
                 uris.size > cabem.size -> avisar("Entraram ${cabem.size} de ${uris.size}. O limite é de " + if (soltas) "$MAX_SOLTAS fotos ou vídeos por cima." else "$MAX_SLIDES slides, do Instagram.")
             }
         }
@@ -349,7 +388,8 @@ class MainActivity : Activity() {
 
     private fun escolher(i: Int) { escolhido = i; solta = null; atualizar() }
 
-    private fun escolherSolta(id: Long) { solta = id; atualizar(); soltaAtual()?.let { mesa.irPara(projeto.centro(it)) } }
+    /** Chega perto para mexer com o dedo. Em um espaço vazio não, para o modelo continuar inteiro na tela enquanto é preenchido. */
+    private fun escolherSolta(id: Long) { solta = id; atualizar(); soltaAtual()?.let { if (!it.vaga) mesa.irPara(projeto.centro(it)) } }
 
     private fun soltaAtual() = projeto.soltas.firstOrNull { it.id == solta }
 
@@ -381,7 +421,8 @@ class MainActivity : Activity() {
 
     private fun apagarBloco(i: Int) {
         val b = projeto.blocos.getOrNull(i) ?: return
-        confirmar(if (b.liso) "Apagar este slide?" else if (b.video != null) "Apagar este vídeo?" else "Apagar esta foto?", if (b.liso) "As fotos por cima dele ficam no slide ao lado." else "O arquivo continua na galeria.") {
+        if (b.temFoto && b.espaco != null) { tirar(b.id, b.video != null); return }
+        confirmar(if (b.liso || b.vago) "Apagar este slide?" else if (b.video != null) "Apagar este vídeo?" else "Apagar esta foto?", if (b.liso || b.vago) "As fotos por cima dele ficam no slide ao lado." else "O arquivo continua na galeria.") {
             val j = projeto.blocos.indexOfFirst { it.id == b.id }
             if (j < 0) return@confirmar
             val l = projeto.blocos.toMutableList().also { it.removeAt(j) }
@@ -390,18 +431,25 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun apagarSolta(id: Long) = confirmar(if (projeto.soltas.any { it.id == id && it.video != null }) "Apagar este vídeo?" else "Apagar esta foto?", "O arquivo continua na galeria.") {
-        solta = null
-        mudar(projeto.copy(soltas = projeto.soltas.filter { it.id != id }))
+    private fun apagarSolta(id: Long) {
+        val s = projeto.soltas.firstOrNull { it.id == id } ?: return
+        fun apagar() { solta = null; mudar(projeto.copy(soltas = projeto.soltas.filter { it.id != id })) }
+        // um espaço vazio não tem nada a perder, e o Desfazer traz de volta
+        if (s.vaga) apagar()
+        else if (s.espaco != null) tirar(id, s.video != null)
+        else confirmar(if (s.video != null) "Apagar este vídeo?" else "Apagar esta foto?", "O arquivo continua na galeria.") { apagar() }
     }
 
+    /** Em um modelo, a lixeira tira a foto e deixa o espaço, para outra entrar. */
+    private fun tirar(id: Long, video: Boolean) = confirmar(if (video) "Tirar este vídeo?" else "Tirar esta foto?", "O espaço fica vazio para você escolher outra. O arquivo continua na galeria.", "Tirar") { mudar(projeto.esvaziar(id)) }
+
     /** Pergunta antes de apagar, a não ser que a pessoa tenha pedido para não perguntar mais. */
-    private fun confirmar(titulo: String, detalhe: String, apagar: () -> Unit) {
+    private fun confirmar(titulo: String, detalhe: String, botao: String = "Apagar", apagar: () -> Unit) {
         if (!prefs.perguntarAntesDeApagar) { apagar(); return }
         val nunca = CheckBox(this).apply { text = "Não perguntar de novo"; textSize = 15f; minHeight = dp(48) }
         AlertDialog.Builder(this).setTitle(titulo).setMessage(detalhe)
             .setView(FrameLayout(this).apply { setPadding(dp(18), dp(8), dp(18), 0); addView(nunca) })
-            .setPositiveButton("Apagar") { _, _ ->
+            .setPositiveButton(botao) { _, _ ->
                 if (nunca.isChecked) { prefs.perguntarAntesDeApagar = false; avisar("Para voltar a perguntar, abra Configurações na tela inicial.") }
                 apagar()
             }
@@ -491,7 +539,25 @@ class MainActivity : Activity() {
 
     private fun exportar() {
         if (ocupado || projeto.blocos.isEmpty()) return
-        val p = projeto
+        val vagos = projeto.vagos(); val vao = projeto.slidesDoPost()
+        if (vagos.isEmpty()) { conferirPixels(projeto, vao); return }
+        if (vao.isEmpty()) { avisar("Ponha pelo menos uma foto ou vídeo antes de exportar."); return }
+        val fora = (0 until projeto.slides).filter { it !in vao }.map { it + 1 }
+        AlertDialog.Builder(this).setTitle(if (vagos.size == 1) "Falta 1 espaço" else "Faltam ${vagos.size} espaços")
+            .setMessage("No post, os espaços vazios não aparecem: fica só o fundo." + when (fora.size) {
+                0 -> ""
+                1 -> "\n\nO slide ${fora[0]} está sem nada e fica de fora."
+                else -> "\n\nOs slides ${fora.dropLast(1).joinToString(", ")} e ${fora.last()} estão sem nada e ficam de fora."
+            })
+            .setPositiveButton("Voltar e preencher") { _, _ ->
+                val v = vagos[0]; val i = projeto.blocos.indexOfFirst { it.id == v.id }
+                if (i >= 0) escolher(i) else escolherSolta(v.id)
+            }
+            .setNegativeButton("Exportar assim") { _, _ -> conferirPixels(projeto.semVagos(), vao) }.show()
+    }
+
+    /** Avisa sobre o que não pode ir ou vai perder qualidade e, se estiver tudo certo, exporta os slides [quais]. */
+    private fun conferirPixels(p: Projeto, quais: List<Int>) {
         val cheio = p.videosPorSlide().indexOfFirst { it > Video.POR_SLIDE }
         if (cheio >= 0) {
             AlertDialog.Builder(this).setTitle("Vídeos demais no slide ${cheio + 1}").setMessage("Cada slide aceita até ${Video.POR_SLIDE} vídeos. Leve algum para outro slide e exporte de novo.").setPositiveButton("Voltar e ajustar") { _, _ ->
@@ -507,11 +573,11 @@ class MainActivity : Activity() {
                     val i = p.blocos.indexOfFirst { Layout.faltaPixel(it, p.formato.altura) }
                     if (i >= 0) escolher(i) else p.soltas.firstOrNull { Layout.faltaPixel(it) }?.let { escolherSolta(it.id) }
                 }
-                .setNegativeButton("Exportar assim") { _, _ -> gerar(p) }.show()
-        } else gerar(p)
+                .setNegativeButton("Exportar assim") { _, _ -> gerar(p, quais) }.show()
+        } else gerar(p, quais)
     }
 
-    private fun gerar(p: Projeto) {
+    private fun gerar(p: Projeto, quais: List<Int>) {
         ocupado = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tocador.parar() // o aparelho pode não ter decodificador para tocar e exportar ao mesmo tempo
@@ -525,7 +591,7 @@ class MainActivity : Activity() {
             if (s != dito) { dito = s; runOnUiThread { if (!parar.get()) d.setMessage(s) } }
         }
         trabalho.execute {
-            val r = try { Result.success(Exportador.exportar(applicationContext, fotos, filmador, p, parar::get, ::dizerProgresso)) }
+            val r = try { Result.success(Exportador.exportar(applicationContext, fotos, filmador, p, quais, parar::get, ::dizerProgresso)) }
             catch (e: Throwable) { Result.failure(e) }
             runOnUiThread {
                 ocupado = false
@@ -558,6 +624,7 @@ class MainActivity : Activity() {
             aoEscolher = ::escolher
             aoEscolherSolta = ::escolherSolta
             aoApagarSolta = ::apagarSolta
+            aoPreencher = { alvo = it; escolherFotos(Destino.ESPACO) }
             aoTocar = { acoesDoPainel.tocar() }
             aoMudar = ::enquadrar
         }
@@ -600,7 +667,7 @@ class MainActivity : Activity() {
     }
 
     private fun verPrevia(v: Boolean) {
-        if (v) { passador.projeto = projeto; passador.posicao = (slideEscolhido() ?: 0).toFloat() }
+        if (v) { passador.projeto = projeto.semVagos(); passador.posicao = (slideEscolhido() ?: 0).toFloat() }
         passador.visibility = if (v) View.VISIBLE else View.GONE
         atualizar()
         if (v) tocarNaPrevia(passador.posicao.toInt()) else tocador.parar()
@@ -643,7 +710,7 @@ class MainActivity : Activity() {
     }
 
     private val acoesDoPainel = object : Painel.Acoes {
-        override fun escolher(i: Int) = this@MainActivity.escolher(i)
+        override fun escolher(i: Int) { this@MainActivity.escolher(i); mesa.verInteiro() }
         override fun adicionar() = Folha.abrir(this@MainActivity, p, "O que você quer adicionar?", listOf(
             Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(Destino.SOLTAS) }, Novidade.SLIDE_VAZIO to { porLiso(1) },
         ))
@@ -654,6 +721,9 @@ class MainActivity : Activity() {
         override fun reordenar(de: Int, para: Int) = this@MainActivity.reordenar(de, para)
         override fun apagar(i: Int) = apagarBloco(i)
         override fun trocarFoto() = escolherFotos(Destino.TROCA)
+        override fun preencher() { alvo = solta ?: atual()?.id ?: return; escolherFotos(Destino.ESPACO) }
+        override fun preencherVarios() = escolherFotos(Destino.ESPACOS)
+        override fun tirarEspaco() { solta?.let { apagarSolta(it) } ?: apagarBloco(escolhido) }
         override fun mudarVideo(f: (Video) -> Video) {
             val e = videoEscolhido() ?: return
             val n = f(e.video)
@@ -683,6 +753,7 @@ class MainActivity : Activity() {
         }
         val coisa = if (v != null) "o vídeo seria ampliado" else "a foto seria ampliada"
         val emenda = projeto.emendasComVideo()
+        if (f?.vaga == true) { dizer(if (projeto.vagos().any { it.id == f.id && !it.emUmSlide }) "Este espaço passa de um slide para o outro, então recebe só foto." else "Toque no espaço para escolher uma foto ou vídeo.", false); return }
         if (f != null) {
             if (mesa.dentroDoQuadro && !Layout.faltaPixel(f)) { dizer("Arraste e use dois dedos para mexer ${if (v != null) "no vídeo" else "na foto"} dentro do quadro.", false); return }
             if (Layout.faltaPixel(f)) dizer("Faltam pixels: $coisa %.1f vezes. Diminua com dois dedos.".format(LOCAL, Layout.ampliacao(f)), true)
@@ -692,6 +763,7 @@ class MainActivity : Activity() {
             return
         }
         val b = atual() ?: return
+        if (b.vago) { dizer("Toque no espaço para escolher uma foto ou vídeo.", false); return }
         if (b.liso) { if (projeto.soltas.isEmpty()) dizer("Toque no + para pôr fotos por cima, até entre dois slides.", false) else dizer(null, false); return }
         val h = projeto.formato.altura
         val a = Layout.ampliacao(b, h)
@@ -725,7 +797,7 @@ class MainActivity : Activity() {
         const val MAX_SOLTAS = 30
         const val ABERTO = "aberto"
         const val DESTINO = "destino"
-        const val MODELO = "modelo"
+        const val ALVO = "alvo"
         val LOCAL: Locale = Locale.forLanguageTag("pt-BR")
     }
 }

@@ -34,6 +34,18 @@ As medidas são em slides, então a mesma descrição serve para 3:4 e 4:5. Depo
 
 O teste "modelos cabem no carrossel" confere, nos dois formatos, que nenhum quadro sai do carrossel, cobre outro ou estica a foto.
 
+O modelo abre vazio (`Modelo.vazio`), e as regras dos espaços ficam em `Espacos.kt`:
+
+- tocar em um espaço põe a foto ou o vídeo ali (`por`). Os outros espaços não mudam;
+- lugares com o mesmo número mostram a mesma foto, como os detalhes em Foto e ficha. A primeira escolha preenche todos, e depois cada um pode ser trocado;
+- várias de uma vez (`preencher`): vídeos nos espaços de vídeo e fotos nos de foto, na ordem da escolha. O que sobra vai para onde couber, e nada se repete;
+- tirar a foto (`esvaziar`) devolve o espaço no mesmo lugar e tamanho;
+- um espaço que passa de um slide para o outro só recebe foto;
+- na prévia e no post, o espaço vazio some (`semVagos`), e um slide que só tem espaços vazios fica de fora (`slidesDoPost`).
+
+Um modelo pode reservar espaços para vídeo (`videos`). Neles nenhuma foto entra pela esquerda no slide do vídeo, por causa do [pulo no Instagram](video.md#o-que-o-instagram-faz).
+O teste "modelo abre vazio e é preenchido um a um" confere tudo isso em todos os modelos.
+
 ## Cores da foto
 
 `Cores.daFoto` agrupa os pixels de uma miniatura em OKLab, um espaço de cor em que distância acompanha o que o olho vê, e devolve até seis fundos.

@@ -29,6 +29,7 @@ import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
 import com.russo.tripti.core.Video
+import com.russo.tripti.core.vagos
 import kotlin.math.min
 
 /** Um bloco em miniatura, desenhado como vai sair. Serve para a fila de fotos e para mostrar cada estilo com a própria foto. */
@@ -74,6 +75,10 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         fun reordenar(de: Int, para: Int)
         fun apagar(i: Int)
         fun trocarFoto()
+        /** Abre o seletor para o espaço vazio escolhido. */
+        fun preencher()
+        fun preencherVarios()
+        fun tirarEspaco()
         fun enquadrar(ligado: Boolean)
         fun mudarVideo(f: (Video) -> Video)
         /** O dedo está em um dos lados do corte: mostra o [instante] dele. */
@@ -82,6 +87,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
     }
 
     private enum class Aba(val rotulo: String, val icone: Int) {
+        ESPACO("Espaços", R.drawable.ic_adicionar),
         ESTILO("Estilo", R.drawable.ic_estilo), FUNDO("Fundo", R.drawable.ic_fundo), DESENHO("Desenho", R.drawable.ic_lapis), DADOS("Dados", R.drawable.ic_camera),
         TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Borda", R.drawable.ic_estilo), FOTO("Foto", R.drawable.ic_foto), FORMA("Formato", R.drawable.ic_forma),
         VIDEO("Vídeo", R.drawable.ic_video), QUADRO("Quadro", R.drawable.ic_enquadrar),
@@ -125,10 +131,12 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         val s = projeto.soltas.firstOrNull { it.id == solta }
         val b = projeto.blocos.getOrNull(escolhido)
         val lista = when {
+            s?.vaga == true -> listOf(Aba.ESPACO, Aba.FORMA, Aba.BORDA)
             s?.video != null -> listOf(Aba.VIDEO, Aba.QUADRO, Aba.FORMA, Aba.BORDA)
             s != null -> listOf(Aba.FOTO, Aba.FORMA, Aba.BORDA)
             b == null -> emptyList()
-            b.liso -> listOf(Aba.FUNDO, Aba.DESENHO, Aba.SLIDES)
+            b.vago -> listOf(Aba.ESPACO, Aba.ESTILO, Aba.FUNDO)
+            b.liso -> listOfNotNull(Aba.ESPACO.takeIf { projeto.vagos().isNotEmpty() }, Aba.FUNDO, Aba.DESENHO, Aba.SLIDES)
             b.video != null -> listOf(Aba.VIDEO, Aba.ESTILO, Aba.FUNDO, if (b.estilo == Estilo.POLAROID) Aba.TEXTO else Aba.DADOS)
             else -> listOf(Aba.ESTILO, Aba.FUNDO, if (b.estilo == Estilo.POLAROID) Aba.TEXTO else Aba.DADOS, Aba.SLIDES)
         }
@@ -138,6 +146,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         conteudo.removeAllViews()
         controles = null
         val v = when {
+            atual == Aba.ESPACO -> espacos(projeto, s?.vaga == true || s == null && b!!.vago)
             atual == Aba.VIDEO -> video(s?.id ?: b!!.id, s?.uri ?: b!!.uri, (s?.video ?: b!!.video)!!)
             s != null -> when (atual) { Aba.FOTO, Aba.QUADRO -> fotoSolta(s.video != null); Aba.FORMA -> formas(s); else -> bordas(s) }
             else -> when (atual) {
@@ -162,7 +171,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             val m = i == escolhido && solta == null
             val lixeira = b.id == comLixeira
             val v = MiniBloco(context, pintor, b, projeto.formato.altura, m, 9f, lixeira).apply {
-                val nome = "${if (b.liso) "Slide vazio" else if (b.video != null) "Vídeo" else "Foto"} ${i + 1}"
+                val nome = "${if (b.liso) "Slide vazio" else if (b.vago) "Espaço" else if (b.video != null) "Vídeo" else "Foto"} ${i + 1}"
                 contentDescription = if (lixeira) "Apagar $nome" else "$nome, ${contar(b.slides)}"
                 isSelected = m
                 setOnClickListener { if (lixeira) acoes.apagar(i) else { comLixeira = b.id; tocouAgora = true; acoes.escolher(i) } }
@@ -247,9 +256,9 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         val l = p.linha().apply { gravity = Gravity.CENTER_VERTICAL }
         fun por(v: View) = l.addView(v, LayoutParams(p.dp(66), -2))
         fun divisor() = l.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(56)).apply { setMargins(p.dp(6), 0, p.dp(6), p.dp(16)) })
-        for (c in Papel.entries.filter { !it.textura }) por(p.cor(c.cor, c.rotulo, b.cor == null && c == b.papel) { acoes.mudarBloco { it.copy(papel = c, cor = null) } })
+        for (c in Papel.entries.filter { !it.textura }) por(p.cor(c.cor, c.rotulo, b.cor == null && c == b.papel) { acoes.mudarBloco { it.copy(papel = c, cor = null, tom = null) } })
         // um slide com foto usa as cores dela; um vazio, as das fotos que estão por cima dele e, se não houver, as do carrossel
-        val origem = if (!b.liso) listOf(Fotos.capa(b.uri, b.video)) else projeto.soltas.filter { it.ancora == b.id }.map { Fotos.capa(it.uri, it.video) }.distinct().ifEmpty { projeto.fotos() }.take(3)
+        val origem = if (b.temFoto) listOf(Fotos.capa(b.uri, b.video)) else projeto.soltas.filter { !it.vaga && it.ancora == b.id }.map { Fotos.capa(it.uri, it.video) }.distinct().ifEmpty { projeto.fotos() }.take(3)
         val prontas = origem.map { fotos.cores(it) }
         divisor()
         if (origem.isEmpty() || prontas.any { it == null }) l.addView(p.texto(if (origem.isEmpty()) "Com fotos no carrossel,\nas cores delas aparecem aqui." else "Lendo as cores da foto", 13f, Pecas.FRACO).apply { setPadding(p.dp(8), 0, p.dp(8), p.dp(12)) })
@@ -257,11 +266,30 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             val nomes = listOf("Claro", "Escuro", "Cor 1", "Cor 2", "Cor 3", "Cor 4")
             val porFoto = if (origem.size == 1) 6 else 4
             prontas.filterNotNull().flatMap { it.take(porFoto).mapIndexed { i, c -> c to nomes[i] } }.distinctBy { it.first }
-                .forEach { (c, nome) -> por(p.cor(c, nome, b.cor == c) { acoes.mudarBloco { it.copy(cor = c) } }) }
+                .forEach { (c, nome) -> por(p.cor(c, nome, b.cor == c) { acoes.mudarBloco { it.copy(cor = c, tom = null) } }) }
         }
         divisor()
-        for (c in Papel.entries.filter { it.textura }) por(p.cor(c.cor, c.rotulo, b.cor == null && c == b.papel) { acoes.mudarBloco { it.copy(papel = c, cor = null) } })
+        for (c in Papel.entries.filter { it.textura }) por(p.cor(c.cor, c.rotulo, b.cor == null && c == b.papel) { acoes.mudarBloco { it.copy(papel = c, cor = null, tom = null) } })
         return faixa(l)
+    }
+
+    /** Mostra a aba Espaços na próxima vez que o painel for montado, para quem acabou de abrir um modelo. */
+    fun irParaEspacos() { aba = Aba.ESPACO }
+
+    /** Quantos espaços do modelo faltam e o que fazer com eles. [escolhido] diz se um deles está escolhido na mesa. */
+    private fun espacos(projeto: Projeto, escolhido: Boolean): View {
+        val n = projeto.vagos().size
+        fun varios(nome: String) = p.botao(nome) { acoes.preencherVarios() }.apply { background = p.fundo(CAIXA, 24); contentDescription = "Escolher várias" }
+        if (escolhido) return centro(
+            p.azulejo(R.drawable.ic_foto, "Escolher") { acoes.preencher() },
+            *(if (n > 1) arrayOf(p.azulejo(R.drawable.ic_slides, "Várias") { acoes.preencherVarios() }.apply { contentDescription = "Escolher várias" }) else emptyArray()),
+            p.azulejo(R.drawable.ic_lixo, "Apagar") { acoes.tirarEspaco() }.apply { contentDescription = "Apagar espaço" },
+        )
+        return p.coluna().apply {
+            gravity = Gravity.CENTER
+            addView(p.texto(if (n == 1) "Falta 1 espaço. Toque nele para escolher." else "Faltam $n espaços. Toque em cada um para escolher.", 14f, Pecas.BRANCO).apply { gravity = Gravity.CENTER; setPadding(p.dp(20), 0, p.dp(20), p.dp(10)) })
+            addView(varios(if (n == 1) "Escolher" else "Escolher várias de uma vez"), LayoutParams(-2, p.dp(48)))
+        }
     }
 
     private fun fotoSolta(video: Boolean) = centro(
@@ -302,7 +330,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
 
     private fun formas(s: Solta): View {
         val l = p.linha()
-        for ((nome, r) in listOf<Pair<String, Double?>>("Inteira" to null, "1:1" to 1.0, "4:5" to 0.8, "3:4" to 0.75, "3:2" to 1.5, "16:9" to 16 / 9.0)) {
+        for ((nome, r) in listOf<Pair<String, Double?>>("Inteira" to null).filter { !s.vaga } + listOf<Pair<String, Double?>>("1:1" to 1.0, "4:5" to 0.8, "3:4" to 0.75, "3:2" to 1.5, "16:9" to 16 / 9.0)) {
             val m = if (r == null) s.proporcao == null else s.proporcao != null && kotlin.math.abs(s.proporcao!! - r) < 0.02
             l.addView(p.forma(r ?: (s.fotoW.toFloat() / s.fotoH).toDouble(), nome, m) {
                 // a área do quadro fica parecida, para a foto não crescer de repente

@@ -46,6 +46,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     var aoEscolher: (Int) -> Unit = {}
     var aoEscolherSolta: (Long) -> Unit = {}
     var aoApagarSolta: (Long) -> Unit = {}
+    /** Tocaram em um espaço vazio de um modelo, já escolhido. */
+    var aoPreencher: (Long) -> Unit = {}
     /** Toca ou pausa o vídeo escolhido. */
     var aoTocar: () -> Unit = {}
     /** Ligado, os gestos na foto solta mexem na foto dentro do quadro, e não no quadro. */
@@ -131,6 +133,9 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         val i = projeto.blocos.indices.minByOrNull { val a = inicio(it); max(0f, max(a - c, c - a - largura(projeto.blocos[it]))) } ?: return
         if (i != escolhido) { escolhido = i; solta = null; invalidate(); aoEscolher(i) }
     }
+
+    /** Volta a mostrar o bloco escolhido inteiro. */
+    fun verInteiro() = centralizar(animar = isLaidOut)
 
     private fun centralizar(animar: Boolean) {
         if (width == 0 || projeto.blocos.isEmpty()) return
@@ -243,7 +248,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
 
     private fun mover(dx: Float, dy: Float, fator: Float = 1f) {
         projeto.soltas.firstOrNull { it.id == solta }?.let { moverSolta(it, dx, dy, fator); return }
-        val b = projeto.blocos.getOrNull(escolhido)?.takeIf { !it.liso } ?: return
+        val b = projeto.blocos.getOrNull(escolhido)?.takeIf { it.temFoto } ?: return
         val n = Layout.mover(b, projeto.formato.altura, (dx / escala).toDouble(), (dy / escala).toDouble(), fator.toDouble())
         mexeu = true
         projeto = projeto.copy(blocos = projeto.blocos.toMutableList().also { it[escolhido] = n })
@@ -269,16 +274,18 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
                 tocouFoto = true
                 val video = pedeVideo(it.id, it.uri, it.video, Layout.quadro(projeto, it), 0f, e)
                 if (it.id != solta) aoEscolherSolta(it.id)
-                if (video) aoTocar()
+                if (it.vaga) aoPreencher(it.id) else if (video) aoTocar()
                 return true
             }
             val i = em(e.x, e.y)
             if (i < 0) return true
             tocouFoto = true
             val b = projeto.blocos[i]
-            val video = pedeVideo(b.id, b.uri, b.video, Layout.quadro(b, projeto.formato.altura), inicio(i), e)
-            if (i != escolhido || solta != null) aoEscolher(i) else if (!video) centralizar(animar = true)
-            if (video) aoTocar()
+            val q = Layout.quadro(b, projeto.formato.altura)
+            val video = pedeVideo(b.id, b.uri, b.video, q, inicio(i), e)
+            val preencher = b.vago && (e.x + rolagem - inicio(i)) / escala in q.x.toFloat()..(q.x + q.w).toFloat() && (e.y - topo()) / escala in q.y.toFloat()..(q.y + q.h).toFloat()
+            if (i != escolhido || solta != null) aoEscolher(i) else if (!video && !preencher) centralizar(animar = true)
+            if (preencher) aoPreencher(b.id) else if (video) aoTocar()
             return true
         }
 
@@ -288,7 +295,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             if (enquadrando && solta == null && b != null && !mexeu) {
                 // sem folga na direção do dedo, o gesto rola o carrossel em vez de não fazer nada
                 val r = Layout.recorte(b, projeto.formato.altura)
-                val folgaX = !b.liso && b.fotoW - r.w > 1; val folgaY = !b.liso && b.fotoH - r.h > 1
+                val folgaX = b.temFoto && b.fotoW - r.w > 1; val folgaY = b.temFoto && b.fotoH - r.h > 1
                 if (if (abs(dx) > abs(dy)) !folgaX else !folgaY) enquadrando = false
             }
             if (enquadrando) mover(-dx, -dy) else { rolou = true; rolagem = limitar(rolagem + dx, escala); invalidate() }

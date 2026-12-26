@@ -41,7 +41,7 @@ fun main(a: Array<String>) {
     // modelo Passeio nos dois formatos e em fundo claro e escuro
     val passeio = Modelos.todos.first { it.id == "passeio" }
     val cores = fotos.map { f -> Cores.daFoto(Redutor.reduzir(f, 1, Recorte(0.0, 0.0, f.largura.toDouble(), f.altura.toDouble()), 64, 64)) }
-    val fotosModelo = fotos.indices.map { i -> FotoDoModelo("$i", fotos[i].largura, fotos[i].altura, cores = cores[i]) }
+    val fotosModelo = List(passeio.lugares) { k -> val i = k % fotos.size; FotoDoModelo("$i", fotos[i].largura, fotos[i].altura, cores = cores[i]) }
     for (f in Formato.entries) {
         val base = passeio.montar(fotosModelo, f)
         val claro = base

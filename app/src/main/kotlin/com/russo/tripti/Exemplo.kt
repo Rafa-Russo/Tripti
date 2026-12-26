@@ -5,7 +5,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import com.russo.tripti.core.Ficha
 import com.russo.tripti.core.FotoDoModelo
+import com.russo.tripti.core.Modelo
 import com.russo.tripti.core.Ret
+import com.russo.tripti.core.Video
 
 /** Fotos de mentira, desenhadas na hora, para mostrar os modelos antes de a pessoa escolher as dela. */
 class Exemplo {
@@ -37,9 +39,9 @@ class Exemplo {
         )
 
         /** Mesma ideia das fotos de verdade: claro, escuro e a cor mais marcante. */
-        fun fotos(n: Int) = List(n) { i ->
+        fun fotos(m: Modelo) = List(m.lugares) { i ->
             val (ceu, _, perto) = CENAS[i % CENAS.size]
-            FotoDoModelo("$PREFIXO$i", 3000, 3000, Ficha("Sua câmera", null, "35mm", "f/2", "1/250s", "ISO 200"), listOf(com.russo.tripti.core.Cores.misturar(ceu, -1, 0.82), perto, ceu))
+            FotoDoModelo("$PREFIXO$i", 3000, 3000, Ficha("Sua câmera", null, "35mm", "f/2", "1/250s", "ISO 200"), listOf(com.russo.tripti.core.Cores.misturar(ceu, -1, 0.82), perto, ceu), if (i in m.videos) Video(10_000) else null)
         }
     }
 }

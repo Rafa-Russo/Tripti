@@ -107,6 +107,10 @@ data class Bloco(
     val video: Video? = null,
     /** Desenho no fundo de slides vazios. Nulo para fundo liso. */
     val desenho: Desenho? = null,
+    /** Lugar que o bloco ocupa em um modelo pronto. Continua aqui depois de preenchido, para a foto poder sair e o espaço ficar. */
+    val espaco: Espaco? = null,
+    /** Cor que o fundo do modelo vai tirar da primeira foto. Nulo depois de tirada, ou se a pessoa escolher outra. */
+    val tom: Tom? = null,
 ) {
     val fundo get() = cor ?: papel.cor
     val tinta get() = cor?.let(Cores::tintaSobre) ?: papel.tinta
@@ -115,7 +119,11 @@ data class Bloco(
     fun linhas(): Legenda = legenda ?: Legenda(ficha.textoDosAjustes(), ficha.textoDoEquipamento())
 
     /** Bloco sem foto: só a cor de fundo, para receber fotos soltas. */
-    val liso get() = uri.isEmpty()
+    val liso get() = uri.isEmpty() && espaco == null
+
+    /** Espaço de um modelo que ainda espera a foto ou o vídeo. */
+    val vago get() = uri.isEmpty() && espaco != null
+    val temFoto get() = uri.isNotEmpty()
 
     companion object {
         fun liso(id: Long, slides: Int, papel: Papel = Papel.BRANCO, desenho: Desenho? = null) = Bloco(id, "", 1, 1, slides, Estilo.MOLDURA, papel, desenho = desenho)
@@ -135,7 +143,10 @@ data class Solta(
     val proporcao: Double? = null, val centroX: Double = 0.5, val centroY: Double = 0.5, val zoom: Double = 1.0,
     /** Preenchido quando o arquivo é um vídeo. Aí o quadro fica inteiro dentro de um slide. */
     val video: Video? = null,
+    /** O mesmo que em [Bloco.espaco]. */
+    val espaco: Espaco? = null,
 ) {
+    val vaga get() = uri.isEmpty()
     val formaDoQuadro get() = proporcao ?: (fotoW.toDouble() / fotoH)
 }
 
@@ -171,7 +182,7 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     fun comFormato(f: Formato): Projeto = copy(formato = f, soltas = soltas.map { it.copy(y = it.y * f.altura / formato.altura) })
 
     /** Fotos do carrossel, na ordem em que aparecem, sem repetir e sem os vídeos. */
-    fun fotos(): List<String> = (blocos.filter { !it.liso && it.video == null }.map { it.uri } + soltas.filter { it.video == null }.map { it.uri }).distinct()
+    fun fotos(): List<String> = (blocos.filter { it.temFoto && it.video == null }.map { it.uri } + soltas.filter { !it.vaga && it.video == null }.map { it.uri }).distinct()
 
     /** Depois de mudar tamanho, borda ou arquivo, devolve o vídeo para dentro de um slide. Fotos passam como estão. */
     fun encaixar(s: Solta): Solta = if (s.video == null) s else posicionar(s, centro(s), s.y)
@@ -213,8 +224,8 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
         val v = videosPorSlide()
         return (1 until slides).filter { n ->
             val corte = n * LARGURA
-            v[n] > 0 && (noSlide(n).let { (b, parte) -> parte > 0 && !b.liso } ||
-                soltas.any { s -> val q = Layout.quadro(this, s); val m = Layout.borda(s); q.x - m < corte && q.x + q.w + m > corte })
+            v[n] > 0 && (noSlide(n).let { (b, parte) -> parte > 0 && b.temFoto } ||
+                soltas.any { s -> val q = Layout.quadro(this, s); val m = Layout.borda(s); !s.vaga && q.x - m < corte && q.x + q.w + m > corte })
         }
     }
 
@@ -272,7 +283,7 @@ object Layout {
     /** Quantas vezes a foto precisa ser ampliada. Até 1 há pixel de sobra; acima disso ela perde nitidez. */
     fun ampliacao(b: Bloco, altura: Int): Double = quadro(b, altura).w / recorte(b, altura).w
 
-    fun faltaPixel(b: Bloco, altura: Int) = !b.liso && ampliacao(b, altura) > 1.005
+    fun faltaPixel(b: Bloco, altura: Int) = b.temFoto && ampliacao(b, altura) > 1.005
 
     /** Maior número de slides que a foto preenche no estilo atual sem ampliar. Zero se nem um. */
     fun slidesSemAmpliar(b: Bloco, altura: Int): Int =
@@ -322,7 +333,7 @@ object Layout {
     }
 
     fun ampliacao(s: Solta) = s.largura * s.zoom / min(s.fotoW.toDouble(), s.fotoH * s.formaDoQuadro)
-    fun faltaPixel(s: Solta) = ampliacao(s) > 1.005
+    fun faltaPixel(s: Solta) = !s.vaga && ampliacao(s) > 1.005
 
     /** Prende o centro ao corte, ao meio do slide ou ao meio da altura quando ele passa perto. */
     fun ima(p: Projeto, cx: Double, cy: Double, alcance: Double): Pair<Double, Double> {
