@@ -352,6 +352,11 @@ class Filmador(private val ctx: Context) {
 
         /** Decodifica até o próximo quadro que entra no slide e guarda o instante dele em [proximo], ou um instante sem fim quando não há mais. */
         fun buscar(totalUs: Long, esperar: () -> Unit) {
+            // há decodificador que aceita o pedido de entregar os pixels de 10 bits e só quebra no primeiro quadro
+            try { decodificar(totalUs, esperar) } catch (x: IllegalStateException) { throw if (porPixels && emDezBits && !andou && x !is CancellationException) Vidro.SemPixels(x) else x }
+        }
+
+        private fun decodificar(totalUs: Long, esperar: () -> Unit) {
             val le = le!!; var parado = 0
             while (true) {
                 if (acabou) {

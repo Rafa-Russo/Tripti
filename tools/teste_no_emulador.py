@@ -406,6 +406,7 @@ def videos():
     tocar("^Voltar aos projetos$")
     # HDR em Polaroid: precisa sair em SDR com as mesmas cores
     tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_video(1); esperar("^Vídeo 1, 1 slide$"); tocar("^Aba Estilo$"); tocar("^Estilo Polaroid$"); time.sleep(2); captura("v9-hdr")
+    tocar("^Aba Vídeo$"); tocar("^Tocar$"); esperar("^Pausar$"); time.sleep(3); captura("v9-hdr-tocando"); tocar("^Pausar$", opcional=True)
     assert exportar_slides(1, "video-hdr", limpar=False) == ["01.mp4"]
     # cancelar não deixa nada para trás
     tocar("^Voltar aos projetos$"); limpar_exportados()
@@ -416,10 +417,11 @@ def videos():
     n = adb("shell", "ls /sdcard/Pictures/Tripti 2>/dev/null | wc -l").strip(); assert n == "0" and achar("^Exportando$") is None, f"sobraram {n} arquivos de uma exportação cancelada"
     tocar("^Voltar aos projetos$")
     # HDR em 10 bits: a imagem parada, a prévia tocando e o arquivo precisam ter as mesmas cores
-    for nome in ("hlg", "pq"):
+    for nome in ("hlg", "pq", "vp9"):
         por_na_galeria(VIDEOS / f"hdr10_{nome}.mp4", f"/sdcard/Movies/hdr10_{nome}.mp4")
         tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_video(0); esperar("^Vídeo 1, 1 slide$"); tocar("^Aba Estilo$"); tocar("^Estilo Polaroid$"); tocar("^Aba Vídeo$"); time.sleep(6); captura(f"v11-{nome}-parado")
-        tocar("^Tocar$"); esperar("^Pausar$"); time.sleep(4); captura(f"v11-{nome}-tocando"); tocar("^Pausar$", opcional=True)
+        if nome == "vp9":  # a placa de vídeo do emulador embaralha os 10 bits do AV1 ao tocar
+            tocar("^Tocar$"); esperar("^Pausar$"); time.sleep(3); captura(f"v11-{nome}-tocando"); tocar("^Pausar$", opcional=True)
         assert exportar_slides(1, f"video-hdr10-{nome}") == ["01.mp4"]; tocar("^Voltar aos projetos$")
     print("vídeos: ok")
 

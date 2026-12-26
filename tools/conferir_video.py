@@ -137,7 +137,7 @@ def videos():
             l.append(min((f[int(y0 + (y - 5) * k):int(y0 + (y + 5) * k), int(x0 + a * k):int(x0 + b * k)].reshape(-1, 3).astype(float).mean(0) - CORES[i] for a, b in lados), key=lambda d: abs(d).max()))
         return np.array(l)
 
-    for nome, pasta, telas in (("hdr de 8 bits", "video-hdr", ["v9-hdr"]), ("hlg de 10 bits", "video-hdr10-hlg", ["v11-hlg-parado", "v11-hlg-tocando"]), ("pq de 10 bits", "video-hdr10-pq", ["v11-pq-parado", "v11-pq-tocando"])):
+    for nome, pasta, telas in (("hdr de 8 bits", "video-hdr", ["v9-hdr", "v9-hdr-tocando"]), ("hlg de 10 bits", "video-hdr10-hlg", ["v11-hlg-parado"]), ("pq de 10 bits", "video-hdr10-pq", ["v11-pq-parado"]), ("pq de 10 bits sem os pixels", "video-hdr10-vp9", ["v11-vp9-parado", "v11-vp9-tocando"])):
         p = next((CAP / pasta).rglob("*01.mp4")); v, _ = ler(p); dif = na_polaroid(list(quadros(p, 1080, 1440))[20])
         exige(v.get("color_transfer") in (None, "bt709", "smpte170m") and abs(dif).max() <= 8, f"{nome}: virou SDR com diferença máxima de {abs(dif).max():.1f} em 255 {dif.round(1).tolist()}")
         for t in telas:

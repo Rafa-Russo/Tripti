@@ -5,8 +5,8 @@ som_*        o mesmo tipo de vídeo com MP3, Opus, PCM de 96 kHz, AAC 5.1, FLAC 
 curto_*      o som acaba aos 0,6 s e a imagem segue até os 5 s
 vario_*      quatro vídeos para o mesmo slide, com cor, duração e ritmo próprios; um deles não tem som
 hdr.mp4      em HLG, com cores que precisam voltar iguais em SDR (em 8 bits, H.264)
-hdr10_*.mp4  o mesmo em 10 bits, como o celular grava: HLG em AV1 e PQ, a curva do HDR10 e do HDR10+, em VP9.
-             O celular usa HEVC, que o emulador não abre em 10 bits
+hdr10_*.mp4  o mesmo em 10 bits, como o celular grava. AV1 em HLG e em PQ, a curva do HDR10 e do HDR10+, e VP9 em PQ,
+             em que o decodificador do emulador não entrega os pixels. O celular usa HEVC, que o emulador não abre em 10 bits
 """
 import subprocess, sys
 from pathlib import Path
@@ -81,7 +81,8 @@ def hdr(dez_bits=False):
             f[600:, 40 + n * 6:200 + n * 6] = 200
             yield (np.clip(curva(f), 0, 1) * 65535).round().astype("<u2")
     if dez_bits:
-        for nome, curva, marca, como in (("hdr10_hlg", hlg, "arib-std-b67", ["-c:v", "libaom-av1", "-cpu-used", "6", "-crf", "14", "-b:v", "0"]), ("hdr10_pq", pq, "smpte2084", ["-c:v", "libvpx-vp9", "-profile:v", "2", "-crf", "14", "-b:v", "0", "-cpu-used", "3"])):
+        av1 = ["-c:v", "libaom-av1", "-cpu-used", "6", "-crf", "14", "-b:v", "0"]
+        for nome, curva, marca, como in (("hdr10_hlg", hlg, "arib-std-b67", av1), ("hdr10_pq", pq, "smpte2084", av1), ("hdr10_vp9", pq, "smpte2084", ["-c:v", "libvpx-vp9", "-profile:v", "2", "-crf", "14", "-b:v", "0", "-cpu-used", "3"])):
             rodar(["-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{W}x{H}", "-r", "30", "-i", "-", "-vf", "scale=out_color_matrix=bt2020:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p10le",
                    *como, "-g", "30", "-color_range", "tv", "-color_primaries", "bt2020", "-color_trc", marca, "-colorspace", "bt2020nc", str(S / f"{nome}.mp4")], quadros(curva))
         return
