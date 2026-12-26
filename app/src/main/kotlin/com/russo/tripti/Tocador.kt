@@ -94,8 +94,8 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
             player.setOnCompletionListener { trecho?.let { t -> buscar(t.inicio); player.start() } }
             player.setOnSeekCompleteListener { buscando = false; if (depois >= 0) { val t = depois; depois = -1; buscar(t) } }
             player.setOnErrorListener { _, _, _ -> principal.post { if (minha == vez) parar() }; true }
-            player.setDataSource(ctx, Uri.parse(u))
-            player.prepareAsync()
+            // o arquivo pode ter sido apagado: sem fechar aqui, cada tentativa deixaria a placa de vídeo e o player presos
+            try { player.setDataSource(ctx, Uri.parse(u)); player.prepareAsync() } catch (e: Exception) { close(); throw e }
         }
 
         private fun quandoPronto(f: () -> Unit) { if (pronto) f() else pendente = f }

@@ -7,6 +7,17 @@ import hashlib, re, subprocess, sys, unicodedata
 from pathlib import Path
 
 GRADLE = "ad16bca46cb71bb5887c546860d93992aeee35c1fdaf4a242b0a612375d937e0"  # publicado em gradle.org/release-checksums
+# o arquivo inteiro, porque há mais de um jeito de escrever a mesma chave; o endereço e o hash mudam juntos quando a versão do Gradle muda
+WRAPPER = r"""
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+distributionSha256Sum=f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+"""
 INVISIVEIS = [(0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x200B, 0x200F), (0x2028, 0x202E), (0x2060, 0x206F),
               (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFFB), (0xE0000, 0xE0FFF)]
 
@@ -40,8 +51,8 @@ def main():
             ruins.append(f"{f}: não é texto UTF-8")
     if hashlib.sha256(Path("gradle/wrapper/gradle-wrapper.jar").read_bytes()).hexdigest() != GRADLE:
         ruins.append("gradle/wrapper/gradle-wrapper.jar não é o oficial")
-    if "distributionSha256Sum=" not in Path("gradle/wrapper/gradle-wrapper.properties").read_text():
-        ruins.append("gradle-wrapper.properties está sem o hash da distribuição")
+    if Path("gradle/wrapper/gradle-wrapper.properties").read_text().split() != WRAPPER.split():
+        ruins.append("gradle-wrapper.properties é diferente do esperado, que está em tools/conferir_repositorio.py")
     print("\n".join(ruins) or "repositório: ok")
     sys.exit(bool(ruins))
 

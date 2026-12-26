@@ -13,7 +13,7 @@
 2. Cada quadro é girado, recortado e reduzido de uma vez para o lugar dele, com Lanczos 3 em luz linear, na placa de vídeo.
 3. O que está atrás e na frente é desenhado uma vez só, como nos slides de foto, e juntado a cada quadro.
 4. O slide é gravado em H.264, com 1080 px de largura e de 12 a 25 Mbps, conforme os quadros por segundo.
-5. O som em AAC passa sem ser recomprimido. Qualquer outro vira AAC, já descontada a folga que o gravador põe no começo.
+5. O som em AAC passa sem ser recomprimido. Qualquer outro vira AAC, já descontada a folga que o gravador põe no começo. Se o som do arquivo acaba antes do trecho, o vídeo sai sem som.
 
 Os quadros por segundo do original são mantidos, até 60. Câmera lenta gravada a 120 ou 240 entra com 60.
 

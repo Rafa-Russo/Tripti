@@ -36,6 +36,9 @@ import java.util.concurrent.TimeUnit
 /** Tamanho já em pé, duração e som de um arquivo de vídeo. [somPerdido] avisa que há som, mas em um formato que ninguém abre. */
 class DadosDoVideo(val largura: Int, val altura: Int, val video: Video, val somPerdido: Boolean)
 
+/** Menos que isto de som no trecho, em microssegundos, conta como nenhum. */
+private const val SOM_MINIMO = 100_000L
+
 /**
  * Grava um slide com vídeo em MP4: abre o original, reduz cada quadro para o lugar dele e junta com as camadas paradas.
  * O som em AAC passa sem recomprimir, e o resto é convertido. Usa só os codificadores do próprio Android.
@@ -157,7 +160,7 @@ class Filmador(private val ctx: Context) {
             val f = imagem.getTrackFormat(trilha)
             val giro = giro(f); var cor = cor(f)
             val porPixels = comPixels && !dezBits(f)
-            val som = if (v.comSom) SomDoTrecho(l.uri, inicioUs, fimUs, cancelado).also { limpar += it::fechar } else null
+            val som = if (v.comSom) SomDoTrecho(l.uri, inicioUs, fimUs, cancelado).also { limpar += it::fechar }.takeIf { !it.vazio } else null
             val fps = runCatching { f.getInteger(MediaFormat.KEY_FRAME_RATE).toDouble() }.recoverCatching { f.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }.getOrDefault(30.0).coerceIn(24.0, 60.0)
 
             val grava = gravador(altura, fps); limpar += { runCatching { grava.stop() }; grava.release() }
@@ -247,6 +250,8 @@ class Filmador(private val ctx: Context) {
         private var pronto: SomPronto? = null
         private var vez = 0
         val formato: MediaFormat
+        /** O som do arquivo acaba antes deste trecho. Aí o vídeo sai sem trilha de som: o gravador do Android recusa uma vazia. */
+        val vazio: Boolean
 
         init {
             try {
@@ -254,8 +259,14 @@ class Filmador(private val ctx: Context) {
                 val f = t?.let { e.selectTrack(it); e.getTrackFormat(it) }
                 if (f == null) pronto = comPcm(uri) { Sonoplasta.converter(it, inicioUs, fimUs, cancelado) } ?: throw IOException("formato desconhecido")
                 else if (!Sonoplasta.passaDireto(f)) pronto = Sonoplasta.converter(e, f, inicioUs, fimUs, cancelado)
-                else e.seekTo(inicioUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                 formato = pronto?.formato ?: f!!
+                if (f == null || !Sonoplasta.passaDireto(f)) vazio = pronto?.pacotes.orEmpty().none { it.us >= SOM_MINIMO }
+                else {
+                    e.seekTo(inicioUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                    while (e.sampleTime in 0 until inicioUs + SOM_MINIMO && e.advance()) Unit
+                    vazio = e.sampleTime !in inicioUs + SOM_MINIMO until fimUs
+                    e.seekTo(inicioUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                }
                 balde = ByteBuffer.allocateDirect(maxOf(65536, f?.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 0) ?: 0))
             } catch (x: CancellationException) { e.release(); throw x }
             catch (x: Exception) { e.release(); throw IOException("O som deste vídeo não abriu. Desligue o som dele na aba Vídeo e exporte de novo. (${x.message})", x) }

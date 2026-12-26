@@ -128,9 +128,10 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     /** Centro da foto solta contado do começo do carrossel. */
     fun centro(s: Solta): Double = inicio(blocos.indexOfFirst { it.id == s.ancora }.coerceAtLeast(0)) * LARGURA + s.x
 
-    /** Leva o centro para a posição pedida, sempre dentro do carrossel, e prende ao bloco que está embaixo. */
-    fun posicionar(s: Solta, cx: Double, cy: Double): Solta {
-        if (blocos.isEmpty()) return s
+    /** Leva o centro para a posição pedida, sempre dentro do carrossel, e prende ao bloco que está embaixo. Vídeo nunca passa da largura de um slide. */
+    fun posicionar(solta: Solta, cx: Double, cy: Double): Solta {
+        if (blocos.isEmpty()) return solta
+        val s = if (solta.video == null) solta else solta.copy(largura = minOf(solta.largura, LARGURA - 2.0 * Layout.borda(solta)))
         val x = if (s.video == null) cx.coerceIn(0.0, larguraTotal.toDouble()) else {
             val meia = s.largura / 2 + Layout.borda(s)
             val n = (cx / LARGURA).toInt().coerceIn(0, slides - 1) * LARGURA
@@ -155,11 +156,7 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     fun fotos(): List<String> = (blocos.filter { !it.liso && it.video == null }.map { it.uri } + soltas.filter { it.video == null }.map { it.uri }).distinct()
 
     /** Depois de mudar tamanho, borda ou arquivo, devolve o vídeo para dentro de um slide. Fotos passam como estão. */
-    fun encaixar(s: Solta): Solta {
-        if (s.video == null) return s
-        val n = s.copy(largura = minOf(s.largura, LARGURA - 2.0 * Layout.borda(s)))
-        return posicionar(n, centro(n), n.y)
-    }
+    fun encaixar(s: Solta): Solta = if (s.video == null) s else posicionar(s, centro(s), s.y)
 
     fun trocar(s: Solta) = copy(soltas = soltas.map { if (it.id == s.id) s else it })
 

@@ -270,6 +270,12 @@ fun main() {
             exige((q.x - m + 1).floorDiv(LARGURA) == (q.x + q.w + m - 2).floorDiv(LARGURA) && p.slideDo(s) == (q.x + q.w / 2) / LARGURA) { "atravessou o corte: $q, borda $m" }
             exige(p.videosPorSlide().sum() == 2) { "contagem" }
         }
+        // ampliar com dois dedos só posiciona, sem encaixar: o vídeo não pode invadir o slide que já tem outro
+        val b = List(3) { Bloco.liso(it + 1L, 1) }; val a = Solta(8, "a", 3840, 2160, 1, 540.0, 700.0, 900.0, video = v)
+        for (borda in Borda.entries) for (fator in listOf(1.1, 1.6, 9.0)) {
+            val q = Projeto(blocos = b, soltas = listOf(a.copy(borda = borda))).let { it.trocar(it.posicionar(Layout.redimensionar(it.soltas[0], fator), 540.0, 700.0)) }
+            exige((0..2).map { Montador.temVideo(q, it) } == listOf(true, false, false)) { "ampliado $fator vezes, invadiu outro slide: ${q.soltas[0]}" }
+        }
         "20 mil mudanças"
     }
 
@@ -402,6 +408,20 @@ fun main() {
                 exige(d < folga) { "${f.name}: diferença $d em $i" }; if (folga < .001) pior = maxOf(pior, d) }
             exige((0 until n / 4 * 2).all { meio[it] == x[(n / 2) * 2 + it] }) { "${f.name}: leitura do meio" }
             exige(p.ler(-50, 100).take(100).all { it == 0f } && p.ler(p.taxa * 9L, 10).all { it == 0f }) { "${f.name}: fora do som tem que ser silêncio" }
+        }
+        // pedaços de som vazios no começo, no meio e no fim
+        fun u(n: Int) = byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte())
+        fun caixa(nome: String, vararg d: ByteArray): ByteArray { val c = d.fold(ByteArray(0)) { x, y -> x + y }; return u(c.size + 8) + nome.toByteArray() + c }
+        for (q in listOf(listOf(0, 100, 100), listOf(100, 0, 100), listOf(100, 0, 0, 100, 0))) {
+            val z = u(0); val total = q.sum(); var lugar = 8
+            val som = caixa("sowt", ByteArray(6), byteArrayOf(0, 1), ByteArray(8), byteArrayOf(0, 1, 0, 16), ByteArray(4), u(48000 shl 16))
+            val stbl = caixa("stbl", caixa("stsd", z, u(1), som), caixa("stsc", z, u(q.size), *q.mapIndexed { i, n -> u(i + 1) + u(n) + u(1) }.toTypedArray()),
+                caixa("stsz", z, u(2), u(total)), caixa("stco", z, u(q.size), *q.map { n -> u(lugar).also { lugar += n * 2 } }.toTypedArray()))
+            val mdia = caixa("mdia", caixa("mdhd", z, z, z, u(48000), u(total), z), caixa("hdlr", z, z, "soun".toByteArray(), ByteArray(12)), caixa("minf", stbl))
+            val p = PcmDoMp4.abrir(Em(caixa("mdat", ByteArray(total * 2) { if (it % 2 == 0) (it / 2 % 100 + 1).toByte() else 0 }) + caixa("moov", caixa("trak", mdia))))!!
+            var x: FloatArray? = null; val fio = Thread { x = p.ler(0, total) }.apply { isDaemon = true; start(); join(5000) }
+            exige(!fio.isAlive) { "travou com os pedaços $q" }
+            exige(x!!.indices.all { x!![it] == (it % 100 + 1) / 32768f }) { "som errado com os pedaços $q" }
         }
         exige(PcmDoMp4.abrir(Em(File(raiz, "core/src/test/resources/videos/retrato.mp4").readBytes())) == null) { "AAC não é PCM" }
         val rnd = Random(12); val a = l.first { it.name == "in24.mov" }.readBytes()

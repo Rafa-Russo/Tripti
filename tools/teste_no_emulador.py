@@ -352,6 +352,18 @@ def videos():
         tocar("^Aba Vídeo$", prazo=4, opcional=True); assert achar("^Som ligado$") is not None, f"o som do vídeo {i + 1} não está disponível"
     captura("v11-sons")
     exportar_slides(len(sons), "video-sons"); tocar("^Voltar aos projetos$")
+    # o som acaba antes do trecho escolhido: exporta mesmo assim, sem som
+    curtos = sorted((VIDEOS).glob("curto_*"))
+    for v in curtos:
+        por_na_galeria(v, f"/sdcard/Movies/{v.name}")
+    tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_videos(len(curtos)); esperar(f"^Vídeo {len(curtos)}, 1 slide$")
+    for i in range(len(curtos)):
+        tocar(f"^Vídeo {i + 1}, 1 slide$"); tocar("^Aba Vídeo$", prazo=4, opcional=True); assert achar("^Som ligado$") is not None, "o vídeo de som curto entrou sem som"
+        a = list(map(int, re.findall(r"\d+", esperar("^Corte do vídeo, de 0:00,0 a 0:05,0$").get("bounds")))); y = (a[1] + a[3]) // 2
+        arrastar(a[0] + 72, y, a[0] + 72 + 300, y, 1200); time.sleep(2)
+        m = re.search(r"de 0:(\d+),(\d) a", esperar("^Corte do vídeo").get("content-desc")); assert m and int(m[1]) + int(m[2]) / 10 > .8, "o corte não passou do fim do som"
+    captura("v12-som-curto")
+    assert exportar_slides(len(curtos), "video-som-curto") == ["01.mp4", "02.mp4"]; tocar("^Voltar aos projetos$")
     print("vídeos: ok")
 
 

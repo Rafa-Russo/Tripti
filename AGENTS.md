@@ -15,7 +15,7 @@ Tripti é um app Android nativo para montar carrosséis do Instagram. Leia o `RE
 - Acrescentar biblioteca, serviço externo, permissão do Android ou uso de internet sem o dono pedir.
 - Desligar, afrouxar ou apagar um teste para ele passar.
 
-Mudanças nestes arquivos só quando a tarefa pedir, e avisadas no começo do pull request: `.github/`, `AGENTS.md`, `CLAUDE.md`, `.gemini/`, `gradle/`, `*.gradle.kts`, `Atualizador.kt`, `Regras.kt` e `AndroidManifest.xml`.
+Mudanças nestes arquivos só quando a tarefa pedir, e avisadas no começo do pull request: `.github/`, `AGENTS.md`, `CLAUDE.md`, `.gemini/`, `gradle/`, `*.gradle.kts`, `tools/`, `Atualizador.kt`, `Regras.kt` e `AndroidManifest.xml`.
 
 ## Como trabalhar
 

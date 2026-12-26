@@ -37,12 +37,11 @@ object Sonoplasta {
         return l.firstOrNull { passaDireto(e.getTrackFormat(it)) } ?: l.firstOrNull { leitor(e.getTrackFormat(it)) != null }
     }
 
-    /** O [e] já tem a trilha escolhida selecionada. */
-    fun converter(e: MediaExtractor, f: MediaFormat, inicioUs: Long, fimUs: Long, cancelado: () -> Boolean): SomPronto {
+    /** O [e] já tem a trilha escolhida selecionada. Nulo quando não há som no trecho, porque ele acaba antes da imagem. */
+    fun converter(e: MediaExtractor, f: MediaFormat, inicioUs: Long, fimUs: Long, cancelado: () -> Boolean): SomPronto? {
         val pedacos = ArrayList<ShortArray>(); var taxa = 0; var canais = 0
         abrir(e, f, inicioUs, fimUs, cancelado) { t, c, x -> taxa = t; canais = c; pedacos += Som.para16(x) }
-        if (pedacos.isEmpty()) throw IOException("Som vazio")
-        return comprimir(pedacos, taxa, canais, cancelado)
+        return if (pedacos.isEmpty()) null else comprimir(pedacos, taxa, canais, cancelado)
     }
 
     /** Som sem compressão que o Android não reconhece no arquivo, lido pelo próprio app. */

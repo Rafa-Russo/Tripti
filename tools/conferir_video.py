@@ -150,6 +150,12 @@ for p in sorted((CAP / "video-sons").rglob("*.mp4")):
           f"som {f} Hz: {a['codec_name']} {a.get('profile')} {t} Hz {c} canal(is), tons {[round(u) for u in tons]}, atraso de {atraso * 1000:.1f} ms, volume {volume:.2f}, {float(a['duration']):.2f} s")
 exige(sorted(vistos) == [400, 500, 600, 700, 800, 900, 1000], f"som: formatos que saíram: {sorted(vistos)}")
 
+# o som destes acaba antes do trecho escolhido
+l = sorted((CAP / "video-som-curto").rglob("*.mp4")); exige(len(l) == 2, f"som curto: {len(l)} vídeos")
+for p in l:
+    v, a = ler(p); n = len(list(quadros(p, v["width"], v["height"])))
+    exige(a is None and 2.5 < float(v["duration"]) < 4.3 and abs(n / 10 - float(v["duration"])) < .15, f"som curto: {p.name} com {n} quadros em {float(v['duration']):.2f} s, sem trilha de som")
+
 # a prévia tocando tem que ter o mesmo vermelho da imagem parada
 if (CAP / "v3-tocando.png").exists():
     u, w = (cv2.imread(str(CAP / f"{n}.png"))[790:802, 480:600, ::-1].astype(float).mean((0, 1)) for n in ("v1-por-cima", "v3-tocando"))

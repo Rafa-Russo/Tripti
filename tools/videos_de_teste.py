@@ -2,6 +2,7 @@
 
 retrato.mp4  gravado deitado com aviso de giro, como faz o celular em pé
 som_*        o mesmo tipo de vídeo com MP3, Opus, PCM de 96 kHz, AAC 5.1, FLAC e Vorbis
+curto_*      o som acaba aos 0,6 s e a imagem segue até os 5 s
 hdr.mp4      em HLG, com cores que precisam voltar iguais em SDR (em 8 bits, porque o emulador não abre 10)
 """
 import subprocess, sys
@@ -92,6 +93,12 @@ def sons():
                         "-pix_fmt", "yuv420p", *saida, str(S / nome)], check=True)
 
 
+def curtos():
+    for nome, som in (("curto_aac.mp4", "aac"), ("curto_mp3.mp4", "libmp3lame")):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=640x480:r=10:d=5", "-f", "lavfi", "-i", "sine=f=440:r=44100:d=0.6",
+                        "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", som, str(S / nome)], check=True)
+
+
 S.mkdir(parents=True, exist_ok=True)
 if len(sys.argv) < 2 or sys.argv[1] == 'retrato':
     retrato()
@@ -99,3 +106,5 @@ if len(sys.argv) < 2 or sys.argv[1] == 'hdr':
     hdr()
 if len(sys.argv) < 2 or sys.argv[1] == 'sons':
     sons()
+if len(sys.argv) < 2 or sys.argv[1] == 'curtos':
+    curtos()

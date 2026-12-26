@@ -189,7 +189,7 @@ class MainActivity : Activity() {
             Destino.MODELO -> modelo?.fotos ?: 1
             Destino.SLIDES -> MAX_SLIDES - projeto.slides
         }
-        if (soltas && livres <= 0) { avisar("São no máximo $MAX_SOLTAS fotos por cima em cada carrossel."); return }
+        if (soltas && livres <= 0) { avisar("São no máximo $MAX_SOLTAS fotos ou vídeos por cima em cada carrossel."); return }
         if (livres <= 0) { avisar("O carrossel já tem $MAX_SLIDES slides, o máximo do Instagram."); return }
         val soFotos = para == Destino.MODELO
         val i = if (Build.VERSION.SDK_INT >= 33) {
@@ -308,7 +308,7 @@ class MainActivity : Activity() {
                 erros > 0 -> avisar(if (erros == 1) "Um arquivo não abriu. Se for foto RAW, exporte em JPEG antes." else "$erros arquivos não abriram. Se forem fotos RAW, exporte em JPEG antes.")
                 mudos > 0 -> avisar(if (mudos == 1) "O som de um vídeo está em um formato que este celular não abre. Ele entrou mudo." else "O som de $mudos vídeos está em formatos que este celular não abre. Eles entraram mudos.")
                 longo != null -> avisar("O vídeo tem ${Filme.tempo(longo.duracao)}. Entrou o primeiro minuto, e você muda o trecho na aba Vídeo.")
-                uris.size > cabem.size -> avisar("Entraram ${cabem.size} fotos. O limite é de " + if (soltas) "$MAX_SOLTAS fotos por cima." else "$MAX_SLIDES slides, do Instagram.")
+                uris.size > cabem.size -> avisar("Entraram ${cabem.size} de ${uris.size}. O limite é de " + if (soltas) "$MAX_SOLTAS fotos ou vídeos por cima." else "$MAX_SLIDES slides, do Instagram.")
             }
         }
     }

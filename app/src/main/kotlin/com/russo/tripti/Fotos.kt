@@ -85,7 +85,7 @@ class Fotos(private val cr: ContentResolver, private val filmador: Filmador, pri
         Cores.daFoto(IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }).also { b.recycle() }
     } catch (_: Exception) { emptyList() }
 
-    fun esquecerFalhas() = perdidas.clear()
+    fun esquecerFalhas() { perdidas.clear(); tiras.snapshot().forEach { (k, l) -> if (l.isEmpty()) tiras.remove(k) } }
 
     /** Lê tamanho e dados da câmera fora da thread da tela. Fotos que não abrem são contadas à parte. */
     fun importar(uris: List<Uri>, primeiroId: Long, comCores: Boolean = false, pronto: (List<Bloco>, Int, Int, Map<String, List<Int>>) -> Unit) {
@@ -181,13 +181,14 @@ class Fotos(private val cr: ContentResolver, private val filmador: Filmador, pri
 
     private val tiras = LruCache<String, List<Bitmap>>(4)
 
-    /** [n] quadros pequenos espalhados pelo vídeo, para a faixa de corte. Nulo enquanto lê. Só na thread da tela. */
+    /** [n] quadros pequenos espalhados pelo vídeo, para a faixa de corte. Nulo enquanto lê e vazio se não abriu. Só na thread da tela. */
     fun tira(uri: String, duracao: Long, n: Int): List<Bitmap>? {
-        tiras.get(uri)?.let { return it }
-        if (!pedidas.add("tira $uri")) return null
+        val chave = "$n $uri"
+        tiras.get(chave)?.let { return it }
+        if (!pedidas.add("tira $chave")) return null
         fila.execute {
             val l = runCatching { comQuadros(uri) { q -> List(n) { i -> q(duracao * (2 * i + 1) / (2 * n), 200, false) } } }.getOrDefault(emptyList())
-            principal.post { pedidas -= "tira $uri"; tiras.put(uri, l); aoMudar() }
+            principal.post { pedidas -= "tira $chave"; tiras.put(chave, l); aoMudar() }
         }
         return null
     }

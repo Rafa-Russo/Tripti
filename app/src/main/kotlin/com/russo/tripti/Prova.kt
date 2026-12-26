@@ -62,9 +62,9 @@ class Prova(ctx: Context, private val filmador: Filmador) {
     private fun gravarCartela(): Pair<MediaFormat, List<ByteArray>> {
         val b = Bitmap.createBitmap(LARGURA, ALTURA, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint()
         CARTELA.forEachIndexed { i, cor -> p.color = cor or (255 shl 24); c.drawRect(i % 2 * LARGURA / 2f, i / 2 * ALTURA / 4f, (i % 2 + 1) * LARGURA / 2f, (i / 2 + 1) * ALTURA / 4f, p) }
-        val g = filmador.gravador(ALTURA, 30.0)
+        val g = filmador.gravador(ALTURA, 30.0); var entrada: Surface? = null
         try {
-            val s = g.createInputSurface()
+            val s = g.createInputSurface().also { entrada = it }
             g.start()
             val v = Vidro(s)
             try { for (n in 0 until 4) { v.imagem(b); v.entregar(n * 33_333_333L) }; g.signalEndOfInputStream() } finally { v.close() }
@@ -77,9 +77,8 @@ class Prova(ctx: Context, private val filmador: Filmador) {
                 g.releaseOutputBuffer(i, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
-            s.release()
             return f!! to l
-        } finally { runCatching { g.stop() }; g.release(); b.recycle() }
+        } finally { runCatching { g.stop() }; g.release(); entrada?.release(); b.recycle() }
     }
 
     /** Abre a cartela e chama [aoSair] com o primeiro quadro. */
@@ -112,18 +111,21 @@ class Prova(ctx: Context, private val filmador: Filmador) {
     private fun lerPixels(formato: MediaFormat, pacotes: List<ByteArray>): IntArray {
         val r = IntArray(CARTELA.size)
         abrir(formato, pacotes, null) { c, i ->
-            val img = c.getOutputImage(i)?.takeIf { it.format == ImageFormat.YUV_420_888 } ?: throw IOException("sem pixels")
-            for (k in r.indices) {
-                // média de um pedaço do meio de cada cor
-                val s = DoubleArray(3)
-                for (q in 0..2) {
-                    val d = if (q == 0) 1 else 2; val p = img.planes[q]
-                    val x = (img.cropRect.left + (k % 2 * 2 + 1) * LARGURA / 4) / d; val y = (img.cropRect.top + (k / 2 * 2 + 1) * ALTURA / 8) / d
-                    for (a in -8..8) for (b in -8..8) s[q] += (p.buffer.get((y + a) * p.rowStride + (x + b) * p.pixelStride).toInt() and 255) / 289.0
+            val img = c.getOutputImage(i) ?: throw IOException("sem pixels")
+            // a imagem precisa ser devolvida mesmo se algo falhar, senão o decodificador não consegue fechar
+            try {
+                if (img.format != ImageFormat.YUV_420_888) throw IOException("sem pixels")
+                for (k in r.indices) {
+                    // média de um pedaço do meio de cada cor
+                    val s = DoubleArray(3)
+                    for (q in 0..2) {
+                        val d = if (q == 0) 1 else 2; val p = img.planes[q]
+                        val x = (img.cropRect.left + (k % 2 * 2 + 1) * LARGURA / 4) / d; val y = (img.cropRect.top + (k / 2 * 2 + 1) * ALTURA / 8) / d
+                        for (a in -8..8) for (b in -8..8) s[q] += (p.buffer.get((y + a) * p.rowStride + (x + b) * p.pixelStride).toInt() and 255) / 289.0
+                    }
+                    r[k] = TabelaDeCor.BT709.paraRgb(s[0], s[1], s[2], c.getOutputFormat(i).getInteger(MediaFormat.KEY_COLOR_RANGE, 0) == MediaFormat.COLOR_RANGE_FULL)
                 }
-                r[k] = TabelaDeCor.BT709.paraRgb(s[0], s[1], s[2], c.getOutputFormat(i).getInteger(MediaFormat.KEY_COLOR_RANGE, 0) == MediaFormat.COLOR_RANGE_FULL)
-            }
-            c.releaseOutputBuffer(i, false)
+            } finally { img.close(); c.releaseOutputBuffer(i, false) }
         }
         return r
     }

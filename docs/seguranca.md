@@ -6,7 +6,7 @@ O código é público, então qualquer pessoa pode ler e copiar. Mudar o que est
 2. **A chave do Tripti só existe no lançamento.** Os testes das branches rodam sem nenhum segredo. Uma IA enganada não tem o que vazar daqui.
 3. **Lançar pede a sua aprovação.** Mesmo com código já na `main`, a Release espera um toque seu no GitHub.
 4. **O app confere a assinatura.** Um APK de outra chave nunca atualiza o Tripti instalado.
-5. **Texto escondido reprova.** `tools/conferir_repositorio.py` procura caracteres invisíveis e comentários que não aparecem na página, e confere o Gradle.
+5. **Texto escondido reprova.** `tools/conferir_repositorio.py` procura caracteres invisíveis e comentários que não aparecem na página, e confere se o Gradle é o oficial, no endereço oficial.
 6. **`AGENTS.md` diz a quem obedecer.** Ajuda, mas é só um pedido: uma IA pode ser convencida a ignorar. Por isso as outras barreiras não dependem dele.
 
 ## Configuração no GitHub
@@ -43,4 +43,4 @@ Feita uma vez, em **Settings** do repositório.
 
 - Passe issues que você escreveu. Se a ideia veio de fora, escreva a sua versão em vez de encaminhar o texto.
 - Não ligue automação que faça uma IA responder sozinha a issue, comentário ou pull request.
-- Leia a mudança antes de juntar. Desconfie de `.github/`, `gradle/`, endereços de internet e testes removidos.
+- Leia a mudança antes de juntar. Desconfie de `.github/`, `gradle/`, `tools/`, endereços de internet e testes removidos.

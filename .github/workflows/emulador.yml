@@ -100,6 +100,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [ -d capturas ] || exit 0
+          # as capturas vêm de código da branch: um .git plantado ali rodaria comandos com a permissão de escrita
+          find capturas -mindepth 1 -name '.*' -prune -exec rm -rf {} +
           cd capturas
           git init -q -b capturas
           git config user.name "github-actions[bot]"

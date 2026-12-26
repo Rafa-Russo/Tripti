@@ -28,8 +28,8 @@ class PcmDoMp4 private constructor(
         var q = maxOf(0, de - atraso); val fim = minOf(total, de - atraso + n)
         while (q < fim) {
             var p = comeca.binarySearch(q); if (p < 0) p = -p - 2
+            while (comeca[p + 1] <= q) p++ // pedaço vazio: começa e termina no mesmo ponto
             val k = minOf(fim, comeca[p + 1], q + 65536).minus(q).toInt()
-            if (k == 0) { q = comeca[p + 1]; continue }
             val b = ByteArray(k * porQuadro); a.ler(lugares[p] + (q - comeca[p]) * porQuadro, b)
             val ini = ((q + atraso - de) * canais).toInt(); val passo = bits / 8
             for (i in 0 until k * canais) o[ini + i] = amostra(b, i * passo)
