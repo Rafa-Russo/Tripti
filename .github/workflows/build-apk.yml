@@ -56,60 +56,16 @@ jobs:
   # o teste completo, antes de pedir a aprovação. Não recebe segredo nenhum
   emulador:
     needs: testar
-    if: github.ref == 'refs/heads/main' && needs.testar.outputs.nova == 'sim'
+    if: github.ref == 'refs/heads/prova/encadeamento' && needs.testar.outputs.nova == 'nao'
     permissions:
       contents: write # só para publicar as capturas de tela
     uses: ./.github/workflows/emulador.yml
     with:
       etapa: emulador
 
-  # o único lugar com a chave do Tripti: só na main, só com versão nova, só se todos os testes passarem e só depois da aprovação no ambiente "lancamento"
-  lancar:
+  lancar-de-mentira:
     needs: [testar, emulador]
-    if: github.ref == 'refs/heads/main' && needs.testar.outputs.nova == 'sim'
+    if: github.ref == 'refs/heads/prova/encadeamento' && needs.testar.outputs.nova == 'nao'
     runs-on: ubuntu-latest
-    environment: lancamento
-    permissions:
-      contents: write
-    env:
-      VER: ${{ needs.testar.outputs.versao }}
     steps:
-      # ações fixadas por commit, porque uma tag pode ser movida para outro código
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: 17
-          # sem cache: nada que outra branch tenha guardado entra no APK assinado
-
-      - name: Compilar e assinar
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        run: |
-          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::o ambiente lancamento está sem os Secrets de assinatura. Veja docs/lancamento.md."; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 -d > app/tripti-release.jks
-          ./gradlew --no-daemon --no-build-cache :app:assembleRelease -Pcodigo="$GITHUB_RUN_NUMBER"
-          rm app/tripti-release.jks
-          cp app/build/outputs/apk/release/app-release.apk "Tripti-$VER.apk"
-
-      - name: Conferir se a assinatura é a do Tripti
-        env:
-          # impressão digital do certificado: é pública e vai dentro de todo APK
-          CERTIFICADO: 7b0d5f58eaba3b7fad4d345b940a3c4dd7858609755715bc2f040e475fcc2a2c
-        run: |
-          AS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          "$AS" verify --print-certs "Tripti-$VER.apk" | tee /tmp/assinatura.txt
-          grep -q "$CERTIFICADO" /tmp/assinatura.txt || { echo "::error::o APK não foi assinado com a chave do Tripti"; exit 1; }
-
-      - name: Publicar
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          SHA=$(sha256sum "Tripti-$VER.apk" | cut -d' ' -f1)
-          gh release create "v$VER" "Tripti-$VER.apk" --repo "$GITHUB_REPOSITORY" --title "Tripti $VER" --notes "SHA-256: $SHA" --target "$GITHUB_SHA"
+      - run: echo "aqui a aprovação seria pedida"

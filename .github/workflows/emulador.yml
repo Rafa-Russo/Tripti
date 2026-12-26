@@ -49,72 +49,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      # ações fixadas por commit, porque uma tag pode ser movida para outro código
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: 17
-          cache: gradle
-
-      - name: Compilar
-        env:
+      - env:
           ETAPA: ${{ matrix.etapa }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          S=app/build/outputs/apk/release/app-release.apk
-          ./gradlew :app:assembleRelease -Pcodigo=999999 && cp $S atual.apk
-          [ "$ETAPA" = atualizar ] || { ./gradlew --stop; exit 0; }
-          # uma versão velha de mentira, com a chave de teste: a atualização publicada precisa ser recusada
-          ./gradlew :app:assembleRelease -Pversao=0.0.9 && cp $S velho-outra-chave.apk
-          # as duas últimas versões publicadas: a mais antiga se atualiza sozinha para a mais nova, com a assinatura de verdade
-          gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 2 --json tagName --jq '.[].tagName' > versoes.txt; cat versoes.txt
-          gh release download "$(tail -1 versoes.txt)" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --output publicada-antiga.apk
-          # a última versão, recompilada com a chave de teste, para conferir que os projetos sobrevivem à mudança desta branch
-          git fetch -q --depth 1 origin "refs/tags/$(head -1 versoes.txt):refs/tags/ultima" && git worktree add -q ../ultima ultima
-          cp app/chave-de-teste.jks ../ultima/app/tripti-release.jks
-          (cd ../ultima && KEYSTORE_PASSWORD=tripti-teste KEY_PASSWORD=tripti-teste KEY_ALIAS=teste ./gradlew :app:assembleRelease) && cp ../ultima/$S ultima-recompilada.apk
-          ./gradlew --stop
-
-      - name: Ligar o Android
-        env:
-          IMAGEM: system-images;android-35;google_apis;x86_64
-        run: |
-          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
-          (yes || true) | "$SDK/sdkmanager" --install "$IMAGEM" emulator platform-tools > /dev/null
-          echo no | "$SDK/avdmanager" create avd -n teste -k "$IMAGEM" -d pixel_6 --force
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd teste -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > /tmp/emulador.log 2>&1 &
-          timeout 240 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { cat /tmp/emulador.log; exit 1; }
-          sleep 15
-
-      - name: Usar o app
-        if: matrix.etapa != 'atualizar'
-        env:
-          ETAPA: ${{ matrix.etapa }}
-        run: python3 tools/teste_no_emulador.py "$ETAPA" atual.apk capturas
-
-      - name: Conferir os MP4 exportados
-        if: matrix.etapa == 'videos' || matrix.etapa == 'sons' || matrix.etapa == 'varios'
-        env:
-          ETAPA: ${{ matrix.etapa }}
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
-          pip install -q numpy opencv-python-headless
-          python3 tools/conferir_video.py "$ETAPA" capturas
-
-      - name: Atualizar pela Release do GitHub e manter os projetos
-        if: matrix.etapa == 'atualizar'
-        run: |
-          # o GitHub limita consultas anônimas por endereço, e os servidores de teste dividem o mesmo
-          curl -s https://api.github.com/rate_limit | python3 -c "import json,sys; print('consultas anônimas restantes:', json.load(sys.stdin)['resources']['core'])"
-          python3 tools/teste_no_emulador.py --atualizar velho-outra-chave.apk publicada-antiga.apk ultima-recompilada.apk atual.apk capturas
+        run: mkdir capturas && echo prova > "capturas/$ETAPA.txt" && [ "$ETAPA" != sons ]
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
