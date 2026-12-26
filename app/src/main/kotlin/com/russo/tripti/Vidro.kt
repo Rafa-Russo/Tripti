@@ -39,14 +39,10 @@ class Vidro(saida: Surface) : Closeable {
     private val contexto: android.opengl.EGLContext
     private val alvo: android.opengl.EGLSurface
     private val programas = HashMap<String, Programa>()
-    private var baixo = 0
-    private var cima = 0
-    private var meio = 0
-    private var quadroDoMeio = 0
-    private var tamanhoDoMeio = 0 to 0
+    private val camadas = ArrayList<Int>()
     private val flutuante: Boolean
 
-    /** Onde o vídeo deve chegar. */
+    /** Onde o vídeo deve chegar na prévia e na [Prova]. */
     val textura: Int
     /** Correções medidas pela [Prova], por coluna. Nulas quando o aparelho não erra. */
     var aoGravar: FloatArray? = null
@@ -83,53 +79,30 @@ class Vidro(saida: Surface) : Closeable {
         return t[0]
     }
 
-    /** O que fica parado em volta do vídeo: [fundo] atrás e [frente] por cima. */
-    fun camadas(fundo: Bitmap, frente: Bitmap) {
-        baixo = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST); GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, fundo, 0)
-        cima = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST); GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, frente, 0)
-    }
+    private fun textura(b: Bitmap) = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST).also { GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, b, 0) }
+
+    /** O que fica parado, de trás para a frente: a primeira camada fica atrás do primeiro vídeo, e cada uma das outras, na frente do vídeo de mesma ordem. */
+    fun camadas(l: List<Bitmap>) { l.mapTo(camadas) { textura(it) } }
 
     private fun programa(nome: String, fragmento: String) = programas.getOrPut(nome) { Programa(fragmento) }
 
-    /** Um slide completo: fundo, o quadro atual do vídeo reduzido para o lugar dele, e a frente. Sem [quadro], vale o que [pixels] recebeu. */
-    fun slide(l: Montador.Lugar, quadro: SurfaceTexture?, giro: Int, cor: CorDoVideo, altura: Int) {
-        val q = l.destino; val r = l.recorte
-        val fy = max(1.0, r.h / q.h)
-        // primeira passada: largura final, só as linhas que a segunda vai usar
-        val l0 = max(0, floor(r.y - 3 * fy).toInt() - 1); val l1 = min(l.altura, ceil(r.y + r.h + 3 * fy).toInt() + 1)
-        // antes de ligar qualquer textura: criar uma nova no meio do desenho tomaria o lugar da imagem
-        val pesosX = pesos("largura", r.x, r.w, q.w, l.largura); val pesosY = pesos("altura", r.y - l0, r.h, q.h, l1 - l0)
-        prepararMeio(q.w, l1 - l0)
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, quadroDoMeio)
-        GLES30.glViewport(0, 0, q.w, l1 - l0); GLES30.glDisable(GLES30.GL_BLEND)
-        if (quadro != null) {
-            quadro.getTransformMatrix(st); preparar(l.largura, l.altura, giro)
-            programa("largura-pronta", LARGURA_FS(LER_PRONTO)).usar { externa("video", textura); largura(l, pesosX, l0, cor) }
-        } else {
-            Matrix.multiplyMM(m, 0, giros.getValue(0), 0, giros.getValue(giro), 0)
-            programa("largura-pixels", LARGURA_FS(LER_PIXELS)).usar { planos(); largura(l, pesosX, l0, cor) }
-        }
+    /** Um slide completo: a camada de trás e, para cada vídeo, o último quadro que ele recebeu e a camada que fica na frente dele. */
+    fun slide(videos: List<Fonte>, altura: Int) {
         val destino = if (aoGravar == null) 0 else folha(altura)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, destino)
-        GLES30.glViewport(0, 0, LARGURA, altura)
-        programa("camada", CAMADA_FS).usar { textura("t", baixo); f("alt", altura.toDouble()) }
-        GLES30.glEnable(GLES30.GL_SCISSOR_TEST); GLES30.glScissor(q.x, altura - q.y - q.h, q.w, q.h)
-        programa("altura", ALTURA_FS).usar {
-            textura("meio", meio); f("alt", altura.toDouble()); v2("canto", q.x.toFloat(), q.y.toFloat())
-            textura("pesos", pesosY)
+        GLES30.glViewport(0, 0, LARGURA, altura); GLES30.glDisable(GLES30.GL_BLEND)
+        programa("camada", CAMADA_FS).usar { textura("t", camadas[0]); f("alt", altura.toDouble()) }
+        videos.forEachIndexed { k, v ->
+            v.desenhar(altura)
+            GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            programa("camada", CAMADA_FS).usar { textura("t", camadas[k + 1]); f("alt", altura.toDouble()) }
+            GLES30.glDisable(GLES30.GL_BLEND)
         }
-        GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
-        GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
-        programa("camada", CAMADA_FS).usar { textura("t", cima); f("alt", altura.toDouble()) }
         aoGravar?.let { a ->
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0); GLES30.glDisable(GLES30.GL_BLEND)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             programa("ajuste", AJUSTE_FS).usar { textura("t", folha); m3("ajuste", a) }
         }
         conferir()
-    }
-
-    private fun Programa.largura(l: Montador.Lugar, pesos: Int, l0: Int, cor: CorDoVideo) {
-        matriz("m", m); v2("tam", l.largura.toFloat(), l.altura.toFloat()); textura("pesos", pesos); f("linha0", l0.toDouble()); i("cor", cor.ordinal)
     }
 
     private var folha = 0
@@ -146,58 +119,108 @@ class Vidro(saida: Surface) : Closeable {
         return quadroDaFolha
     }
 
-    private val planos = IntArray(3)
-    private val larguraDoPlano = IntArray(3)
-    private val passoDoPlano = IntArray(3)
-    private var tamanhoDosPlanos = 0 to 0
-    private val rgb = FloatArray(9)
-    private val zero = FloatArray(3)
     private var copia: ByteBuffer? = null
 
-    /**
-     * Recebe um quadro como o decodificador entregou, sem conversão de cor: a luminosidade inteira e as duas cores pela metade.
-     * A conversão é feita aqui, com a tabela que o arquivo declara, e por isso sai igual em qualquer aparelho.
-     */
-    fun pixels(img: Image, tabela: TabelaDeCor, cheio: Boolean) {
-        val c = img.cropRect; val w = c.width(); val h = c.height()
-        val p = img.planes
-        if (tamanhoDosPlanos != w to h) { if (planos[0] != 0) GLES30.glDeleteTextures(3, planos, 0); planos.fill(0); tamanhoDosPlanos = w to h }
-        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
-        for (k in 0..2) {
-            val d = if (k == 0) 1 else 2; val ph = (h + d - 1) / d
-            val passo = p[k].pixelStride; val linha = p[k].rowStride
-            if (passo !in 1..2 || linha % passo != 0) throw SemPixels()
-            // a textura tem a largura da memória, com a sobra no fim de cada linha; o filtro só lê a parte que vale
-            val largura = linha / passo
-            if (planos[k] == 0) {
-                planos[k] = novaTextura(GLES30.GL_TEXTURE_2D, if (k == 0) GLES30.GL_NEAREST else GLES30.GL_LINEAR); larguraDoPlano[k] = largura; passoDoPlano[k] = passo
-                GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, if (passo == 1) GLES30.GL_R8 else GLES30.GL_RG8, largura, ph)
-            } else GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, planos[k])
-            if (larguraDoPlano[k] != largura || passoDoPlano[k] != passo) throw SemPixels()
-            val b = p[k].buffer.duplicate(); val ini = c.top / d * linha + c.left / d * passo; val total = linha * ph
-            b.position(ini)
-            // sempre por uma cópia: a memória do decodificador pode ser de um tipo que a placa não lê, e a última linha costuma vir incompleta
-            val u = copia?.takeIf { it.capacity() >= total } ?: ByteBuffer.allocateDirect(total).also { copia = it }
-            u.clear(); if (b.remaining() > total) b.limit(ini + total); u.put(b); u.clear()
-            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, largura, ph, if (passo == 1) GLES30.GL_RED else GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE, u)
+    /** Um dos vídeos do slide, no lugar [l]. Guarda o último quadro já com a largura final, porque os vídeos não trocam de quadro todos ao mesmo tempo. */
+    inner class Fonte(private val l: Montador.Lugar, private val giro: Int) {
+        /** Onde este vídeo chega quando a conversão é do aparelho. */
+        val textura = novaTextura(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_LINEAR)
+        private val q = l.destino; private val r = l.recorte
+        private val fy = max(1.0, r.h / q.h)
+        // a primeira passada só faz as linhas que a segunda vai usar
+        private val l0 = max(0, floor(r.y - 3 * fy).toInt() - 1); private val linhas = min(l.altura, ceil(r.y + r.h + 3 * fy).toInt() + 1) - l0
+        // tudo criado antes de desenhar: uma textura nova no meio do desenho tomaria o lugar da imagem
+        private val pesosX = pesos(r.x, r.w, q.w, l.largura); private val pesosY = pesos(r.y - l0, r.h, q.h, linhas)
+        private val meio = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST)
+        private val quadroDoMeio: Int
+
+        init {
+            // sem ponto flutuante, o formato sRGB guarda luz linear com precisão parecida com a do olho
+            GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, if (flutuante) GLES30.GL_RGBA16F else GLES30.GL_SRGB8_ALPHA8, q.w, linhas)
+            val f = IntArray(1); GLES30.glGenFramebuffers(1, f, 0); quadroDoMeio = f[0]
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, quadroDoMeio)
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, meio, 0)
+            val e = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+            if (e != GLES30.GL_FRAMEBUFFER_COMPLETE) throw IOException("A placa de vídeo recusou o tamanho ${q.w} x $linhas ($e)")
         }
-        val a = tabela.matriz(cheio); for (i in 0..8) rgb[i] = a[i % 3 * 3 + i / 3].toFloat()
-        val z = tabela.zero(cheio); for (i in 0..2) zero[i] = z[i].toFloat()
-        conferir()
+
+        private val planos = IntArray(3)
+        private val larguraDoPlano = IntArray(3)
+        private val passoDoPlano = IntArray(3)
+        private var tamanhoDosPlanos = 0 to 0
+        private val rgb = FloatArray(9)
+        private val zero = FloatArray(3)
+
+        /**
+         * Recebe um quadro como o decodificador entregou, sem conversão de cor: a luminosidade inteira e as duas cores pela metade.
+         * A conversão é feita aqui, com a tabela que o arquivo declara, e por isso sai igual em qualquer aparelho.
+         */
+        fun pixels(img: Image, tabela: TabelaDeCor, cheio: Boolean) {
+            val c = img.cropRect; val w = c.width(); val h = c.height()
+            val p = img.planes
+            if (tamanhoDosPlanos != w to h) { if (planos[0] != 0) GLES30.glDeleteTextures(3, planos, 0); planos.fill(0); tamanhoDosPlanos = w to h }
+            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
+            for (k in 0..2) {
+                val d = if (k == 0) 1 else 2; val ph = (h + d - 1) / d
+                val passo = p[k].pixelStride; val linha = p[k].rowStride
+                if (passo !in 1..2 || linha % passo != 0) throw SemPixels()
+                // a textura tem a largura da memória, com a sobra no fim de cada linha; o filtro só lê a parte que vale
+                val largura = linha / passo
+                if (planos[k] == 0) {
+                    planos[k] = novaTextura(GLES30.GL_TEXTURE_2D, if (k == 0) GLES30.GL_NEAREST else GLES30.GL_LINEAR); larguraDoPlano[k] = largura; passoDoPlano[k] = passo
+                    GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, if (passo == 1) GLES30.GL_R8 else GLES30.GL_RG8, largura, ph)
+                } else GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, planos[k])
+                if (larguraDoPlano[k] != largura || passoDoPlano[k] != passo) throw SemPixels()
+                val b = p[k].buffer.duplicate(); val ini = c.top / d * linha + c.left / d * passo; val total = linha * ph
+                b.position(ini)
+                // sempre por uma cópia: a memória do decodificador pode ser de um tipo que a placa não lê, e a última linha costuma vir incompleta
+                val u = copia?.takeIf { it.capacity() >= total } ?: ByteBuffer.allocateDirect(total).also { copia = it }
+                u.clear(); if (b.remaining() > total) b.limit(ini + total); u.put(b); u.clear()
+                GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, largura, ph, if (passo == 1) GLES30.GL_RED else GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE, u)
+            }
+            val a = tabela.matriz(cheio); for (i in 0..8) rgb[i] = a[i % 3 * 3 + i / 3].toFloat()
+            val z = tabela.zero(cheio); for (i in 0..2) zero[i] = z[i].toFloat()
+            conferir()
+        }
+
+        /** Leva o quadro recém-chegado para a largura final. Sem [quadro], vale o que [pixels] recebeu. */
+        fun reduzir(quadro: SurfaceTexture?, cor: CorDoVideo) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, quadroDoMeio)
+            GLES30.glViewport(0, 0, q.w, linhas); GLES30.glDisable(GLES30.GL_BLEND)
+            if (quadro != null) {
+                quadro.getTransformMatrix(st); preparar(l.largura, l.altura, giro)
+                programa("largura-pronta", LARGURA_FS(LER_PRONTO)).usar { externa("video", textura); largura(cor) }
+            } else {
+                Matrix.multiplyMM(m, 0, giros.getValue(0), 0, giros.getValue(giro), 0)
+                programa("largura-pixels", LARGURA_FS(LER_PIXELS)).usar { planos(); largura(cor) }
+            }
+            conferir()
+        }
+
+        private fun Programa.largura(cor: CorDoVideo) {
+            matriz("m", m); v2("tam", l.largura.toFloat(), l.altura.toFloat()); textura("pesos", pesosX); f("linha0", l0.toDouble()); i("cor", cor.ordinal)
+        }
+
+        private fun Programa.planos() {
+            textura("py", planos[0]); textura("pu", planos[1]); textura("pv", planos[2])
+            m3("rgb", rgb); v3("zero", zero); v2("cod", tamanhoDosPlanos.first.toFloat(), tamanhoDosPlanos.second.toFloat())
+        }
+
+        /** Segunda passada, na altura final e no lugar certo do slide. */
+        fun desenhar(altura: Int) {
+            GLES30.glEnable(GLES30.GL_SCISSOR_TEST); GLES30.glScissor(q.x, altura - q.y - q.h, q.w, q.h)
+            programa("altura", ALTURA_FS).usar { textura("meio", meio); f("alt", altura.toDouble()); v2("canto", q.x.toFloat(), q.y.toFloat()); textura("pesos", pesosY) }
+            GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+        }
     }
 
-    class SemPixels : IOException("O decodificador não deu acesso aos pixels")
-
-    private fun Programa.planos() {
-        textura("py", planos[0]); textura("pu", planos[1]); textura("pv", planos[2])
-        m3("rgb", rgb); v3("zero", zero); v2("cod", tamanhoDosPlanos.first.toFloat(), tamanhoDosPlanos.second.toFloat())
-    }
+    class SemPixels(causa: Exception? = null) : IOException("O decodificador não deu acesso aos pixels", causa)
 
     /** Uma imagem parada, para a [Prova]. */
     fun imagem(b: Bitmap) {
-        if (baixo == 0) { baixo = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST); GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, b, 0) }
+        if (camadas.isEmpty()) camadas(listOf(b))
         GLES30.glViewport(0, 0, b.width, b.height); GLES30.glDisable(GLES30.GL_BLEND)
-        programa("camada", CAMADA_FS).usar { textura("t", baixo); f("alt", b.height.toDouble()) }
+        programa("camada", CAMADA_FS).usar { textura("t", camadas[0]); f("alt", b.height.toDouble()) }
         conferir()
     }
 
@@ -231,34 +254,18 @@ class Vidro(saida: Surface) : Closeable {
         conferir()
     }
 
-    private val tabelas = HashMap<String, Int>()
-
     /** Pesos do filtro em uma textura, calculados uma vez por vídeo: em cada linha, o primeiro pixel lido, quantos são e os pesos. */
-    private fun pesos(nome: String, ini: Double, tam: Double, saida: Int, limite: Int) = tabelas.getOrPut(nome) {
+    private fun pesos(ini: Double, tam: Double, saida: Int, limite: Int): Int {
         val p = Redutor.Pesos(ini, tam, saida, limite); val w = p.passo + 2
         val b = ByteBuffer.allocateDirect(w * saida * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         for (i in 0 until saida) { b.put(p.inicio[i].toFloat()); b.put(p.qtd[i].toFloat()); b.put(p.peso, i * p.passo, p.passo) }
         b.rewind()
-        novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST).also { GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R32F, w, saida, 0, GLES30.GL_RED, GLES30.GL_FLOAT, b) }
+        return novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST).also { GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R32F, w, saida, 0, GLES30.GL_RED, GLES30.GL_FLOAT, b) }
     }
 
     fun entregar(ns: Long) {
         EGLExt.eglPresentationTimeANDROID(tela, alvo, ns)
         exige(EGL14.eglSwapBuffers(tela, alvo), "entrega do quadro")
-    }
-
-    private fun prepararMeio(w: Int, h: Int) {
-        if (tamanhoDoMeio == w to h) return
-        tamanhoDoMeio = w to h
-        if (meio != 0) { GLES30.glDeleteTextures(1, intArrayOf(meio), 0); GLES30.glDeleteFramebuffers(1, intArrayOf(quadroDoMeio), 0) }
-        meio = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST)
-        // sem ponto flutuante, o formato sRGB guarda luz linear com precisão parecida com a do olho
-        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, if (flutuante) GLES30.GL_RGBA16F else GLES30.GL_SRGB8_ALPHA8, w, h)
-        val f = IntArray(1); GLES30.glGenFramebuffers(1, f, 0); quadroDoMeio = f[0]
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, quadroDoMeio)
-        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, meio, 0)
-        val e = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
-        if (e != GLES30.GL_FRAMEBUFFER_COMPLETE) throw IOException("A placa de vídeo recusou o tamanho $w x $h ($e)")
     }
 
     private fun conferir() { val e = GLES30.glGetError(); if (e != GLES30.GL_NO_ERROR) throw IOException("Erro da placa de vídeo: $e") }

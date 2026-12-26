@@ -66,8 +66,15 @@ data class Video(val duracao: Long, val inicio: Long = 0, val fim: Long = minOf(
     /** Leva o trecho inteiro para outro ponto do vídeo, com a mesma duração. */
     fun andarPara(t: Long): Video { val d = trecho; val i = t.coerceIn(0, duracao - d); return copy(inicio = i, fim = i + d) }
 
-    companion object { const val MIN = 3_000L; const val MAX = 60_000L }
+    companion object {
+        const val MIN = 3_000L; const val MAX = 60_000L
+        /** Quantos cabem em um slide. Mais que isso, quase nenhum celular abre ao mesmo tempo. */
+        const val POR_SLIDE = 4
+    }
 }
+
+/** Um vídeo e onde ele está: o [id] é do bloco ou da foto solta. */
+class VideoNoSlide(val id: Long, val uri: String, val largura: Int, val altura: Int, val video: Video)
 
 /** Um bloco é uma foto que ocupa um ou mais slides seguidos. A sequência de blocos é o carrossel. */
 data class Bloco(
@@ -163,13 +170,28 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     /** Slide em que está um vídeo por cima. */
     fun slideDo(s: Solta) = (centro(s) / LARGURA).toInt().coerceIn(0, maxOf(0, slides - 1))
 
+    /** Vídeos do slide [n], de trás para a frente. */
+    fun videosDe(n: Int): List<VideoNoSlide> {
+        val b = noSlide(n).first
+        return listOfNotNull(b.video?.let { VideoNoSlide(b.id, b.uri, b.fotoW, b.fotoH, it) }) +
+            soltas.filter { it.video != null && slideDo(it) == n }.map { VideoNoSlide(it.id, it.uri, it.fotoW, it.fotoH, it.video!!) }
+    }
+
     /** Quantos vídeos há em cada slide. */
-    fun videosPorSlide(): IntArray {
-        val n = IntArray(slides)
-        var i = 0
-        for (b in blocos) { if (b.video != null) n[i]++; i += b.slides }
-        for (s in soltas) if (s.video != null) n[slideDo(s)]++
-        return n
+    fun videosPorSlide() = IntArray(slides) { videosDe(it).size }
+
+    /**
+     * Em cada slide, no máximo um vídeo com som: duas falas juntas não se entendem. Fica com o som o [preferido], que
+     * é o que a pessoa acabou de ligar, ou o que está mais atrás. Quem chega a um slide vem para a frente, então entra mudo.
+     */
+    fun umSom(preferido: Long? = null): Projeto {
+        val mudos = (0 until slides).flatMap { n ->
+            val l = videosDe(n).filter { it.video.comSom }.map { it.id }
+            l - setOfNotNull(l.firstOrNull { it == preferido } ?: l.firstOrNull())
+        }.toSet()
+        if (mudos.isEmpty()) return this
+        return copy(blocos = blocos.map { if (it.id in mudos) it.copy(video = it.video!!.copy(som = false)) else it },
+            soltas = soltas.map { if (it.id in mudos) it.copy(video = it.video!!.copy(som = false)) else it })
     }
 
     /**
@@ -296,6 +318,19 @@ object Layout {
         val x = Math.round(cx / (LARGURA / 2.0)) * (LARGURA / 2.0)
         val y = p.formato.altura / 2.0
         return (if (kotlin.math.abs(x - cx) <= alcance) x else cx) to (if (kotlin.math.abs(y - cy) <= alcance) y else cy)
+    }
+
+    /** Lugares para vários vídeos em um slide, inteiros e sem um cobrir o outro: dois deitados ficam empilhados e o resto, em duas colunas. */
+    fun grade(formas: List<Double>, altura: Int): List<Ret> {
+        val margem = 48; val vao = 24
+        val colunas = if (formas.size == 1 || formas.size == 2 && formas.all { it >= 1 }) 1 else 2; val linhas = (formas.size + colunas - 1) / colunas
+        val cw = (LARGURA - 2 * margem - (colunas - 1) * vao) / colunas; val ch = (altura - 2 * margem - (linhas - 1) * vao) / linhas
+        return formas.mapIndexed { i, f ->
+            val w = min(cw.toDouble(), ch * f).toInt(); val h = (w / f).toInt()
+            // sozinho na última linha, fica no meio
+            val x = if (colunas == 2 && i == formas.lastIndex && i % 2 == 0) LARGURA / 2 else margem + i % colunas * (cw + vao) + cw / 2
+            Ret(x - w / 2, margem + i / colunas * (ch + vao) + (ch - h) / 2, w, h)
+        }
     }
 
     /** Tamanho inicial: confortável sobre um corte e, quando dá, sem ampliar a foto. */

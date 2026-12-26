@@ -12,7 +12,7 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
 - **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro. Dá para mudar o formato do quadro, enquadrar por dentro e trocar a foto.
 - **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
-- **Vídeo na colagem:** em um slide inteiro ou como um quadro por cima, com corte de início e fim, som ligado ou mudo e os mesmos estilos das fotos. O slide com vídeo sai em MP4 e os outros continuam em JPEG.
+- **Vídeo na colagem:** em um slide inteiro ou como um quadro por cima, com corte de início e fim, som ligado ou mudo e os mesmos estilos das fotos. Cabem até quatro vídeos no mesmo slide, tocando juntos. O slide com vídeo sai em MP4 e os outros continuam em JPEG.
 - **Cinco estilos:** Cheia, Moldura, Visor, Polaroid e Mínima. Os três últimos levam a ficha da câmera.
 - **Texto na Polaroid:** duas linhas livres, com local, configs e câmera prontos para usar e editar.
 - **Informações onde você quiser** no estilo Mínima: topo, baixo, esquerda ou direita.
@@ -47,7 +47,7 @@ Os exemplos usam ilustrações e vídeos de teste no lugar de fotos e vídeos de
 3. Nas abas de baixo, escolha o estilo, o fundo, os dados da câmera e quantos slides a foto ocupa.
 4. Na fila de fotos, segure e arraste para mudar a ordem. Um toque mostra a lixeira e o segundo apaga.
 5. Para uma foto ou vídeo menor por cima, toque no **+** e em **Foto ou vídeo por cima**. Arraste para mover e use dois dedos para o tamanho.
-6. Em um vídeo, a aba **Vídeo** corta o começo e o fim, toca o trecho e liga ou desliga o som. O botão em cima do vídeo também toca e pausa.
+6. Em um vídeo, a aba **Vídeo** corta o começo e o fim, toca o trecho e liga ou desliga o som. O botão em cima do vídeo também toca e pausa. Com mais de um vídeo no slide, todos tocam juntos e só um fica com som.
 7. Confira em **Prévia** e toque em **Exportar**.
 
 ## Qualidade
@@ -98,7 +98,7 @@ Próximos passos:
 1. Desenhos de fundo nos modelos, a começar pelo Passeio, e texturas como papel rasgado e fita
 2. Rotação leve nas fotos por cima
 3. Prévia do perfil
-4. Modelos prontos com lugar para vídeo e mais de um vídeo no mesmo slide
+4. Modelos prontos com lugar para vídeo
 
 ## Documentação
 

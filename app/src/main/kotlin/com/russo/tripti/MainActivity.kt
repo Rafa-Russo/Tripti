@@ -37,6 +37,7 @@ import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
 import com.russo.tripti.core.Video
+import com.russo.tripti.core.VideoNoSlide
 import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
@@ -122,7 +123,7 @@ class MainActivity : Activity() {
     // ---------- projetos ----------
 
     private fun abrir(s: Salvo) {
-        aberto = s; projeto = s.projeto
+        aberto = s; projeto = s.projeto.umSom()
         proximoId = ((projeto.blocos.map { it.id } + projeto.soltas.map { it.id }).maxOrNull() ?: 0) + 1
         solta = null
         escolhido = if (projeto.blocos.isEmpty()) -1 else 0
@@ -260,13 +261,28 @@ class MainActivity : Activity() {
         if (projeto.blocos.isEmpty()) return
         var p = projeto
         val centro = mesa.centroVisivel()
+        // vários vídeos escolhidos de uma vez, em um slide que ainda não tem nenhum, já entram arrumados
+        val filmes = novas.filter { it.video != null }; val aqui = (centro / LARGURA).toInt().coerceIn(0, p.slides - 1)
+        if (filmes.size in 2..Video.POR_SLIDE && filmes.size == novas.size && p.videosPorSlide()[aqui] == 0) {
+            Layout.grade(filmes.map { it.fotoW.toDouble() / it.fotoH }, p.formato.altura).forEachIndexed { k, q ->
+                val b = filmes[k]
+                p = p.copy(soltas = p.soltas + p.posicionar(Solta(b.id, b.uri, b.fotoW, b.fotoH, p.blocos[0].id, 0.0, 0.0, minOf(q.w, b.fotoW).toDouble(), video = b.video), aqui * LARGURA + q.x + q.w / 2.0, q.y + q.h / 2.0))
+            }
+            solta = p.soltas.last().id
+            mudar(p)
+            mesa.irPara(p.centro(p.soltas.last()))
+            return
+        }
         val cortes = (1 until p.slides).map { it * LARGURA.toDouble() }.sortedBy { kotlin.math.abs(it - centro) }
         novas.forEachIndexed { k, b ->
-            // foto vai para um corte; vídeo, para o meio do slide mais próximo que ainda não tem um
+            // foto vai para um corte; vídeo, para o slide à vista ou o mais próximo que ainda aceita um
+            val cheios = if (b.video == null) null else p.videosPorSlide()
             val x = if (b.video == null) cortes.getOrNull(k % maxOf(1, cortes.size)) ?: centro
-            else p.videosPorSlide().withIndex().minBy { (n, q) -> (if (q > 0) 1e9 else 0.0) + kotlin.math.abs((n + 0.5) * LARGURA - centro) }.let { (it.index + 0.5) * LARGURA }
+            else cheios!!.withIndex().minBy { (n, q) -> (if (q >= Video.POR_SLIDE) 1e9 else 0.0) + kotlin.math.abs((n + 0.5) * LARGURA - centro) }.let { (it.index + 0.5) * LARGURA }
             val alturas = listOf(0.5, 0.3, 0.7)
-            val y = p.formato.altura * (if (novas.size == 1) 0.5 else alturas[k % 3])
+            // um vídeo que chega onde já há outro entra mais em cima ou mais embaixo, para não cobrir o de baixo inteiro
+            val ordem = if (cheios == null) k else cheios[(x / LARGURA).toInt()]
+            val y = p.formato.altura * (if (novas.size == 1 && ordem == 0) 0.5 else alturas[(if (cheios == null) k else if (novas.size == 1) ordem else ordem + 1) % 3])
             p = p.copy(soltas = p.soltas + p.posicionar(Solta(b.id, b.uri, b.fotoW, b.fotoH, p.blocos[0].id, 0.0, 0.0, Layout.larguraInicial(b.fotoW, b.fotoH), video = b.video), x, y))
         }
         solta = p.soltas.last().id
@@ -317,15 +333,18 @@ class MainActivity : Activity() {
 
     private fun atual(): Bloco? = projeto.blocos.getOrNull(escolhido)
 
-    private fun mudar(p: Projeto, i: Int = escolhido) {
+    /** [comSom] é o vídeo que a pessoa acabou de ligar: no slide dele, é ele que fica com o som. */
+    private fun mudar(novo: Projeto, i: Int = escolhido, comSom: Long? = null) {
+        val p = novo.umSom(comSom)
+        if (p !== novo) avisar(if (comSom != null) "O som do outro vídeo deste slide foi desligado." else "Este slide já tem um vídeo com som, então o outro ficou mudo.")
         if (p != projeto) { desfazer.addLast(projeto); if (desfazer.size > 40) desfazer.removeFirst() }
         projeto = p; escolhido = i.coerceIn(-1, p.blocos.lastIndex)
         atualizar()
     }
 
-    private fun mudarBloco(f: (Bloco) -> Bloco) {
+    private fun mudarBloco(comSom: Long? = null, f: (Bloco) -> Bloco) {
         val b = atual() ?: return
-        mudar(projeto.comBlocos(projeto.blocos.toMutableList().also { it[escolhido] = f(b) }))
+        mudar(projeto.comBlocos(projeto.blocos.toMutableList().also { it[escolhido] = f(b) }), comSom = comSom)
     }
 
     private fun escolher(i: Int) { escolhido = i; solta = null; atualizar() }
@@ -334,11 +353,12 @@ class MainActivity : Activity() {
 
     private fun soltaAtual() = projeto.soltas.firstOrNull { it.id == solta }
 
-    private fun mudarSolta(f: (Solta) -> Solta) { val s = soltaAtual() ?: return; mudar(projeto.trocar(projeto.encaixar(f(s)))) }
+    private fun mudarSolta(comSom: Long? = null, f: (Solta) -> Solta) { val s = soltaAtual() ?: return; mudar(projeto.trocar(projeto.encaixar(f(s))), comSom = comSom) }
 
-    /** Endereço, tamanho e trecho do que está escolhido, quando é um vídeo. */
-    private class Escolhido(val uri: String, val w: Int, val h: Int, val v: Video)
-    private fun videoEscolhido(): Escolhido? = if (solta != null) soltaAtual()?.let { s -> s.video?.let { Escolhido(s.uri, s.fotoW, s.fotoH, it) } } else atual()?.let { b -> b.video?.let { Escolhido(b.uri, b.fotoW, b.fotoH, it) } }
+    /** O que está escolhido, quando é um vídeo. */
+    private fun videoEscolhido(): VideoNoSlide? { val id = solta ?: atual()?.id; return slideEscolhido()?.let { n -> projeto.videosDe(n).firstOrNull { it.id == id } } }
+
+    private fun slideEscolhido(): Int? = if (projeto.blocos.isEmpty()) null else if (solta != null) soltaAtual()?.let(projeto::slideDo) else projeto.inicio(maxOf(0, escolhido))
 
     /** O gesto inteiro vira um só passo no Desfazer. */
     private fun enquadrar(p: Projeto, soltou: Boolean) {
@@ -346,6 +366,8 @@ class MainActivity : Activity() {
         projeto = p
         if (!soltou) { informar(); return }
         antesDoGesto = null
+        projeto = p.umSom()
+        if (projeto !== p) avisar("Este slide já tem um vídeo com som, então este ficou mudo.")
         if (!mesa.dentroDoQuadro) aprendeu(if (solta != null) DICA_SOLTA else DICA_FOTO)
         desfazer.addLast(antes); if (desfazer.size > 40) desfazer.removeFirst()
         atualizar()
@@ -470,10 +492,10 @@ class MainActivity : Activity() {
     private fun exportar() {
         if (ocupado || projeto.blocos.isEmpty()) return
         val p = projeto
-        val cheio = p.videosPorSlide().indexOfFirst { it > 1 }
+        val cheio = p.videosPorSlide().indexOfFirst { it > Video.POR_SLIDE }
         if (cheio >= 0) {
-            AlertDialog.Builder(this).setTitle("Dois vídeos no slide ${cheio + 1}").setMessage("Cada slide aceita um vídeo. Leve um deles para outro slide e exporte de novo.").setPositiveButton("Voltar e ajustar") { _, _ ->
-                p.soltas.firstOrNull { it.video != null && p.slideDo(it) == cheio }?.let { escolherSolta(it.id) }
+            AlertDialog.Builder(this).setTitle("Vídeos demais no slide ${cheio + 1}").setMessage("Cada slide aceita até ${Video.POR_SLIDE} vídeos. Leve algum para outro slide e exporte de novo.").setPositiveButton("Voltar e ajustar") { _, _ ->
+                p.soltas.lastOrNull { it.video != null && p.slideDo(it) == cheio }?.let { escolherSolta(it.id) }
             }.show()
             return
         }
@@ -578,18 +600,16 @@ class MainActivity : Activity() {
     }
 
     private fun verPrevia(v: Boolean) {
-        if (v) { passador.projeto = projeto; passador.posicao = projeto.inicio(maxOf(0, escolhido)).toFloat() }
+        if (v) { passador.projeto = projeto; passador.posicao = (slideEscolhido() ?: 0).toFloat() }
         passador.visibility = if (v) View.VISIBLE else View.GONE
         atualizar()
         if (v) tocarNaPrevia(passador.posicao.toInt()) else tocador.parar()
     }
 
-    /** Como no feed: o vídeo do slide à vista toca, com som se ele estiver ligado. */
+    /** Como no feed: os vídeos do slide à vista tocam juntos, com o som do que estiver ligado. */
     private fun tocarNaPrevia(n: Int) {
         if (passador.visibility != View.VISIBLE || n !in 0 until projeto.slides) return
-        val b = projeto.noSlide(n).first
-        val s = projeto.soltas.firstOrNull { it.video != null && projeto.slideDo(it) == n }
-        if (b.video != null) tocador.tocar(b.uri, b.fotoW, b.fotoH, b.video!!) else if (s != null) tocador.tocar(s.uri, s.fotoW, s.fotoH, s.video!!) else tocador.parar()
+        tocador.tocar(projeto.videosDe(n))
     }
 
     private fun atualizar() {
@@ -597,7 +617,11 @@ class MainActivity : Activity() {
         if (!temFoto) passador.visibility = View.GONE
         val vendo = passador.visibility == View.VISIBLE
         mesa.mostrar(projeto, escolhido, solta)
-        if (!vendo && videoEscolhido()?.let { tocador.aberto(it.uri) } != true) tocador.parar()
+        if (!vendo) {
+            val v = videoEscolhido()
+            if (v == null || !tocador.aberto(v.id, v.uri)) tocador.parar()
+            else if (tocador.tocando) { val l = projeto.videosDe(slideEscolhido()!!); if (!tocador.abertos(l)) tocador.tocar(l) } // um vídeo entrou, saiu ou foi trocado
+        }
         vazio.visibility = if (temFoto) View.GONE else View.VISIBLE
         painel.visibility = if (temFoto && !vendo) View.VISIBLE else View.GONE
 
@@ -623,8 +647,8 @@ class MainActivity : Activity() {
         override fun adicionar() = Folha.abrir(this@MainActivity, p, "O que você quer adicionar?", listOf(
             Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(Destino.SOLTAS) }, Novidade.SLIDE_VAZIO to { porLiso(1) },
         ))
-        override fun mudarBloco(f: (Bloco) -> Bloco) = this@MainActivity.mudarBloco(f)
-        override fun mudarSolta(f: (Solta) -> Solta) = this@MainActivity.mudarSolta(f)
+        override fun mudarBloco(f: (Bloco) -> Bloco) = this@MainActivity.mudarBloco(f = f)
+        override fun mudarSolta(f: (Solta) -> Solta) = this@MainActivity.mudarSolta(f = f)
         override fun editarFicha() = this@MainActivity.editarFicha()
         override fun editarLegenda(emCima: Boolean) = this@MainActivity.editarLegenda(emCima)
         override fun reordenar(de: Int, para: Int) = this@MainActivity.reordenar(de, para)
@@ -632,13 +656,14 @@ class MainActivity : Activity() {
         override fun trocarFoto() = escolherFotos(Destino.TROCA)
         override fun mudarVideo(f: (Video) -> Video) {
             val e = videoEscolhido() ?: return
-            val n = f(e.v)
+            val n = f(e.video)
             val tocava = tocador.tocando
-            if (solta != null) mudarSolta { it.copy(video = n) } else mudarBloco { it.copy(video = n) }
-            if (n.inicio != e.v.inicio || n.fim != e.v.fim) tocador.mostrar(e.uri, e.w, e.h, n.inicio) else if (tocava) tocador.tocar(e.uri, e.w, e.h, n)
+            val ligou = e.id.takeIf { n.comSom && !e.video.comSom }
+            if (solta != null) mudarSolta(ligou) { it.copy(video = n) } else mudarBloco(ligou) { it.copy(video = n) }
+            if (n.inicio != e.video.inicio || n.fim != e.video.fim) tocador.mostrar(e, n.inicio) else if (tocava) tocador.tocar(projeto.videosDe(slideEscolhido()!!))
         }
-        override fun verInstante(instante: Long) { videoEscolhido()?.let { tocador.mostrar(it.uri, it.w, it.h, instante) } }
-        override fun tocar() { videoEscolhido()?.let { if (tocador.tocando) tocador.pausar() else tocador.tocar(it.uri, it.w, it.h, it.v) } }
+        override fun verInstante(instante: Long) { videoEscolhido()?.let { tocador.mostrar(it, instante) } }
+        override fun tocar() { slideEscolhido()?.let { if (tocador.tocando) tocador.pausar() else tocador.tocar(projeto.videosDe(it)) } }
         override fun enquadrar(ligado: Boolean) { mesa.dentroDoQuadro = ligado; informar() }
     }
 
@@ -652,9 +677,9 @@ class MainActivity : Activity() {
         val f = soltaAtual()
         val v = videoEscolhido()
         if (v != null) {
-            val n = if (f != null) projeto.slideDo(f) else projeto.inicio(escolhido)
-            if (projeto.videosPorSlide()[n] > 1) { dizer("Cada slide aceita um vídeo. Leve este para outro slide.", true); return }
-            if (v.v.trecho < Video.MIN) { dizer("O Instagram pede vídeos de 3 segundos ou mais.", true); return }
+            val l = projeto.videosDe(slideEscolhido()!!)
+            if (l.size > Video.POR_SLIDE) { dizer("Cada slide aceita até ${Video.POR_SLIDE} vídeos. Leve este para outro slide.", true); return }
+            if (Filme.duracao(l.map { it.video }) < Video.MIN) { dizer("O Instagram pede vídeos de 3 segundos ou mais.", true); return }
         }
         val coisa = if (v != null) "o vídeo seria ampliado" else "a foto seria ampliada"
         val emenda = projeto.emendasComVideo()
@@ -688,7 +713,7 @@ class MainActivity : Activity() {
         if (aviso.text.toString() != s) aviso.text = s
     }
 
-    private fun naoTocou(e: Exception) = avisar("Este vídeo não tocou aqui, mas ainda pode ser exportado." + if (packageName.endsWith(".teste")) " Motivo: ${e.message ?: e.javaClass.simpleName}" else "")
+    private fun naoTocou(e: Exception, outrosSeguem: Boolean) = avisar((if (outrosSeguem) "Um dos vídeos não conseguiu tocar junto neste celular. Ele fica parado aqui, mas ainda pode ser exportado." else "Este vídeo não tocou aqui, mas ainda pode ser exportado.") + if (packageName.endsWith(".teste")) " Motivo: ${e.message ?: e.javaClass.simpleName}" else "")
 
     private fun avisar(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 

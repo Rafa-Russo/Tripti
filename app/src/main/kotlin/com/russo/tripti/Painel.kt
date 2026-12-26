@@ -137,7 +137,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         conteudo.removeAllViews()
         controles = null
         val v = when {
-            atual == Aba.VIDEO -> video(s?.uri ?: b!!.uri, (s?.video ?: b!!.video)!!)
+            atual == Aba.VIDEO -> video(s?.id ?: b!!.id, s?.uri ?: b!!.uri, (s?.video ?: b!!.video)!!)
             s != null -> when (atual) { Aba.FOTO, Aba.QUADRO -> fotoSolta(s.video != null); Aba.FORMA -> formas(s); else -> bordas(s) }
             else -> when (atual) {
                 Aba.ESTILO -> estilos(projeto, b!!)
@@ -269,7 +269,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
     fun andouOVideo() { controles?.invoke() }
 
     /** Faixa de corte em cima; tocar, duração, som e troca embaixo. */
-    private fun video(uri: String, v: Video): View = p.coluna().apply {
+    private fun video(id: Long, uri: String, v: Video): View = p.coluna().apply {
         gravity = Gravity.CENTER_VERTICAL
         val tempo = p.texto("", 15f, Pecas.BRANCO).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum" }
         fun escrever(t: Video) { tempo.text = "${Filme.tempo(t.inicio, true)} a ${Filme.tempo(t.fim, true)}"; tempo.contentDescription = "Trecho de ${Filme.tempo(t.trecho, true)}" }
@@ -289,7 +289,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         }, LayoutParams(-1, -2).apply { topMargin = p.dp(8) })
         var tocava: Boolean? = null
         controles = {
-            faixa.agulha = if (tocador.tocando) tocador.posicao else -1
+            faixa.agulha = if (tocador.tocando) tocador.posicaoDe(id) else -1
             if (tocava != tocador.tocando) { tocava = tocador.tocando; tocar.setImageResource(if (tocador.tocando) R.drawable.ic_pausa else R.drawable.ic_tocar); tocar.contentDescription = if (tocador.tocando) "Pausar" else "Tocar" }
         }
         andouOVideo()
