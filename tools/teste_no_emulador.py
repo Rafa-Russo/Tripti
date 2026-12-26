@@ -264,13 +264,16 @@ def escolher_video(qual=0):
     esperar("^Prévia$"); time.sleep(4)
 
 
-def escolher_videos(quantos):
-    time.sleep(8)
+def escolher_videos(quantos, fotos=0):
+    """Marca os vídeos mais novos e, se pedido, também as [fotos] mais novas."""
+    time.sleep(8); quantos_videos, quantos = quantos, quantos + fotos
     for k in range(1, quantos + 1):
         for _ in range(4):
-            l = [n for n in tela() if re.search(r"(?i)^video.*(taken|tirad|on )", n.get("content-desc") or "")]
+            nos = tela()
+            l = [n for n in nos if re.search(r"(?i)^video.*(taken|tirad|on )", n.get("content-desc") or "")][:quantos_videos]
+            l += [n for n in nos if re.search(r"(?i)^(photo|foto|image).*(taken|tirada|on )", n.get("content-desc") or "")][:fotos]
             if len(l) < quantos:
-                captura("erro"); raise SystemExit(f"o seletor mostrou {len(l)} vídeos")
+                captura("erro"); raise SystemExit(f"o seletor mostrou {len(l)} de {quantos} arquivos")
             adb("shell", "input", "tap", *map(str, centro(l[k - 1]))); fim = time.time() + 20
             while time.time() < fim and achar(rf"\({k}\)$") is None:
                 time.sleep(1)
@@ -432,6 +435,18 @@ def varios():
     assert exportar_slides(3, "varios-juntos") == ["01.jpg", "02.mp4", "03.jpg"]
     tocar("^Voltar aos projetos$"); tocar("^Abrir Post de"); time.sleep(4); captura("w5-reaberto"); tocar("^Voltar aos projetos$")
     print("vários vídeos: ok")
+    # modelo que já nasce com lugar para vídeo, com quatro vídeos e três fotos escolhidos juntos
+    tocar("^Novo$"); time.sleep(1); tocar("^Modelo pronto"); esperar("^Modelos$"); time.sleep(1)
+    for _ in range(6):
+        if achar("^Usar modelo Quatro cenas, 4 vídeos e 3 fotos") is not None:
+            break
+        arrastar(540, 2000, 540, 700, 900); time.sleep(1)
+    arrastar(540, 2000, 540, 700, 900); time.sleep(1); captura("w6-galeria"); tocar("^Usar modelo Quatro cenas"); escolher_videos(4, fotos=3); captura("w7-modelo")
+    adb("shell", "input", "tap", "175", "795"); esperar("^Aba Vídeo$"); time.sleep(3); captura("w8-video-do-modelo")
+    tocar("^Tocar$", opcional=True); esperar("^Pausar$"); time.sleep(3); antes = mesa(); time.sleep(1); assert mesa() != antes, "os vídeos do modelo não tocaram"
+    captura("w9-tocando"); tocar("^Pausar$")
+    assert exportar_slides(3, "modelo-com-video") == ["01.mp4", "02.jpg", "03.jpg"]
+    tocar("^Voltar aos projetos$"); print("modelo com vídeo: ok")
 
 
 def mesa():

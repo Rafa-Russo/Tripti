@@ -206,7 +206,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
 
     private fun foto(c: Canvas, id: Long, arquivo: String, video: Video?, r: Recorte, fotoW: Int, fotoH: Int, q: Ret, leve: Boolean, escala: Float, comSelo: Boolean = true) {
         val uri = Fotos.capa(arquivo, video)
-        if (uri.startsWith(Exemplo.PREFIXO)) { exemplo.desenhar(c, uri, q); return }
+        if (arquivo.startsWith(Exemplo.PREFIXO)) { exemplo.desenhar(c, arquivo, q); if (video != null) selo(c, q, escala, pausar = false); return }
         val vivo = if (video != null && !leve) tocador.quadroDe(id, arquivo) else null
         val previa = vivo ?: (if (leve) null else fotos.previa(uri)) ?: fotos.miniatura(uri)
         if (previa != null) {

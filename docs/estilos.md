@@ -34,6 +34,15 @@ As medidas são em slides, então a mesma descrição serve para 3:4 e 4:5. Depo
 
 O teste "modelos cabem no carrossel" confere, nos dois formatos, que nenhum quadro sai do carrossel, cobre outro ou estica a foto.
 
+Um modelo pode reservar lugares para vídeo (`videos`). `Modelo.distribuir` decide o que vai em cada lugar:
+
+- vídeos nos lugares de vídeo e fotos nos de foto, na ordem em que foram escolhidos;
+- se faltar vídeo, uma foto ocupa o lugar;
+- se sobrar vídeo, ele vai para um lugar de foto que fique inteiro em um slide, ou fica de fora, e o app avisa;
+- se faltar foto, as fotos se repetem. Vídeo não se repete, para o slide não pesar. Sem nenhuma foto, o lugar fica vazio.
+
+Em um modelo com vídeo, nenhuma foto entra pela esquerda no slide do vídeo, por causa do [pulo no Instagram](video.md#o-que-o-instagram-faz). O teste "modelos com vídeo" confere isso e todas as misturas de fotos e vídeos.
+
 ## Cores da foto
 
 `Cores.daFoto` agrupa os pixels de uma miniatura em OKLab, um espaço de cor em que distância acompanha o que o olho vê, e devolve até seis fundos.

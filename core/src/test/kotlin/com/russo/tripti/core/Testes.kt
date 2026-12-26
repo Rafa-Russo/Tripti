@@ -167,7 +167,7 @@ fun main() {
     }
 
     teste("modelos cabem no carrossel, sem esticar foto") {
-        for (m in Modelos.todos) for (h in Formato.entries) for (n in listOf(1, 2, m.fotos)) {
+        for (m in Modelos.todos) for (h in Formato.entries) for (n in listOf(1, 2, m.lugares)) {
             val p = m.montar(List(n) { FotoDoModelo("f$it", listOf(6000, 3000, 1800)[it % 3], listOf(4000, 4000, 1200)[it % 3]) }, h, 50)
             exige(p.slides == m.slides && p.slides <= MAX_SLIDES && p.soltas.size == m.vagas.size) { "${m.id}: quantidade" }
             val ids = p.blocos.map { it.id } + p.soltas.map { it.id }; exige(ids.toSet().size == ids.size) { "${m.id}: ids repetidos" }
@@ -182,6 +182,33 @@ fun main() {
                 exige(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h) { "${m.id} em ${h.rotulo}: quadros ${j + 1} e ${i + 1} se cobrem" } }
         }
         "${Modelos.todos.size} modelos, nos dois formatos"
+    }
+
+    teste("modelos com vídeo: cada um no lugar certo") {
+        fun f(n: Int) = List(n) { FotoDoModelo("f$it", 6000, 4000) }
+        fun v(n: Int) = List(n) { FotoDoModelo("v$it", 1920, 1080, video = Video(8_000)) }
+        fun Projeto.uris() = blocos.filter { !it.liso }.map { it.uri } + soltas.map { it.uri }
+        val com = Modelos.todos.filter { it.videos.isNotEmpty() }
+        exige(com.size == 3) { "${com.size} modelos com vídeo" }
+        for (m in com) for (h in Formato.entries) for (nv in 0..5) for (nf in 0..m.lugares) if (nv + nf in 1..m.lugares) {
+            val onde = "${m.id} em ${h.rotulo}, $nv vídeos e $nf fotos"
+            // a ordem em que a pessoa mistura fotos e vídeos não muda o lugar deles
+            val l = v(nv) + f(nf); val la = m.distribuir(l)
+            exige(la == m.distribuir(f(nf) + v(nv))) { "$onde: a mistura mudou o resultado" }
+            exige(m.videos.sorted().take(nv).withIndex().all { (k, i) -> la[i]?.uri == "v$k" }) { "$onde: vídeo fora do lugar dele" }
+            if (nf > 0) exige(la.none { it == null }) { "$onde: lugar vazio com foto sobrando" }
+            exige((0 until nf).all { k -> la.any { it?.uri == "f$k" } }) { "$onde: uma foto sumiu" }
+            val usados = la.filterNotNull().filter { it.video != null }.map { it.uri }; exige(usados.size == usados.toSet().size) { "$onde: vídeo repetido" }
+            val p = m.montar(l, h, 50); val por = p.videosPorSlide()
+            exige(por.sum() == usados.size && por.all { it <= Video.POR_SLIDE }) { "$onde: ${por.toList()} vídeos por slide" }
+            exige((0 until p.slides).all { n -> p.videosDe(n).count { it.video.comSom } <= 1 }) { "$onde: duas falas no mesmo slide" }
+            exige(p.slides == m.slides && p.uris().size == la.filterNotNull().size) { "$onde: ${p.uris()}" }
+            for (s in p.soltas.filter { it.video != null }) { val q = Layout.quadro(p, s); exige(q.x / LARGURA == (q.x + q.w - 1) / LARGURA) { "$onde: vídeo em cima de um corte" } }
+            if (nv <= m.videos.size) exige(p.emendasComVideo().isEmpty()) { "$onde: foto entra em um slide de vídeo" }
+        }
+        // os modelos só de fotos continuam repetindo as fotos na mesma ordem, e um vídeo não entra neles
+        for (m in Modelos.todos - com.toSet()) for (n in 1..m.lugares) exige(m.distribuir(f(n)).withIndex().all { (i, x) -> x?.uri == "f${i % n}" } && m.distribuir(v(1) + f(n)).none { it?.video != null }) { m.id }
+        "${com.size} modelos, com todas as misturas"
     }
 
     teste("legenda da Polaroid") {

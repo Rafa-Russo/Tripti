@@ -187,12 +187,12 @@ class MainActivity : Activity() {
         val livres = when (para) {
             Destino.SOLTAS -> MAX_SOLTAS - projeto.soltas.size
             Destino.TROCA -> 1
-            Destino.MODELO -> modelo?.fotos ?: 1
+            Destino.MODELO -> modelo?.lugares ?: 1
             Destino.SLIDES -> MAX_SLIDES - projeto.slides
         }
         if (soltas && livres <= 0) { avisar("São no máximo $MAX_SOLTAS fotos ou vídeos por cima em cada carrossel."); return }
         if (livres <= 0) { avisar("O carrossel já tem $MAX_SLIDES slides, o máximo do Instagram."); return }
-        val soFotos = para == Destino.MODELO
+        val soFotos = para == Destino.MODELO && modelo?.videos.isNullOrEmpty()
         val i = if (Build.VERSION.SDK_INT >= 33) {
             Intent(MediaStore.ACTION_PICK_IMAGES).apply { if (soFotos) setType("image/*") // sem tipo, o seletor mostra fotos e vídeos
                 if (livres > 1) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, livres); putExtra("android.provider.extra.PICK_IMAGES_IN_ORDER", true) }
@@ -241,10 +241,16 @@ class MainActivity : Activity() {
 
     private fun aplicar(m: Modelo, novas: List<Bloco>, cores: Map<String, List<Int>>) {
         solta = null
-        val p = m.montar(novas.map { FotoDoModelo(it.uri, it.fotoW, it.fotoH, it.ficha, cores[it.uri].orEmpty()) }, projeto.formato, proximoId)
+        val p = m.montar(novas.map { FotoDoModelo(it.uri, it.fotoW, it.fotoH, it.ficha, cores[it.uri].orEmpty(), it.video) }, projeto.formato, proximoId)
         proximoId = (p.blocos.map { it.id } + p.soltas.map { it.id }).max() + 1
         mudar(p, 0)
-        if (novas.size < m.fotos) avisar("O modelo tem ${m.fotos} lugares. Repeti suas fotos para completar; toque em uma e em Trocar para mudar.")
+        val videos = novas.count { it.video != null }; val sobraram = videos - p.videosPorSlide().sum()
+        when {
+            sobraram > 0 -> avisar(if (sobraram == 1) "Um vídeo ficou de fora: este modelo não tem mais lugar para vídeo." else "$sobraram vídeos ficaram de fora: este modelo não tem mais lugar para vídeo.")
+            novas.size >= m.lugares -> Unit
+            videos == novas.size -> avisar("Os lugares de foto ficaram vazios. Para pôr uma foto, toque no + e em Foto ou vídeo por cima.")
+            else -> avisar("O modelo tem ${m.lugares} lugares. Repeti suas fotos para completar; toque em uma e em Trocar para mudar.")
+        }
     }
 
     /** Põe outra foto no mesmo lugar, com o mesmo tamanho, estilo e texto. */
@@ -298,7 +304,7 @@ class MainActivity : Activity() {
         val livres = when (para) {
             Destino.SOLTAS -> MAX_SOLTAS - projeto.soltas.size
             Destino.TROCA -> 1
-            Destino.MODELO -> modelo!!.fotos
+            Destino.MODELO -> modelo!!.lugares
             Destino.SLIDES -> MAX_SLIDES - projeto.slides
         }
         val l = uris.take(livres)
