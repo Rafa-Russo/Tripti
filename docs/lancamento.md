@@ -4,9 +4,12 @@
 
 1. Aumente `versao` em `gradle.properties`.
 2. Junte na `main`.
-3. O GitHub avisa que há um lançamento esperando. Abra em Actions e aprove.
+3. O teste completo no emulador roda sozinho, em uns 15 minutos.
+4. Se tudo passar, o GitHub avisa que há um lançamento esperando. Abra em Actions e aprove.
 
-Só então o APK é assinado e a Release `v<versão>` aparece. O `versionCode` é o número da execução. Sem versão nova, nada pede aprovação.
+Se uma etapa falhar, o pedido de aprovação não aparece e nada é lançado. Se foi só uma falha de rede, abra a execução em Actions e use **Re-run failed jobs**: só a etapa que falhou roda de novo.
+
+Só com a sua aprovação o APK é assinado e a Release `v<versão>` aparece. O `versionCode` é o número da execução. Sem versão nova, nada pede aprovação.
 
 ## Testar uma branch
 
@@ -15,9 +18,9 @@ A chave dele fica no repositório e é pública de propósito. Ela não serve pa
 
 ## Teste no emulador
 
-Demora uns 15 minutos, então não roda a cada envio. Uma versão nova na `main` roda tudo, em cinco partes ao mesmo tempo: **espere ele passar antes de aprovar o lançamento**.
+Demora uns 15 minutos, então não roda a cada envio. Uma versão nova na `main` roda tudo, em cinco partes ao mesmo tempo, dentro do próprio "Gerar APK".
 
-Em uma branch, ponha na mensagem do commit só a parte que a mudança pode quebrar: `[editor]`, `[videos]`, `[sons]`, `[varios]`, `[atualizar]`, ou `[emulador]` para tudo. Depois que a `main` tiver este arquivo, também dá para rodar pelo botão **Run workflow**, em Actions.
+Em uma branch, ponha na mensagem do commit só a parte que a mudança pode quebrar: `[editor]`, `[videos]`, `[sons]`, `[varios]`, `[atualizar]`, ou `[emulador]` para tudo. Também dá para rodar pelo botão **Run workflow**, em Actions.
 
 O workflow "Testar no emulador" instala o APK em um Android 15, escolhe fotos, troca de estilo, exporta, fecha e reabre o app.
 As capturas de tela e os slides ficam na branch `capturas`, que é substituída a cada execução.
