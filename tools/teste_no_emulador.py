@@ -246,7 +246,12 @@ def modelos():
     tocar("^Aba Fundo$"); esperar("^Escuro$", 20); captura("m3-cores"); tocar("^Escuro$"); captura("m4-escuro")
     # material e cor combinam, e a lista de cores fica onde estava
     antes = mesa(); tocar("^Material Cartolina$"); time.sleep(2); captura("m4b-cartolina-escura"); assert mesa() != antes, "a cartolina não apareceu"
-    y = centro(achar("^Escuro$"))[1]; arrastar(950, y, 100, y, 500); arrastar(950, y, 100, y, 500); arrastar(950, y, 100, y, 500); time.sleep(1)
+    y = centro(achar("^Escuro$"))[1]
+    for _ in range(9):  # as cores de cada foto vêm antes das de papelaria
+        n = achar("^Vinho$")
+        if n is not None and centro(n)[0] < 950:
+            break
+        arrastar(900, y, 250, y, 600); time.sleep(1)
     x = centro(esperar("^Vinho$"))[0]; antes = mesa(); tocar("^Vinho$"); time.sleep(1); captura("m4c-cartolina-vinho")
     assert mesa() != antes, "a cor não mudou"; assert achar("^Vinho$") is not None and abs(centro(achar("^Vinho$"))[0] - x) < 6, "a lista de cores saiu do lugar"
     tocar("^Material Linho$"); time.sleep(1); assert abs(centro(achar("^Vinho$"))[0] - x) < 6, "trocar de material moveu a lista de cores"; captura("m4d-linho-vinho")
