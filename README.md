@@ -7,7 +7,7 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 
 ## O que tem
 
-- **Modelos prontos:** nove layouts montados. Seis são só de fotos (Passeio, Folha de contato, Revista, Horizonte, Postais, Foto e ficha) e três misturam fotos e vídeos (Bastidores, Cinema, Quatro cenas). É só escolher os arquivos, e depois tudo pode ser mudado.
+- **Modelos prontos:** nove layouts montados. Seis são só de fotos (Passeio, Folha de contato, Revista, Horizonte, Postais, Foto e ficha) e três misturam fotos e vídeos (Bastidores, Cinema, Quatro cenas). O modelo abre com os espaços vazios, e você toca em cada um para escolher o que vai ali. Tudo pode ser trocado, movido ou apagado depois.
 - **Cores da foto:** o fundo sugere tons claros, escuros e marcantes tirados da própria imagem.
 - **Papéis e desenhos de fundo:** além de cor lisa, há papéis com textura de colagem (Kraft, Creme, Linho, Pontos, Grade e Cartolina) e quatro desenhos feitos à mão em slides vazios (Passeio, Mapa, Caderno e Simples), contínuos nas emendas.
 - **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
@@ -92,7 +92,7 @@ Para gerar o APK, `./gradlew :app:assembleRelease`. No GitHub isso acontece sozi
 
 ## Situação
 
-Versão 0.9.0. Testada no computador, em um Android 15 emulado e em uso no celular.
+Versão 0.8.0. Testada no computador, em um Android 15 emulado e em uso no celular.
 
 Próximos passos:
 

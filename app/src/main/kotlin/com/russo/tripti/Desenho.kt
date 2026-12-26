@@ -4,6 +4,7 @@ import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -123,7 +124,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         else { pincel.canvas = c; Cartoes.fundo(pincel, b, altura) }
         if (b.liso) { c.restore(); return }
         val q = Layout.quadro(b, altura)
-        foto(c, b.id, b.uri, b.video, Layout.recorte(b, altura), b.fotoW, b.fotoH, q, leve, escala, comSelo)
+        if (b.vago) espaco(c, q, b.espaco!!.video, escala) else foto(c, b.id, b.uri, b.video, Layout.recorte(b, altura), b.fotoW, b.fotoH, q, leve, escala, comSelo)
         Cartoes.frente(pincel, b, altura)
         c.restore()
     }
@@ -176,9 +177,33 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
             val q = Layout.quadro(p, s); val m = Layout.borda(s)
             if (x + (q.x + q.w + m) * escala < 0 || x + (q.x - m) * escala > largura) continue
             Cartoes.borda(pincel, s, q)
-            foto(c, s.id, s.uri, s.video, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve, escala)
+            if (s.vaga) espaco(c, q, s.espaco?.video == true, escala) else foto(c, s.id, s.uri, s.video, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve, escala)
         }
         c.restore()
+    }
+
+    private val tracejado = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = -1 }
+    private val sombraDoTracejado = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x99000000.toInt() }
+    private var passoDoTracejado = 0f
+
+    /** Espaço vazio de um modelo: visível sobre qualquer fundo, com um + ou, se foi pensado para vídeo, uma câmera. Some na prévia e no post. */
+    private fun espaco(c: Canvas, q: Ret, video: Boolean, escala: Float) {
+        val e = 1.5f * dp / escala; val x = q.x.toFloat(); val y = q.y.toFloat(); val w = q.w.toFloat(); val h = q.h.toFloat()
+        tinta.color = 0x66808080; c.drawRect(x, y, x + w, y + h, tinta)
+        val passo = 5 * dp / escala
+        if (passo != passoDoTracejado) {
+            passoDoTracejado = passo
+            tracejado.pathEffect = DashPathEffect(floatArrayOf(passo, passo), 0f); sombraDoTracejado.pathEffect = DashPathEffect(floatArrayOf(passo, passo), passo)
+        }
+        tracejado.strokeWidth = e; sombraDoTracejado.strokeWidth = e
+        val m = e / 2; c.drawRect(x + m, y + m, x + w - m, y + h - m, sombraDoTracejado); c.drawRect(x + m, y + m, x + w - m, y + h - m, tracejado)
+        val r = minOf(20 * dp / escala, minOf(w, h) * 0.24f); val cx = x + w / 2; val cy = y + h / 2
+        tinta.color = COR_FILME; c.drawCircle(cx, cy, r, tinta)
+        tinta.color = 0xFF1C1C1C.toInt()
+        if (video) {
+            destino.set(cx - r * .56f, cy - r * .36f, cx + r * .22f, cy + r * .36f); c.drawRoundRect(destino, r * .12f, r * .12f, tinta)
+            triangulo.reset(); triangulo.moveTo(cx + r * .30f, cy); triangulo.lineTo(cx + r * .60f, cy - r * .30f); triangulo.lineTo(cx + r * .60f, cy + r * .30f); triangulo.close(); c.drawPath(triangulo, tinta)
+        } else { c.drawRect(cx - r * .5f, cy - r * .09f, cx + r * .5f, cy + r * .09f, tinta); c.drawRect(cx - r * .09f, cy - r * .5f, cx + r * .09f, cy + r * .5f, tinta) }
     }
 
     fun tocando(id: Long, uri: String) = tocador.tocando && tocador.aberto(id, uri)

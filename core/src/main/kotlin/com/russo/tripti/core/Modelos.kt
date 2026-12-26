@@ -4,20 +4,17 @@ package com.russo.tripti.core
 data class FotoDoModelo(val uri: String, val w: Int, val h: Int, val ficha: Ficha = Ficha(), val cores: List<Int> = emptyList(), val video: Video? = null)
 
 /** Lugar para uma foto: centro em slides (1,0 é o primeiro corte), altura de 0 a 1, largura em slides e forma do quadro em 3:4. Em 4:5 o quadro baixa na mesma medida do slide. */
-class Vaga(val x: Double, val y: Double, val largura: Double, val forma: Double, val borda: Borda = Borda.SEM, val foto: Int, val centroX: Double = 0.5, val centroY: Double = 0.5, val zoom: Double = 1.0) {
-    /** Fica inteira em um slide, então também pode receber um vídeo. */
-    val emUmSlide get() = Math.floor(x - largura / 2 + 1e-9) == Math.floor(x + largura / 2 - 1e-9)
-}
+class Vaga(val x: Double, val y: Double, val largura: Double, val forma: Double, val borda: Borda = Borda.SEM, val foto: Int, val centroX: Double = 0.5, val centroY: Double = 0.5, val zoom: Double = 1.0)
 
 /** Parte do fundo: slides vazios ou uma foto em um dos estilos do app. */
 class Base(val slides: Int, val foto: Int? = null, val estilo: Estilo = Estilo.CHEIA, val fundo: Tom = Tom.CLARO, val lado: Lado = Lado.BAIXO, val desenho: Desenho? = null)
 
-/** Que cor o fundo usa, tirada das fotos escolhidas. */
-enum class Tom { CLARO, ESCURO, MARCANTE, BRANCO, PRETO }
+/** Que cor o fundo usa, tirada da primeira foto que entrar. [provisoria] aparece enquanto não há foto. */
+enum class Tom(val provisoria: Int?) { CLARO(0xFFF1EBE2.toInt()), ESCURO(0xFF22252D.toInt()), MARCANTE(0xFFC49A7C.toInt()), BRANCO(null), PRETO(null) }
 
 /**
- * Um carrossel já montado, à espera das fotos. Depois de aplicado, é um projeto comum: tudo pode ser movido, trocado ou apagado.
- * Uma mesma foto pode aparecer em mais de um lugar.
+ * Um carrossel já montado, à espera das fotos. Depois de aberto, é um projeto comum: tudo pode ser movido, trocado ou apagado.
+ * Lugares com o mesmo número mostram a mesma foto, como os detalhes em Foto e ficha.
  */
 class Modelo(val id: String, val nome: String, val explicacao: String, val bases: List<Base>, val vagas: List<Vaga>, val videos: Set<Int> = emptySet()) {
     /** Quantos lugares há, contando os de vídeo, que são os números em [videos]. */
@@ -25,40 +22,23 @@ class Modelo(val id: String, val nome: String, val explicacao: String, val bases
     val fotos = lugares - videos.size
     val slides = bases.sumOf { it.slides }
 
-    private fun aceitaVideo(i: Int) = videos.isNotEmpty() && bases.none { it.foto == i && it.slides > 1 } && vagas.none { it.foto == i && !it.emUmSlide }
-
-    /**
-     * O que vai em cada lugar. Vídeos ocupam os lugares de vídeo e fotos, os de foto, na ordem em que foram escolhidos.
-     * O que sobra completa os lugares vagos em que couber. Depois as fotos se repetem; vídeo não, para o slide não pesar.
-     * Sem foto nenhuma, o lugar fica nulo.
-     */
-    fun distribuir(l: List<FotoDoModelo>): List<FotoDoModelo?> {
-        val r = arrayOfNulls<FotoDoModelo>(lugares)
-        val filmes = ArrayDeque(l.filter { it.video != null }); val fs = l.filter { it.video == null }; var k = 0
-        for (i in videos.sorted()) r[i] = filmes.removeFirstOrNull()
-        for (i in 0 until lugares) if (i !in videos && k < fs.size) r[i] = fs[k++]
-        for (i in 0 until lugares) if (r[i] == null && aceitaVideo(i)) r[i] = filmes.removeFirstOrNull()
-        for (i in 0 until lugares) if (r[i] == null && fs.isNotEmpty()) r[i] = fs[k++ % fs.size]
-        return r.toList()
-    }
-
-    fun montar(f: List<FotoDoModelo>, formato: Formato, primeiroId: Long = 1): Projeto {
-        require(f.isNotEmpty())
+    /** O modelo sem nenhuma foto, só com os espaços. */
+    fun vazio(formato: Formato, primeiroId: Long = 1): Projeto {
         var id = primeiroId
-        val la = distribuir(f)
+        fun espaco(n: Int) = Espaco(n, n in videos)
         val blocos = bases.map { b ->
-            val meu = b.foto?.let { la[it] }; val cores = (meu ?: la.firstOrNull { it != null })?.cores.orEmpty()
-            val cor = when (b.fundo) { Tom.CLARO -> cores.getOrNull(0); Tom.ESCURO -> cores.getOrNull(1); Tom.MARCANTE -> cores.getOrNull(2); else -> null }
             val papel = if (b.fundo == Tom.PRETO || b.fundo == Tom.ESCURO) Papel.PRETO else Papel.BRANCO
-            (if (meu == null) Bloco.liso(id++, b.slides, papel, b.desenho) else Bloco(id++, meu.uri, meu.w, meu.h, b.slides, b.estilo, papel, ficha = meu.ficha, lado = b.lado, video = meu.video)).copy(cor = cor)
+            val x = if (b.foto == null) Bloco.liso(id++, b.slides, papel, b.desenho) else Bloco(id++, "", 3, 4, b.slides, b.estilo, papel, lado = b.lado, espaco = espaco(b.foto))
+            x.copy(cor = b.fundo.provisoria, tom = b.fundo.takeIf { it.provisoria != null })
         }
         val p = Projeto(formato, blocos)
-        // dois vídeos com fala no mesmo slide não se entendem: fica com som o primeiro que a pessoa escolheu
-        return p.copy(soltas = vagas.mapNotNull { v ->
-            val x = la[v.foto] ?: return@mapNotNull null
-            p.posicionar(Solta(id++, x.uri, x.w, x.h, blocos[0].id, 0.0, 0.0, v.largura * LARGURA, v.borda, v.forma * Formato.F34.altura / formato.altura, v.centroX, v.centroY, v.zoom, x.video), v.x * LARGURA, v.y * formato.altura)
-        }).umSom()
+        return p.copy(soltas = vagas.map { v ->
+            p.posicionar(Solta(id++, "", 1000, 1000, blocos[0].id, 0.0, 0.0, v.largura * LARGURA, v.borda, v.forma * Formato.F34.altura / formato.altura, v.centroX, v.centroY, v.zoom, espaco = espaco(v.foto)), v.x * LARGURA, v.y * formato.altura)
+        })
     }
+
+    /** O modelo já com as fotos e os vídeos [f] nos primeiros espaços. */
+    fun montar(f: List<FotoDoModelo>, formato: Formato, primeiroId: Long = 1): Projeto = vazio(formato, primeiroId).preencher(f).first
 }
 
 object Modelos {

@@ -34,14 +34,17 @@ As medidas são em slides, então a mesma descrição serve para 3:4 e 4:5. Depo
 
 O teste "modelos cabem no carrossel" confere, nos dois formatos, que nenhum quadro sai do carrossel, cobre outro ou estica a foto.
 
-Um modelo pode reservar lugares para vídeo (`videos`). `Modelo.distribuir` decide o que vai em cada lugar:
+O modelo abre vazio (`Modelo.vazio`), e as regras dos espaços ficam em `Espacos.kt`:
 
-- vídeos nos lugares de vídeo e fotos nos de foto, na ordem em que foram escolhidos;
-- se faltar vídeo, uma foto ocupa o lugar;
-- se sobrar vídeo, ele vai para um lugar de foto que fique inteiro em um slide, ou fica de fora, e o app avisa;
-- se faltar foto, as fotos se repetem. Vídeo não se repete, para o slide não pesar. Sem nenhuma foto, o lugar fica vazio.
+- tocar em um espaço põe a foto ou o vídeo ali (`por`). Os outros espaços não mudam;
+- lugares com o mesmo número mostram a mesma foto, como os detalhes em Foto e ficha. A primeira escolha preenche todos, e depois cada um pode ser trocado;
+- várias de uma vez (`preencher`): vídeos nos espaços de vídeo e fotos nos de foto, na ordem da escolha. O que sobra vai para onde couber, e nada se repete;
+- tirar a foto (`esvaziar`) devolve o espaço no mesmo lugar e tamanho;
+- um espaço que passa de um slide para o outro só recebe foto;
+- na prévia e no post, o espaço vazio some (`semVagos`), e um slide que só tem espaços vazios fica de fora (`slidesDoPost`).
 
-Em um modelo com vídeo, nenhuma foto entra pela esquerda no slide do vídeo, por causa do [pulo no Instagram](video.md#o-que-o-instagram-faz). O teste "modelos com vídeo" confere isso e todas as misturas de fotos e vídeos.
+Um modelo pode reservar espaços para vídeo (`videos`). Neles nenhuma foto entra pela esquerda no slide do vídeo, por causa do [pulo no Instagram](video.md#o-que-o-instagram-faz).
+O teste "modelo abre vazio e é preenchido um a um" confere tudo isso em todos os modelos.
 
 ## Cores da foto
 

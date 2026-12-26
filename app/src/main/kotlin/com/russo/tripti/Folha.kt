@@ -23,7 +23,7 @@ enum class Novidade(val titulo: String, val explicacao: String) {
     SLIDE_COM_FOTO("Slide com foto ou vídeo", "A foto ocupa um slide ou vários; o vídeo, um só"),
     FOTO_POR_CIMA("Foto ou vídeo por cima", "Menor e em qualquer lugar. Foto cabe até entre dois slides"),
     SLIDE_VAZIO("Slide vazio", "Só a cor de fundo, para montar com fotos por cima"),
-    MODELO("Modelo pronto", "Um layout montado: você só escolhe as fotos"),
+    MODELO("Modelo pronto", "Um layout com espaços para você preencher um a um"),
 }
 
 private class Ilustracao(ctx: Context, private val n: Novidade) : View(ctx) {

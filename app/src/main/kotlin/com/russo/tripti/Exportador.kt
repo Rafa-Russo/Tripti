@@ -27,12 +27,12 @@ import java.util.concurrent.CancellationException
 object Exportador {
     const val PASTA = "Tripti"
 
-    /** Devolve os endereços na ordem dos slides. Se algo falhar, apaga o que já tinha salvo. */
-    fun exportar(ctx: Context, fotos: Fotos, filmador: Filmador, projeto: Projeto, cancelado: () -> Boolean, progresso: (slide: Int, de: Int, parte: Float?) -> Unit): List<Uri> {
+    /** Exporta os slides [quais] e devolve os endereços na ordem deles. Se algo falhar, apaga o que já tinha salvo. */
+    fun exportar(ctx: Context, fotos: Fotos, filmador: Filmador, projeto: Projeto, quais: List<Int>, cancelado: () -> Boolean, progresso: (slide: Int, de: Int, parte: Float?) -> Unit): List<Uri> {
         val cr = ctx.contentResolver
         val p = projeto.umSom()
         val altura = p.formato.altura
-        val total = p.slides
+        val total = quais.size
         val nome = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val agora = System.currentTimeMillis()
         val salvos = arrayOfNulls<Uri>(total)
@@ -41,10 +41,11 @@ object Exportador {
         val abertas = HashMap<String, Original>()
         try {
             // do último para o primeiro: a galeria mostra o mais novo antes, então o slide 1 aparece primeiro
-            for (n in total - 1 downTo 0) {
+            for (k in total - 1 downTo 0) {
+                val n = quais[k]
                 if (cancelado()) throw CancellationException()
                 val comVideo = Montador.temVideo(p, n)
-                progresso(total - n, total, if (comVideo) 0f else null)
+                progresso(total - k, total, if (comVideo) 0f else null)
                 // fotos que o slide anterior já tinha aberto e este também usa continuam abertas
                 val precisa = Montador.fotosDoSlide(p, n)
                 abertas.keys.filter { it !in precisa }.forEach { abertas.remove(it)?.close() }
@@ -54,15 +55,15 @@ object Exportador {
                     val folhas = arrayListOf(tela.bitmap); val lugares = ArrayList<Montador.Lugar>()
                     try {
                         Montador.slide(p, n, abrir, tela, tela::origem) { lugares += it; folhas += Bitmap.createBitmap(LARGURA, altura, Bitmap.Config.ARGB_8888); tela.trocar(folhas.last()) }
-                        gravarVideo(cr, "tripti-$nome-%02d.mp4".format(Locale.US, n + 1), agora - n * 1000L, { salvos[n] = it }) { fd ->
-                            filmador.gravar(lugares, folhas, altura, fd, { progresso(total - n, total, it) }, cancelado)
+                        gravarVideo(cr, "tripti-$nome-%02d.mp4".format(Locale.US, k + 1), agora - k * 1000L, { salvos[k] = it }) { fd ->
+                            filmador.gravar(lugares, folhas, altura, fd, { progresso(total - k, total, it) }, cancelado)
                         }
                     } finally { tela.trocar(folhas[0]); folhas.drop(1).forEach { it.recycle() } }
                     continue
                 }
                 Montador.slide(p, n, abrir, tela, tela::origem)
                 tela.bitmap.getPixels(px, 0, LARGURA, 0, 0, LARGURA, altura)
-                salvos[n] = gravar(cr, px, altura, "tripti-$nome-%02d.jpg".format(Locale.US, n + 1), agora - n * 1000L) { salvos[n] = it }
+                salvos[k] = gravar(cr, px, altura, "tripti-$nome-%02d.jpg".format(Locale.US, k + 1), agora - k * 1000L) { salvos[k] = it }
             }
             return salvos.map { it!! }
         } catch (e: Throwable) {
