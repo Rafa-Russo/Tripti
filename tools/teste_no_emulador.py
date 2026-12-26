@@ -409,7 +409,8 @@ def varios():
         """Quais vídeos mudaram de quadro em um segundo."""
         a = mesa(); time.sleep(1); b = mesa()
         def pedaco(m, x, y):
-            return b"".join(m[((y - 300 + k) * 1080 + x - 60) * 4:((y - 300 + k) * 1080 + x + 60) * 4] for k in range(-140, 140, 4))
+            # quase até as bordas: o número do quadro fica em cima e a barra que anda, embaixo
+            return b"".join(m[((y - 300 + k) * 1080 + x - 150) * 4:((y - 300 + k) * 1080 + x + 150) * 4] for k in range(-204, 204, 4))
         return "".join(n for n, (x, y) in lugares.items() if pedaco(a, x, y) != pedaco(b, x, y))
     tocar("^Tocar$"); time.sleep(4); captura("w3-tocando"); m = mexe(); assert m == "ABCD", f"só tocaram {m or 'nenhum'}"
     time.sleep(6); m = mexe(); assert m == "ABCD", f"depois de recomeçar, só tocam {m or 'nenhum'}"
