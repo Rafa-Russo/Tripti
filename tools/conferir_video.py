@@ -128,10 +128,23 @@ def videos():
     d = [abs(j[a - 4:a + 4, 1072:1079].mean((0, 1)) - fs[60][a - 4:a + 4, 1:8].mean((0, 1))).max() for a in range(390, 1040, 25)]
     exige(np.median(d) <= 3, f"emenda da foto entre JPEG e MP4: diferença típica de {np.median(d):.1f}, maior de {max(d):.1f} em 255")
 
-    # HDR na Polaroid: 1280 x 720 enche 840 x 990 pela altura
-    p = next((CAP / "video-hdr").rglob("*01.mp4")); v, _ = ler(p); f = list(quadros(p, 1080, 1440))[60]
-    e = 990 / 720; dif = np.array([f[int(120 + (180 + k * 120) * e) - 5:int(120 + (180 + k * 120) * e) + 5, 300:700].mean((0, 1)) - c for k, c in enumerate(CORES[:4])])
-    exige(v.get("color_transfer") in (None, "bt709", "smpte170m") and abs(dif).max() <= 8, f"hdr: virou SDR com diferença máxima de {abs(dif).max():.1f} em 255 {dif.round(1).tolist()}")
+    # HDR na Polaroid: 1280 x 720 enche 840 x 990 pela altura. Uma barra anda sobre o vermelho, então vale o lado em que ela não está
+    def na_polaroid(f, x0=0, y0=0, k=1.0):
+        e = 990 / 720; l = []
+        for i in range(5):
+            y = 120 + (180 + i * 120 if i < 4 else 660) * e
+            lados = [(300, 700)] if i < 4 else [(135, 255), (720, 900)]
+            l.append(min((f[int(y0 + (y - 5) * k):int(y0 + (y + 5) * k), int(x0 + a * k):int(x0 + b * k)].reshape(-1, 3).astype(float).mean(0) - CORES[i] for a, b in lados), key=lambda d: abs(d).max()))
+        return np.array(l)
+
+    for nome, pasta, telas in (("hdr de 8 bits", "video-hdr", ["v9-hdr", "v9-hdr-tocando"]), ("hlg de 10 bits", "video-hdr10-hlg", ["v11-hlg-parado"]), ("pq de 10 bits", "video-hdr10-pq", ["v11-pq-parado"]), ("pq de 10 bits sem os pixels", "video-hdr10-vp9", ["v11-vp9-parado", "v11-vp9-tocando"])):
+        p = next((CAP / pasta).rglob("*01.mp4")); v, _ = ler(p); dif = na_polaroid(list(quadros(p, 1080, 1440))[20])
+        exige(v.get("color_transfer") in (None, "bt709", "smpte170m") and abs(dif).max() <= 8, f"{nome}: virou SDR com diferença máxima de {abs(dif).max():.1f} em 255 {dif.round(1).tolist()}")
+        for t in telas:
+            # o slide aparece sozinho na mesa, com 72% da largura da tela, no meio
+            g = cv2.imread(str(CAP / f"{t}.png"))[:, :, ::-1]; L = g.shape[1]; k = .72 * L / 1080
+            meio = np.where((g[:, 40] == 0x70).all(1))[0]; y = (meio.min() + meio.max()) / 2
+            dif = na_polaroid(g, L / 2 - 540 * k, y - 720 * k, k); exige(abs(dif).max() <= 10, f"{nome}: {t} com diferença máxima de {abs(dif).max():.1f} em 255 {dif.round(1).tolist()}")
     # a prévia tocando tem que ter o mesmo vermelho da imagem parada
     u, w = (cv2.imread(str(CAP / f"{n}.png"))[790:802, 480:600, ::-1].astype(float).mean((0, 1)) for n in ("v1-por-cima", "v3-tocando"))
     exige(abs(u - w).max() <= 5 and abs(u - CORES[4]).max() <= 5, f"prévia: vermelho parado {u.round().tolist()}, tocando {w.round().tolist()}")

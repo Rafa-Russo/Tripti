@@ -29,8 +29,8 @@ Os quadros por segundo do original são mantidos, até 60. Câmera lenta gravada
 
 ## Cor
 
-- **HDR vira SDR**, para combinar com as fotos e não sair lavado. Quando o decodificador do celular sabe converter, ele faz isso. Se não, a conversão é do app.
-- **O app converte as cores ele mesmo.** Alguns celulares leem vídeo HD com a tabela de cor dos vídeos antigos, e o vermelho e a pele mudam de tom. Por isso o app pega os números direto do decodificador e usa a tabela que o arquivo declara. Só o HDR de 10 bits ainda passa pela conversão do aparelho.
+- **HDR vira SDR**, para combinar com as fotos e não sair lavado. A conversão é sempre do app, igual na imagem parada, na prévia e no arquivo. O branco comum do HDR vira o branco da tela, e só o que passa dele é comprimido.
+- **O app converte as cores ele mesmo.** Alguns celulares leem vídeo HD com a tabela de cor dos vídeos antigos, e o vermelho e a pele mudam de tom. Por isso o app pega os números direto do decodificador e usa a tabela que o arquivo declara. Isso vale também para o HDR de 10 bits, a partir do Android 13. Antes dele, ou se o decodificador não entregar os números, a tabela é a do aparelho, e a conversão de HDR continua sendo a do app.
 - **Cartela de cor:** na primeira vez, o app grava um vídeo curto com cores fortes, lê de volta e compara. Se o celular errar ao gravar ou ao mostrar, a correção entra em tudo. O resultado fica guardado até o Android mudar.
 
 ## Som
@@ -58,6 +58,8 @@ Testado com um carrossel de foto e vídeo postado de verdade, em 25/12/2026, em 
 | Cores do vídeo | diferença de até 3 em 255 |
 | Emenda entre a foto em JPEG e a mesma foto no MP4 | diferença típica de 2 em 255 |
 | HDR de 8 bits convertido pelo app | diferença de até 2 em 255 |
+| HDR de 10 bits, em HLG e em PQ | diferença de até 2 em 255 no arquivo e de até 3 na imagem parada |
+| HDR de 10 bits quando o decodificador não entrega os números | diferença de até 7 em 255 |
 | Quatro vídeos juntos, de 24 e 30 quadros por segundo | cada quadro no instante certo, inclusive depois de recomeçar |
 | Som convertido, em 7 formatos | tom e canais certos; sincronia exata em PCM, FLAC e AAC 5.1, e até 12 ms de diferença em MP3, Opus e Vorbis |
 
@@ -67,4 +69,4 @@ O teste automático reprova se algum desses números piorar além do limite.
 
 - Vídeo em um slide sempre é comprimido de novo. A promessa de não perder nada vale para as fotos.
 - Uma foto dentro de um slide com vídeo também vira vídeo.
-- HDR de 10 bits, que é o do celular, ainda não foi conferido. Veja a [issue 1](https://github.com/Rafa-Russo/tripti/issues/1).
+- O HDR de 10 bits foi conferido em AV1 e VP9, que o Android emulado abre. O celular grava em HEVC, e isso só dá para conferir nele. As instruções de brilho por cena do HDR10+ não são usadas. Veja a [issue 1](https://github.com/Rafa-Russo/Tripti/issues/1).

@@ -12,6 +12,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.util.LruCache
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Cores
@@ -164,6 +165,8 @@ class Fotos(private val cr: ContentResolver, private val filmador: Filmador, pri
 
     /** Lê quadros parados de um vídeo. O primeiro número é o instante; o segundo, o lado maior da imagem. */
     private fun <T> comQuadros(uri: String, usar: ((Long, Int, Boolean) -> Bitmap) -> T): T {
+        // o leitor do Android não desfaz o HDR em todo aparelho, e a imagem parada sairia mais escura que o vídeo
+        if (filmador.corDe(uri) != CorDoVideo.SDR) try { return filmador.quadros(uri, usar) } catch (e: Exception) { Log.w("Tripti", "quadro HDR pelo caminho comum", e) }
         val r = MediaMetadataRetriever()
         try {
             cr.openFileDescriptor(Uri.parse(uri), "r")!!.use { r.setDataSource(it.fileDescriptor) }

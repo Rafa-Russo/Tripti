@@ -1,6 +1,7 @@
 package com.russo.tripti
 
 import android.graphics.Bitmap
+import android.graphics.ImageFormat
 import android.graphics.SurfaceTexture
 import android.media.Image
 import android.opengl.EGL14
@@ -150,25 +151,29 @@ class Vidro(saida: Surface) : Closeable {
         private var tamanhoDosPlanos = 0 to 0
         private val rgb = FloatArray(9)
         private val zero = FloatArray(3)
+        /** Como juntar os dois bytes de cada número. Em 8 bits só há um. */
+        private var baixo = 1f; private var alto = 0f
 
         /**
          * Recebe um quadro como o decodificador entregou, sem conversão de cor: a luminosidade inteira e as duas cores pela metade.
          * A conversão é feita aqui, com a tabela que o arquivo declara, e por isso sai igual em qualquer aparelho.
+         * Em 10 bits (P010), cada número ocupa dois bytes: o alto vale tanto quanto o de 8 bits, e o baixo são as frações dele.
          */
         fun pixels(img: Image, tabela: TabelaDeCor, cheio: Boolean) {
             val c = img.cropRect; val w = c.width(); val h = c.height()
-            val p = img.planes
+            val p = img.planes; val largo = if (img.format == ImageFormat.YCBCR_P010) 2 else 1
+            if (largo == 1) { baixo = 1f; alto = 0f } else { alto = if (cheio) 65280f / 65472f else 1f; baixo = alto / 256f }
             if (tamanhoDosPlanos != w to h) { if (planos[0] != 0) GLES30.glDeleteTextures(3, planos, 0); planos.fill(0); tamanhoDosPlanos = w to h }
             GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
             for (k in 0..2) {
                 val d = if (k == 0) 1 else 2; val ph = (h + d - 1) / d
                 val passo = p[k].pixelStride; val linha = p[k].rowStride
-                if (passo !in 1..2 || linha % passo != 0) throw SemPixels()
+                if (passo != largo && passo != 2 * largo || linha % passo != 0) throw SemPixels()
                 // a textura tem a largura da memória, com a sobra no fim de cada linha; o filtro só lê a parte que vale
                 val largura = linha / passo
                 if (planos[k] == 0) {
                     planos[k] = novaTextura(GLES30.GL_TEXTURE_2D, if (k == 0) GLES30.GL_NEAREST else GLES30.GL_LINEAR); larguraDoPlano[k] = largura; passoDoPlano[k] = passo
-                    GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, if (passo == 1) GLES30.GL_R8 else GLES30.GL_RG8, largura, ph)
+                    GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, when (passo) { 1 -> GLES30.GL_R8; 2 -> GLES30.GL_RG8; else -> GLES30.GL_RGBA8 }, largura, ph)
                 } else GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, planos[k])
                 if (larguraDoPlano[k] != largura || passoDoPlano[k] != passo) throw SemPixels()
                 val b = p[k].buffer.duplicate(); val ini = c.top / d * linha + c.left / d * passo; val total = linha * ph
@@ -176,7 +181,7 @@ class Vidro(saida: Surface) : Closeable {
                 // sempre por uma cópia: a memória do decodificador pode ser de um tipo que a placa não lê, e a última linha costuma vir incompleta
                 val u = copia?.takeIf { it.capacity() >= total } ?: ByteBuffer.allocateDirect(total).also { copia = it }
                 u.clear(); if (b.remaining() > total) b.limit(ini + total); u.put(b); u.clear()
-                GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, largura, ph, if (passo == 1) GLES30.GL_RED else GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE, u)
+                GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, largura, ph, when (passo) { 1 -> GLES30.GL_RED; 2 -> GLES30.GL_RG; else -> GLES30.GL_RGBA }, GLES30.GL_UNSIGNED_BYTE, u)
             }
             val a = tabela.matriz(cheio); for (i in 0..8) rgb[i] = a[i % 3 * 3 + i / 3].toFloat()
             val z = tabela.zero(cheio); for (i in 0..2) zero[i] = z[i].toFloat()
@@ -203,7 +208,7 @@ class Vidro(saida: Surface) : Closeable {
 
         private fun Programa.planos() {
             textura("py", planos[0]); textura("pu", planos[1]); textura("pv", planos[2])
-            m3("rgb", rgb); v3("zero", zero); v2("cod", tamanhoDosPlanos.first.toFloat(), tamanhoDosPlanos.second.toFloat())
+            m3("rgb", rgb); v3("zero", zero); v2("junta", baixo, alto); v2("cod", tamanhoDosPlanos.first.toFloat(), tamanhoDosPlanos.second.toFloat())
         }
 
         /** Segunda passada, na altura final e no lugar certo do slide. */
@@ -215,6 +220,35 @@ class Vidro(saida: Surface) : Closeable {
     }
 
     class SemPixels(causa: Exception? = null) : IOException("O decodificador não deu acesso aos pixels", causa)
+
+    /** O último quadro de [v], que ocupa [w] x [h], como imagem. */
+    fun foto(v: Fonte, w: Int, h: Int): Bitmap {
+        val b = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+        foraDaTela(w, h) {
+            GLES30.glViewport(0, 0, w, h); GLES30.glDisable(GLES30.GL_BLEND)
+            v.desenhar(h)
+            GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, b)
+        }
+        // a leitura começa pela linha de baixo
+        val linha = w * 4; val de = ByteArray(linha); val para = ByteArray(linha)
+        for (y in 0 until h / 2) {
+            val a = y * linha; val z = (h - 1 - y) * linha
+            b.position(a); b.get(de); b.position(z); b.get(para); b.position(a); b.put(para); b.position(z); b.put(de)
+        }
+        b.rewind()
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.copyPixelsFromBuffer(b) }
+    }
+
+    /** Desenha e lê em uma textura de [w] x [h], sem passar pela superfície de saída. */
+    private fun foraDaTela(w: Int, h: Int, acao: () -> Unit) {
+        val t = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST); val f = IntArray(1)
+        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, w, h)
+        GLES30.glGenFramebuffers(1, f, 0); GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, f[0])
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, t, 0)
+        acao()
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0); GLES30.glDeleteFramebuffers(1, f, 0); GLES30.glDeleteTextures(1, intArrayOf(t), 0)
+        conferir()
+    }
 
     /** Uma imagem parada, para a [Prova]. */
     fun imagem(b: Bitmap) {
@@ -232,15 +266,8 @@ class Vidro(saida: Surface) : Closeable {
 
     /** Cores que a placa de vídeo entrega em uma grade de [n] x [n] pontos do quadro, com o vídeo como foi gravado. */
     fun amostra(quadro: SurfaceTexture, n: Int): IntArray {
-        val t = novaTextura(GLES30.GL_TEXTURE_2D, GLES30.GL_NEAREST); val f = IntArray(1)
-        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, n, n)
-        GLES30.glGenFramebuffers(1, f, 0); GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, f[0])
-        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, t, 0)
-        simples(quadro, n, n, CorDoVideo.SDR)
         val b = ByteBuffer.allocateDirect(n * n * 4).order(ByteOrder.nativeOrder())
-        GLES30.glReadPixels(0, 0, n, n, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, b)
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0); GLES30.glDeleteFramebuffers(1, f, 0); GLES30.glDeleteTextures(1, intArrayOf(t), 0)
-        conferir()
+        foraDaTela(n, n) { simples(quadro, n, n, CorDoVideo.SDR); GLES30.glReadPixels(0, 0, n, n, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, b) }
         return IntArray(n * n) { i -> val j = ((n - 1 - i / n) * n + i % n) * 4; // a leitura começa pela linha de baixo
              (b[j].toInt() and 255 shl 16) or (b[j + 1].toInt() and 255 shl 8) or (b[j + 2].toInt() and 255) }
     }
@@ -380,9 +407,11 @@ uniform highp sampler2D py, pu, pv;
 uniform mat3 rgb;
 uniform vec3 zero;
 uniform vec2 cod;
+uniform vec2 junta;
 vec3 ler(vec2 p) {
   vec2 c = min(p * cod * 0.5 + vec2(0.25, 0.0), ceil(cod * 0.5) - 0.5);
-  return clamp(rgb * (vec3(texelFetch(py, ivec2(p * cod), 0).r, texture(pu, c / vec2(textureSize(pu, 0))).r, texture(pv, c / vec2(textureSize(pv, 0))).r) - zero), 0.0, 1.0);
+  vec3 v = vec3(dot(texelFetch(py, ivec2(p * cod), 0).rg, junta), dot(texture(pu, c / vec2(textureSize(pu, 0))).rg, junta), dot(texture(pv, c / vec2(textureSize(pv, 0))).rg, junta));
+  return clamp(rgb * (v - zero), 0.0, 1.0);
 }
 """
 
