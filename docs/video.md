@@ -58,7 +58,8 @@ Testado com um carrossel de foto e vídeo postado de verdade, em 25/12/2026, em 
 | Cores do vídeo | diferença de até 3 em 255 |
 | Emenda entre a foto em JPEG e a mesma foto no MP4 | diferença típica de 2 em 255 |
 | HDR de 8 bits convertido pelo app | diferença de até 2 em 255 |
-| HDR de 10 bits, em HLG e em PQ | RESULTADO |
+| HDR de 10 bits, em HLG e em PQ | diferença de até 2 em 255 no arquivo e de até 3 na imagem parada |
+| HDR de 10 bits quando o decodificador não entrega os números | diferença de até 7 em 255 |
 | Quatro vídeos juntos, de 24 e 30 quadros por segundo | cada quadro no instante certo, inclusive depois de recomeçar |
 | Som convertido, em 7 formatos | tom e canais certos; sincronia exata em PCM, FLAC e AAC 5.1, e até 12 ms de diferença em MP3, Opus e Vorbis |
 
