@@ -269,6 +269,7 @@ def modelos():
     assert len(list((SAIDA / "modelo").rglob("*.jpg"))) == 3
     tocar("^Voltar aos projetos$"); time.sleep(2); captura("m9-lista")
     # espaço que é um slide inteiro: preenche, tira, preenche de novo e exporta só o que tem foto
+    limpar_exportados()  # senão o seletor mostraria primeiro os slides que acabaram de sair
     tocar("^Novo$"); time.sleep(1); tocar("^Modelo pronto"); esperar("^Modelos$"); time.sleep(1)
     for _ in range(6):
         if achar("^Usar modelo Postais") is not None:
@@ -279,7 +280,7 @@ def modelos():
     if achar("(?i)^tirar$") is not None:
         captura("m10b-tirar"); tocar("(?i)^tirar$")
     esperar("^Espaço 1, 1 slide$"); captura("m11-tirou"); tocar("^Desfazer$"); esperar("^Foto 1, 1 slide$")
-    adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True); tocar("^Exportar$"); esperar("^Faltam 2 espaços$"); captura("m12-faltam-dois"); tocar("(?i)^exportar assim$"); time.sleep(1)
+    tocar("^Exportar$"); esperar("^Faltam 2 espaços$"); captura("m12-faltam-dois"); tocar("(?i)^exportar assim$"); time.sleep(1)
     if achar("^Vai perder nitidez$") is not None:
         tocar("(?i)^exportar assim$")
     esperar("^1 slide na galeria$"); tocar("(?i)^fechar$"); tocar("^Voltar aos projetos$")
