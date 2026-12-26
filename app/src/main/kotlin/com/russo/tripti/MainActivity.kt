@@ -120,7 +120,7 @@ class MainActivity : Activity() {
 
     override fun onStop() { super.onStop(); tocador.parar(); guardar() }
 
-    override fun onDestroy() { super.onDestroy(); fotos.fechar(); atualizador.fechar(); trabalho.shutdown() }
+    override fun onDestroy() { super.onDestroy(); fotos.fechar(); painel.fechar(); atualizador.fechar(); trabalho.shutdown() }
 
     @Deprecated("O gesto de voltar fecha a prévia, depois o projeto, depois o app")
     override fun onBackPressed() {

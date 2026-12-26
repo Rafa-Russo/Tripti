@@ -17,12 +17,16 @@ enum class Estilo(val rotulo: String, val temFicha: Boolean) {
     MINIMA("Mínima", true),
 }
 
-enum class Papel(val cor: Int, val tinta: Int, val tintaFraca: Int, val rotulo: String, val textura: Boolean = false) {
+/**
+ * Fundo de um slide. Os três primeiros são lisos, só cor; os outros são materiais, com textura e uma cor de fábrica.
+ * Um material que [tinge] aceita qualquer cor no lugar da dele.
+ */
+enum class Papel(val cor: Int, val tinta: Int, val tintaFraca: Int, val rotulo: String, val textura: Boolean = false, val tinge: Boolean = true) {
     BRANCO(0xFFFFFFFF.toInt(), 0xFF161616.toInt(), 0xFF6A6A6A.toInt(), "Branco"),
     PRETO(0xFF000000.toInt(), 0xFFF2F2F2.toInt(), 0xFFAAAAAA.toInt(), "Preto"),
     CINZA(0xFFD9D9D9.toInt(), 0xFF161616.toInt(), 0xFF555555.toInt(), "Cinza"),
-    KRAFT(0xFFC8A782.toInt(), 0xFF2B1D12.toInt(), 0xFF5E4632.toInt(), "Kraft", true),
-    CREME(0xFFF3EBDD.toInt(), 0xFF25201B.toInt(), 0xFF6B6258.toInt(), "Creme", true),
+    KRAFT(0xFFC8A782.toInt(), 0xFF2B1D12.toInt(), 0xFF5E4632.toInt(), "Kraft", true, tinge = false),
+    CREME(0xFFF3EBDD.toInt(), 0xFF25201B.toInt(), 0xFF6B6258.toInt(), "Algodão", true),
     AREIA(0xFFE3D5BE.toInt(), 0xFF261F18.toInt(), 0xFF64584B.toInt(), "Linho", true),
     PONTILHADO(0xFFF6F2E9.toInt(), 0xFF23211E.toInt(), 0xFF6E6A63.toInt(), "Pontos", true),
     QUADRICULADO(0xFFF5F3EC.toInt(), 0xFF222428.toInt(), 0xFF6A6D73.toInt(), "Grade", true),
@@ -99,7 +103,7 @@ data class Bloco(
     val centroY: Double = 0.5,
     val ficha: Ficha = Ficha(),
     val lado: Lado = Lado.BAIXO,
-    /** Cor de fundo tirada da foto. Nula quando vale o [papel]. */
+    /** Cor escolhida para o fundo ou para tingir o material. Nula quando vale a do [papel]. */
     val cor: Int? = null,
     /** Texto da Polaroid. Nulo enquanto a pessoa não mexe: aí valem os dados da câmera. */
     val legenda: Legenda? = null,
@@ -112,9 +116,11 @@ data class Bloco(
     /** Cor que o fundo do modelo vai tirar da primeira foto. Nulo depois de tirada, ou se a pessoa escolher outra. */
     val tom: Tom? = null,
 ) {
-    val fundo get() = cor ?: papel.cor
-    val tinta get() = cor?.let(Cores::tintaSobre) ?: papel.tinta
-    val tintaFraca get() = cor?.let { Cores.misturar(it, Cores.tintaSobre(it), 0.68) } ?: papel.tintaFraca
+    /** A cor escolhida, se o material aceitar. Ela continua guardada mesmo quando não vale, para voltar ao trocar de material. */
+    val tingida get() = cor.takeIf { papel.tinge }
+    val fundo get() = tingida ?: papel.cor
+    val tinta get() = tingida?.let(Cores::tintaSobre) ?: papel.tinta
+    val tintaFraca get() = tingida?.let { Cores.misturar(it, Cores.tintaSobre(it), 0.68) } ?: papel.tintaFraca
 
     fun linhas(): Legenda = legenda ?: Legenda(ficha.textoDosAjustes(), ficha.textoDoEquipamento())
 
@@ -124,6 +130,21 @@ data class Bloco(
     /** Espaço de um modelo que ainda espera a foto ou o vídeo. */
     val vago get() = uri.isEmpty() && espaco != null
     val temFoto get() = uri.isNotEmpty()
+
+    /** Troca o material e mantém a cor. Nulo é fundo liso. */
+    fun comMaterial(m: Papel?): Bloco = when {
+        m == null -> copy(papel = Papel.BRANCO, cor = null).let { b -> cor?.let { b.comCor(it).copy(tom = tom) } ?: b }
+        papel.textura -> copy(papel = m)
+        // branco é o começo de tudo, então o material entra com a cor de fábrica; qualquer outra cor foi escolha da pessoa
+        else -> copy(papel = m, cor = cor ?: papel.cor.takeIf { papel != Papel.BRANCO })
+    }
+
+    /** Troca a cor e mantém o material. Nulo volta para a cor de fábrica. */
+    fun comCor(c: Int?): Bloco {
+        if (papel.textura) return copy(cor = c, tom = null)
+        val liso = Papel.entries.firstOrNull { !it.textura && it.cor == (c ?: Papel.BRANCO.cor) }
+        return if (liso != null) copy(papel = liso, cor = null, tom = null) else copy(cor = c, tom = null)
+    }
 
     companion object {
         fun liso(id: Long, slides: Int, papel: Papel = Papel.BRANCO, desenho: Desenho? = null) = Bloco(id, "", 1, 1, slides, Estilo.MOLDURA, papel, desenho = desenho)

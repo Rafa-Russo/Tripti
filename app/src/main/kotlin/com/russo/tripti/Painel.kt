@@ -18,6 +18,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Borda
+import com.russo.tripti.core.Cartela
 import com.russo.tripti.core.Desenho
 import com.russo.tripti.core.Estilo
 import com.russo.tripti.core.Filme
@@ -116,12 +117,24 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         addView(abas.apply { gravity = Gravity.CENTER; setPadding(p.dp(8), 0, p.dp(8), 0) }, LayoutParams(-1, p.dp(60)))
     }
 
-    private fun faixa(l: LinearLayout) = HorizontalScrollView(context).apply {
-        isHorizontalScrollBarEnabled = false; clipToPadding = false; setPadding(p.dp(14), 0, p.dp(14), 0); addView(l, LayoutParams(-2, -1))
-    }
+    /** Onde cada lista do painel parou. A aba é refeita a cada escolha, e sem isto a lista voltaria para o começo. */
+    private val paradas = HashMap<String, Int>()
+    private val amostras = Amostras()
+    fun fechar() = amostras.fechar()
+
+    /** Lista que rola de lado. Com [nome], ela reaparece onde estava enquanto a mesma foto continuar escolhida. */
+    private fun faixa(l: LinearLayout, nome: String? = null): HorizontalScrollView = object : HorizontalScrollView(context) {
+        private var chegou = nome == null
+        override fun onLayout(mudou: Boolean, a: Int, b: Int, c: Int, d: Int) {
+            super.onLayout(mudou, a, b, c, d)
+            if (!chegou && width > 0) { chegou = true; paradas[nome]?.let { scrollTo(it, 0) } }
+        }
+        override fun onScrollChanged(x: Int, y: Int, antesX: Int, antesY: Int) { super.onScrollChanged(x, y, antesX, antesY); if (nome != null && chegou) paradas[nome] = x }
+    }.apply { isHorizontalScrollBarEnabled = false; clipToPadding = false; setPadding(p.dp(14), 0, p.dp(14), 0); addView(l, LayoutParams(-2, -1)) }
 
     fun mostrar(projeto: Projeto, escolhido: Int, solta: Long?) {
         val mudouEscolha = ultimo?.second != escolhido || ultimo?.first?.blocos?.size != projeto.blocos.size
+        if (mudouEscolha || ultimo?.third != solta) paradas.clear()
         ultimo = Triple(projeto, escolhido, solta)
         if (!tocouAgora) comLixeira = null
         tocouAgora = false
@@ -245,32 +258,46 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
                 setOnClickListener { acoes.mudarBloco { it.copy(estilo = e) } }
             }, LayoutParams(-2, -2).apply { marginEnd = p.dp(9) })
         }
-        return faixa(l)
+        return faixa(l, "estilos")
     }
 
     /** Refaz a aba aberta quando as cores de uma foto ficam prontas. */
     fun coresProntas() { if (aba == Aba.FUNDO) ultimo?.let { mostrar(it.first, it.second, it.third) } }
 
+    /** Materiais em cima, em quadrados, e cores embaixo, em bolinhas. Os dois combinam, e cada material já aparece na cor escolhida. */
     private fun fundos(projeto: Projeto, b: Bloco): View {
         if (!b.liso && (b.estilo == Estilo.CHEIA || b.estilo == Estilo.VISOR)) return recado("No estilo ${b.estilo.rotulo} a foto cobre o fundo. Ele aparece em Moldura, Polaroid e Mínima.")
-        val l = p.linha().apply { gravity = Gravity.CENTER_VERTICAL }
-        fun por(v: View) = l.addView(v, LayoutParams(p.dp(66), -2))
-        fun divisor() = l.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(56)).apply { setMargins(p.dp(6), 0, p.dp(6), p.dp(16)) })
-        for (c in Papel.entries.filter { !it.textura }) por(p.cor(c.cor, c.rotulo, b.cor == null && c == b.papel) { acoes.mudarBloco { it.copy(papel = c, cor = null, tom = null) } })
-        // um slide com foto usa as cores dela; um vazio, as das fotos que estão por cima dele e, se não houver, as do carrossel
-        val origem = if (b.temFoto) listOf(Fotos.capa(b.uri, b.video)) else projeto.soltas.filter { !it.vaga && it.ancora == b.id }.map { Fotos.capa(it.uri, it.video) }.distinct().ifEmpty { projeto.fotos() }.take(3)
-        val prontas = origem.map { fotos.cores(it) }
-        divisor()
-        if (origem.isEmpty() || prontas.any { it == null }) l.addView(p.texto(if (origem.isEmpty()) "Com fotos no carrossel,\nas cores delas aparecem aqui." else "Lendo as cores da foto", 13f, Pecas.FRACO).apply { setPadding(p.dp(8), 0, p.dp(8), p.dp(12)) })
+        val material = b.papel.takeIf { it.textura }
+        val atual = b.cor ?: b.papel.cor.takeIf { material == null }
+
+        val materiais = p.linha()
+        materiais.addView(p.opcao(Quadradinho(context, amostras, null, atual), "Liso", "Material Liso", material == null, redonda = false) { acoes.mudarBloco { it.comMaterial(null) } })
+        for (m in listOf(Papel.CARTOLINA, Papel.CREME, Papel.AREIA, Papel.PONTILHADO, Papel.QUADRICULADO, Papel.KRAFT))
+            // no liso branco, que é o começo de tudo, os materiais aparecem na cor de fábrica: é assim que eles entram
+            materiais.addView(p.opcao(Quadradinho(context, amostras, m, b.comMaterial(m).tingida), m.rotulo, "Material ${m.rotulo}", m == material, redonda = false) { acoes.mudarBloco { it.comMaterial(m) } })
+
+        val cores: View = if (material?.tinge == false) p.texto("O ${material.rotulo} tem a cor dele. Para mudar a cor, escolha outro material.", 13f, Pecas.FRACO).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(p.dp(18), 0, p.dp(18), 0) }
         else {
-            val nomes = listOf("Claro", "Escuro", "Cor 1", "Cor 2", "Cor 3", "Cor 4")
-            val porFoto = if (origem.size == 1) 6 else 4
-            prontas.filterNotNull().flatMap { it.take(porFoto).mapIndexed { i, c -> c to nomes[i] } }.distinctBy { it.first }
-                .forEach { (c, nome) -> por(p.cor(c, nome, b.cor == c) { acoes.mudarBloco { it.copy(cor = c, tom = null) } }) }
+            val l = p.linha()
+            fun por(c: Int, nome: String, marcada: Boolean, valor: Int? = c) = l.addView(p.opcao(p.bolinha(c), nome, nome, marcada, redonda = true) { acoes.mudarBloco { it.comCor(valor) } })
+            fun divisor() = l.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(38)).apply { setMargins(p.dp(4), 0, p.dp(4), p.dp(14)) })
+            if (material != null) por(material.cor, "Original", b.cor == null, null)
+            for (c in Papel.entries.filter { !it.textura }) por(c.cor, c.rotulo, atual == c.cor)
+            divisor()
+            // um slide com foto usa as cores dela; um vazio, as das fotos que estão por cima dele e, se não houver, as do carrossel
+            val origem = if (b.temFoto) listOf(Fotos.capa(b.uri, b.video)) else projeto.soltas.filter { !it.vaga && it.ancora == b.id }.map { Fotos.capa(it.uri, it.video) }.distinct().ifEmpty { projeto.fotos() }.take(3)
+            val prontas = origem.map { fotos.cores(it) }
+            if (prontas.any { it == null }) l.addView(p.texto("Lendo as cores\nda foto", 12f, Pecas.FRACO).apply { setPadding(p.dp(8), 0, p.dp(8), p.dp(12)) })
+            else {
+                val nomes = listOf("Claro", "Escuro", "Cor 1", "Cor 2", "Cor 3", "Cor 4")
+                val porFoto = if (origem.size == 1) 6 else 4
+                prontas.filterNotNull().flatMap { it.take(porFoto).mapIndexed { i, c -> c to nomes[i] } }.distinctBy { it.first }.forEach { (c, nome) -> por(c, nome, b.cor == c) }
+            }
+            if (origem.isNotEmpty()) divisor()
+            for ((nome, c) in Cartela.cores) por(c, nome, b.cor == c)
+            faixa(l, "cores")
         }
-        divisor()
-        for (c in Papel.entries.filter { it.textura }) por(p.cor(c.cor, c.rotulo, b.cor == null && c == b.papel) { acoes.mudarBloco { it.copy(papel = c, cor = null, tom = null) } })
-        return faixa(l)
+        return p.coluna().apply { addView(faixa(materiais, "materiais"), LayoutParams(-1, 0, 1f)); addView(cores, LayoutParams(-1, 0, 1f)) }
     }
 
     /** Mostra a aba Espaços na próxima vez que o painel for montado, para quem acabou de abrir um modelo. */
@@ -337,7 +364,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
                 acoes.mudarSolta { val nova = r ?: (it.fotoW.toDouble() / it.fotoH); it.copy(proporcao = r, zoom = if (r == null) 1.0 else it.zoom, largura = (it.largura * kotlin.math.sqrt(nova / it.formaDoQuadro)).coerceIn(Layout.SOLTA_MIN, Layout.SOLTA_MAX)) }
             }, LayoutParams(p.dp(68), -2))
         }
-        return faixa(l.apply { gravity = Gravity.CENTER_VERTICAL })
+        return faixa(l.apply { gravity = Gravity.CENTER_VERTICAL }, "formas")
     }
 
     /** As duas linhas da Polaroid. Tocar em uma abre a escrita, com textos prontos. */
@@ -398,7 +425,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         }
         l.addView(p.azulejo(R.drawable.ic_sem, "Sem", marcado = b.desenho == null) { acoes.mudarBloco { it.copy(desenho = null) } })
         for (d in Desenho.entries) l.addView(p.azulejo(icone(d), d.rotulo, marcado = b.desenho == d) { acoes.mudarBloco { it.copy(desenho = d) } })
-        return faixa(l)
+        return faixa(l, "desenhos")
     }
 
     private fun bordas(s: Solta) = centro(*Borda.entries.map { b ->

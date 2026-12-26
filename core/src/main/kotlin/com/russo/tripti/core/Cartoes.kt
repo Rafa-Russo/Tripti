@@ -37,18 +37,18 @@ object Cartoes {
         val h = altura.toFloat()
         if (b.liso) {
             p.retangulo(0f, 0f, w, h, b.fundo)
-            if (b.cor == null && b.papel.textura) Papeis.desenhar(p, b.papel, b.slides, altura)
+            if (b.papel.textura) Papeis.desenhar(p, b.papel, b.tingida, b.slides, altura)
             b.desenho?.let { Doodles.desenhar(p, it, b, altura) }
             return
         }
         val cheio = b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA
         p.retangulo(0f, 0f, w, h, if (cheio) PRETO else b.fundo)
-        if (!cheio && b.cor == null && b.papel.textura) Papeis.desenhar(p, b.papel, b.slides, altura)
+        if (!cheio && b.papel.textura) Papeis.desenhar(p, b.papel, b.tingida, b.slides, altura)
         if (b.estilo == Estilo.POLAROID) {
             // o papel da polaroid é sempre branco; o fundo escolhido aparece em volta
             val q = Layout.quadro(b, altura)
             val m = 48f
-            val borda = if (b.cor != null) Cores.misturar(b.cor, PRETO, 0.12) else when (b.papel) {
+            val borda = if (b.tingida != null) Cores.misturar(b.fundo, PRETO, 0.12) else when (b.papel) {
                 Papel.BRANCO -> 0xFFDDDDDD.toInt()
                 Papel.CINZA -> 0xFFBDBDBD.toInt()
                 Papel.PRETO -> BRANCO

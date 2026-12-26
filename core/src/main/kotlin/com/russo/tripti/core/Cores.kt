@@ -82,3 +82,12 @@ object Cores {
         return r
     }
 }
+
+/** Cores de papelaria, para quando a da foto não serve. */
+object Cartela {
+    val cores = listOf(
+        "Vermelho" to 0xFFC23B30, "Laranja" to 0xFFE0803C, "Amarelo" to 0xFFEFC445, "Verde" to 0xFF43905F, "Musgo" to 0xFF69774A, "Água" to 0xFF86C7BC,
+        "Céu" to 0xFF92C1E2, "Azul" to 0xFF3262A8, "Marinho" to 0xFF202D4B, "Lilás" to 0xFFB9A6D8, "Rosa" to 0xFFEDAAB8, "Pink" to 0xFFD64C7F,
+        "Vinho" to 0xFF6C2638, "Terra" to 0xFFA3643F, "Areia" to 0xFFE2D3B9,
+    ).map { (nome, c) -> nome to c.toInt() }
+}
