@@ -381,6 +381,16 @@ def mesa():
     return adb("exec-out", "screencap", bruto=True)[16 + 1080 * 4 * 300:16 + 1080 * 4 * 1600]
 
 
+def fotos_na_galeria():
+    # a última enviada aparece primeiro no seletor
+    for i, f in enumerate(("paisagem_6", "ilustracao_retrato", "ilustracao_panorama")):
+        t = time.time() - 300 + 60 * i
+        os.utime(FOTOS / f"{f}.jpg", (t, t))
+        adb("push", str(FOTOS / f"{f}.jpg"), f"/sdcard/Pictures/{f}.jpg")
+        adb("shell", "content", "call", "--method", "scan_file", "--uri", "content://media", "--arg", f"/sdcard/Pictures/{f}.jpg", ok=True)
+        time.sleep(2)
+
+
 def esperar_versao_nova():
     """Se a busca sozinha falhar (limite de consultas do GitHub), insiste pelo botão, como uma pessoa faria."""
     fim = time.time() + 25
@@ -404,6 +414,7 @@ def esperar_versao_nova():
 def atualizar():
     """Usa a Release publicada no GitHub: recusa com a chave errada e instala com a certa."""
     outra, certa = sys.argv[2], sys.argv[3]
+    fotos_na_galeria()
     def versao():
         return re.search(r"versionName=(\S+)", adb("shell", "dumpsys", "package", APP))[1]
     adb("uninstall", APP, ok=True)
@@ -444,13 +455,7 @@ def conferir_se_fechou():
 def main():
     etapa = sys.argv[1]; assert etapa in ("editor", "videos", "sons"), f"etapa desconhecida: {etapa}"
     adb("install", "-r", sys.argv[2])
-    # a última enviada aparece primeiro no seletor
-    for i, f in enumerate(("paisagem_6", "ilustracao_retrato", "ilustracao_panorama")):
-        t = time.time() - 300 + 60 * i
-        os.utime(FOTOS / f"{f}.jpg", (t, t))
-        adb("push", str(FOTOS / f"{f}.jpg"), f"/sdcard/Pictures/{f}.jpg")
-        adb("shell", "content", "call", "--method", "scan_file", "--uri", "content://media", "--arg", f"/sdcard/Pictures/{f}.jpg", ok=True)
-        time.sleep(2)
+    fotos_na_galeria()
     adb("logcat", "-c")
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     time.sleep(2)
