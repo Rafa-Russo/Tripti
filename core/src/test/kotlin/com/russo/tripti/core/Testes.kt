@@ -675,6 +675,33 @@ fun main() {
         "${Papel.entries.count { it.textura }} papéis, 3:4 e 4:5, diferença máxima $mx"
     }
 
+    teste("material e cor combinam e não mudam um ao outro") {
+        val b = Bloco.liso(1, 2); val azul = 0xFF3262A8.toInt(); val materiais = Papel.entries.filter { it.textura }
+        exige(b.comMaterial(Papel.CARTOLINA).fundo == Papel.CARTOLINA.cor) { "do branco, o material entra com a cor de fábrica" }
+        exige(b.comMaterial(Papel.CARTOLINA).comMaterial(null) == b) { "voltar ao liso" }
+        for (m in materiais) {
+            val c = b.comCor(azul).comMaterial(m)
+            exige(c.papel == m && c.cor == azul && c.fundo == (if (m.tinge) azul else m.cor)) { "${m.rotulo} em azul: ${c.fundo}" }
+            exige(c.comMaterial(null).let { it.fundo == azul && !it.papel.textura }) { "${m.rotulo} perdeu a cor ao voltar para liso" }
+            exige(b.comMaterial(m).comCor(azul).comCor(null).fundo == m.cor) { "${m.rotulo}: voltar para a original" }
+        }
+        exige(b.comCor(Papel.PRETO.cor).let { it.papel == Papel.PRETO && it.cor == null && it.comMaterial(Papel.AREIA).fundo == Papel.PRETO.cor }) { "preto é o liso de sempre, e passa para o material" }
+        exige(Cartela.cores.map { it.second }.toSet().size == Cartela.cores.size && Cartela.cores.none { n -> Papel.entries.any { it.cor == n.second } }) { "cor repetida na cartela" }
+        // a textura fica em volta da cor pedida, aparece em todas, e continua de um slide para o outro
+        var longe = 0
+        for (m in materiais.filter { it.tinge }) for (cor in Cartela.cores.map { it.second } + listOf(-1, 0xFF000000.toInt())) {
+            val px = Papeis.amostra(m, cor, 540)
+            for (k in listOf(16, 8, 0)) { val media = px.sumOf { it shr k and 255 } / px.size; longe = maxOf(longe, abs(media - (cor shr k and 255))) }
+            exige(px.toSet().size > 10) { "${m.rotulo} sumiu em ${Integer.toHexString(cor)}" }
+            exige(Papeis.amostra(m, cor, 112).withIndex().all { (i, v) -> i % 112 > 109 || i / 112 > 109 || v == px[i / 112 * 540 + i % 112] }) { "${m.rotulo}: a amostra não é um pedaço do material" }
+        }
+        exige(longe <= 14) { "a cor saiu $longe longe da pedida" }
+        val t = b.comCor(azul).comMaterial(Papel.QUADRICULADO)
+        val inteiro = TelaJava(1350, 0, largura = 2 * LARGURA).also { Cartoes.fundo(it, t, 1350) }.img; val dois = (0..1).map { k -> TelaJava(1350, k * LARGURA).also { Cartoes.fundo(it, t, 1350) }.img }
+        for (y in 0 until 1350) for (x in 0 until 2 * LARGURA) exige(inteiro.getRGB(x, y) == dois[x / LARGURA].getRGB(x % LARGURA, y)) { "emenda em $x, $y" }
+        "${materiais.count { it.tinge }} materiais em ${Cartela.cores.size + 2} cores, até $longe em 255 da pedida"
+    }
+
     teste("traços do fundo são calculados uma vez por desenho, formato e slides") {
         class Contador : Pincel {
             var tracos = 0; var cor = 0; var primeiro: FloatArray? = null

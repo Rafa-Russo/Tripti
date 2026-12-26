@@ -54,7 +54,7 @@ class Projetos(ctx: Context) {
     /** Grava ao lado e só depois troca, para uma queda no meio não estragar o projeto. */
     fun salvar(s: Salvo): Boolean = runCatching {
         val p = s.projeto
-        val j = JSONObject().put("versao", 8).put("nome", s.nome).put("mudou", s.mudou).put("formato", p.formato.name)
+        val j = JSONObject().put("versao", 9).put("nome", s.nome).put("mudou", s.mudou).put("formato", p.formato.name)
             .put("blocos", JSONArray().apply { p.blocos.forEach { put(gravar(it)) } })
             .put("soltas", JSONArray().apply { p.soltas.forEach { put(gravar(it)) } })
         val tmp = File(pasta, "${s.id}.tmp")
@@ -73,7 +73,9 @@ class Projetos(ctx: Context) {
     private fun lerProjeto(j: JSONObject): Projeto {
         val a = j.getJSONArray("blocos")
         val s = j.optJSONArray("soltas") ?: JSONArray() // projetos até a 0.2.0 não tinham
-        return Projeto(Formato.valueOf(j.getString("formato")), List(a.length()) { ler(a.getJSONObject(it)) }, List(s.length()) { lerSolta(s.getJSONObject(it)) })
+        // até a versão 8, escolher uma cor desligava a textura: esses fundos continuam lisos
+        fun bloco(b: Bloco) = if (j.optInt("versao") < 9 && b.cor != null && b.papel.textura) b.copy(papel = Papel.BRANCO) else b
+        return Projeto(Formato.valueOf(j.getString("formato")), List(a.length()) { bloco(ler(a.getJSONObject(it))) }, List(s.length()) { lerSolta(s.getJSONObject(it)) })
     }
 
     private fun gravar(s: Solta) = JSONObject()

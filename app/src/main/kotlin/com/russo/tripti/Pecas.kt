@@ -89,6 +89,21 @@ class Pecas(private val ctx: Context) {
         layoutParams = LinearLayout.LayoutParams(dp(84), LinearLayout.LayoutParams.WRAP_CONTENT)
     }
 
+    /** Opção pequena, para caber duas listas na tela: [miolo] com nome embaixo e um anel amarelo quando escolhida. */
+    fun opcao(miolo: View, nome: String, descricao: String, marcada: Boolean, redonda: Boolean, acao: () -> Unit) = coluna().apply {
+        gravity = Gravity.CENTER
+        contentDescription = descricao; isSelected = marcada; accessibilityDelegate = papelDeBotao
+        addView(android.widget.FrameLayout(ctx).apply {
+            if (marcada) background = GradientDrawable().apply { if (redonda) shape = GradientDrawable.OVAL else cornerRadius = dp(11).toFloat(); setStroke(dp(2) + 1, COR_FILME) }
+            setPadding(dp(4), dp(4), dp(4), dp(4)); addView(miolo)
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        addView(texto(nome, 11.5f, if (marcada) COR_FILME else 0xFFC4C4C4.toInt()).apply { gravity = Gravity.CENTER; maxLines = 1; includeFontPadding = false; setPadding(0, dp(2), 0, 0) })
+        setOnClickListener { acao() }
+        layoutParams = LinearLayout.LayoutParams(dp(60), LinearLayout.LayoutParams.MATCH_PARENT)
+    }
+
+    fun bolinha(cor: Int) = View(ctx).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(cor); setStroke(dp(1) + 1, 0xFF5A5A5A.toInt()) } }
+
     /** Retângulo na proporção do quadro, com nome embaixo. */
     fun forma(proporcao: Double, nome: String, marcada: Boolean, acao: () -> Unit) = coluna().apply {
         gravity = Gravity.CENTER

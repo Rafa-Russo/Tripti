@@ -1,6 +1,5 @@
 package com.russo.tripti.core
 
-import java.util.EnumMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -10,14 +9,55 @@ import kotlin.math.sin
  * Texturas realistas de papel sintetizadas em ladrilhos periódicos de 540x540 pixels em código puro.
  * 540 divide exatamente 1080 (2 ladrilhos por slide) e 45 divide 540, 1080, 1440 e 1350, sem emenda nos cortes.
  * Cada ladrilho é calculado uma vez e reaproveitado em prévia e exportação via [Pincel.estampa].
+ * Para mudar a cor, só o relevo do ladrilho é aproveitado e somado à cor nova, o que é bem mais rápido que gerar outro.
  */
-internal object Papeis {
+object Papeis {
     private const val N = 540
-    private val cache = EnumMap<Papel, IntArray>(Papel::class.java)
 
-    fun desenhar(p: Pincel, papel: Papel, slides: Int, altura: Int) {
+    // um para cada material, para quem desenha um não esperar os outros
+    private val deFabrica = Papel.entries.filter { it.textura }.associateWith { lazy { gerar(it) } }
+    private val relevos = Papel.entries.filter { it.textura && it.tinge }.associateWith { lazy { relevoDe(it) } }
+
+    /** Quantos ladrilhos tingidos ficam guardados. Cada um ocupa pouco mais de 1 MB. */
+    const val GUARDADOS = 8
+    private val tingidos = object : LinkedHashMap<Pair<Papel, Int>, IntArray>(16, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<Pair<Papel, Int>, IntArray>) = size > GUARDADOS
+    }
+
+    private fun ladrilho(papel: Papel, cor: Int?): IntArray =
+        if (cor == null || !papel.tinge) deFabrica.getValue(papel).value
+        else synchronized(tingidos) { tingidos.getOrPut(papel to cor) { tingir(papel, cor, N) } }
+
+    /** Pedaço quadrado do material, de [lado] pixels, para mostrar na escolha. Pode ser chamado fora da thread da tela. */
+    fun amostra(papel: Papel, cor: Int?, lado: Int): IntArray {
+        if (cor != null && papel.tinge) return tingir(papel, cor, lado)
+        val px = deFabrica.getValue(papel).value
+        return IntArray(lado * lado) { px[it / lado * N + it % lado] }
+    }
+
+    /** Quanto cada pixel é mais claro ou mais escuro que a cor do papel, sem os pontos e as linhas. */
+    private fun relevoDe(papel: Papel): ByteArray {
+        val px = when (papel) { Papel.PONTILHADO -> baseDosPontos(); Papel.QUADRICULADO -> baseDaGrade(); else -> deFabrica.getValue(papel).value }
+        fun luz(c: Int) = (c shr 16 and 255) * 0.30 + (c shr 8 and 255) * 0.59 + (c and 255) * 0.11
+        val media = px.sumOf { luz(it) } / px.size
+        return ByteArray(px.size) { Math.round(luz(px[it]) - media).toInt().coerceIn(-127, 127).toByte() }
+    }
+
+    private fun tingir(papel: Papel, cor: Int, lado: Int): IntArray {
+        val d = relevos.getValue(papel).value
+        // em cor viva o relevo aparece menos, e sem este reforço o algodão se confunde com a cartolina
+        val ganho = when (papel) { Papel.CREME -> 1.8f; Papel.AREIA -> 1.5f; else -> 1f }
+        // uma folga nas pontas, senão o relevo some no branco e no preto puros
+        val r = (cor shr 16 and 255).coerceIn(12, 246); val g = (cor shr 8 and 255).coerceIn(12, 246); val b = (cor and 255).coerceIn(12, 246)
+        val px = IntArray(lado * lado) { i -> val v = (d[i / lado * N + i % lado] * ganho).toInt(); (255 shl 24) or ((r + v).coerceIn(0, 255) shl 16) or ((g + v).coerceIn(0, 255) shl 8) or (b + v).coerceIn(0, 255) }
+        val tinta = Cores.tintaSobre(cor)
+        if (papel == Papel.PONTILHADO) pontos(px, tinta, 0.40f, lado) else if (papel == Papel.QUADRICULADO) linhas(px, tinta, 0.17f, lado)
+        return px
+    }
+
+    internal fun desenhar(p: Pincel, papel: Papel, cor: Int?, slides: Int, altura: Int) {
         if (!papel.textura) return
-        val px = synchronized(cache) { cache.getOrPut(papel) { gerar(papel) } }
+        val px = ladrilho(papel, cor)
         p.estampa(px, N, N, slides * LARGURA.toFloat(), altura.toFloat())
     }
 
@@ -98,33 +138,38 @@ internal object Papeis {
 
     /** Papel pontilhado (bullet journal): papel algodão limpo e quente com pontos nítidos a cada 45 px. */
     private fun pontilhado(): IntArray {
-        val px = algodao(0xF6, 0xF1, 0xE7, forcaRelevo = 8f, forcaGrao = 5f, pintas = 140, seed = 311)
-        // 45 divide exatamente 540 (12 pontos), 1080 (24), 1440 (32) e 1350 (30)
-        val passo = 45
-        val dotCor = 0xFF6B6358.toInt()
-        for (gy in 0 until N / passo) for (gx in 0 until N / passo) {
-            val cx = gx * passo + passo / 2f
-            val cy = gy * passo + passo / 2f
-            pontoSuave(px, cx, cy, raio = 2.0f, cor = dotCor, alfa = 0.50f)
-        }
+        val px = baseDosPontos()
+        pontos(px, 0xFF6B6358.toInt(), 0.50f, N)
         return px
+    }
+
+    private fun baseDosPontos() = algodao(0xF6, 0xF1, 0xE7, forcaRelevo = 8f, forcaGrao = 5f, pintas = 140, seed = 311)
+
+    // 45 divide exatamente 540 (12 pontos), 1080 (24), 1440 (32) e 1350 (30)
+    private const val PASSO = 45
+
+    private fun pontos(px: IntArray, cor: Int, alfa: Float, lado: Int) {
+        for (gy in 0..(lado - 1) / PASSO) for (gx in 0..(lado - 1) / PASSO) pontoSuave(px, gx * PASSO + PASSO / 2f, gy * PASSO + PASSO / 2f, raio = 2.0f, cor = cor, alfa = alfa, lado = lado)
     }
 
     /** Papel quadriculado de caderno: papel algodão com grade fina azul-acinzentada a cada 45 px. */
     private fun quadriculado(): IntArray {
-        val px = algodao(0xF5, 0xF2, 0xEB, forcaRelevo = 7.5f, forcaGrao = 4.5f, pintas = 120, seed = 401)
-        val passo = 45
-        val corLinha = 0xFF6B82A0.toInt()
-        for (k in 0 until N / passo) {
-            val pos = k * passo + passo / 2
-            for (u in 0 until N) {
-                misturarPixel(px, pos, u, corLinha, 0.24f)
-                misturarPixel(px, (pos + 1) % N, u, corLinha, 0.08f)
-                misturarPixel(px, u, pos, corLinha, 0.24f)
-                misturarPixel(px, u, (pos + 1) % N, corLinha, 0.08f)
+        val px = baseDaGrade()
+        linhas(px, 0xFF6B82A0.toInt(), 0.24f, N)
+        return px
+    }
+
+    private fun baseDaGrade() = algodao(0xF5, 0xF2, 0xEB, forcaRelevo = 7.5f, forcaGrao = 4.5f, pintas = 120, seed = 401)
+
+    /** Linhas de 1 px, com um segundo pixel bem mais fraco para suavizar. */
+    private fun linhas(px: IntArray, cor: Int, alfa: Float, lado: Int) {
+        for (k in 0..(lado - 1) / PASSO) {
+            val pos = k * PASSO + PASSO / 2
+            for (u in 0 until lado) for ((onde, a) in arrayOf(pos to alfa, pos + 1 to alfa / 3)) if (onde < lado) {
+                misturarPixel(px, onde, u, cor, a, lado)
+                misturarPixel(px, u, onde, cor, a, lado)
             }
         }
-        return px
     }
 
     /** Cartolina artesanal escura: textura fosca de papel grafite/preto reciclado com grão mineral sutil. */
@@ -228,7 +273,7 @@ internal object Papeis {
         }
     }
 
-    private fun pontoSuave(px: IntArray, cx: Float, cy: Float, raio: Float, cor: Int, alfa: Float) {
+    private fun pontoSuave(px: IntArray, cx: Float, cy: Float, raio: Float, cor: Int, alfa: Float, lado: Int = N) {
         val rInt = (raio + 1f).toInt()
         val ix0 = Math.floor(cx.toDouble()).toInt()
         val iy0 = Math.floor(cy.toDouble()).toInt()
@@ -236,14 +281,15 @@ internal object Papeis {
             val d = hypot((ix0 + dx + 0.5f - cx).toDouble(), (iy0 + dy + 0.5f - cy).toDouble()).toFloat()
             if (d < raio + 0.7f) {
                 val w = ((raio + 0.7f - d) / 1.2f).coerceIn(0f, 1f)
-                misturarPixel(px, mod(ix0 + dx), mod(iy0 + dy), cor, alfa * w)
+                if (lado == N) misturarPixel(px, mod(ix0 + dx), mod(iy0 + dy), cor, alfa * w)
+                else if (ix0 + dx in 0 until lado && iy0 + dy in 0 until lado) misturarPixel(px, ix0 + dx, iy0 + dy, cor, alfa * w, lado)
             }
         }
     }
 
-    private fun misturarPixel(px: IntArray, x: Int, y: Int, cor: Int, a: Float) {
+    private fun misturarPixel(px: IntArray, x: Int, y: Int, cor: Int, a: Float, lado: Int = N) {
         if (a <= 0.002f) return
-        val i = y * N + x
+        val i = y * lado + x
         val d = px[i]
         val dr = d shr 16 and 255; val dg = d shr 8 and 255; val db = d and 255
         val sr = cor shr 16 and 255; val sg = cor shr 8 and 255; val sb = cor and 255

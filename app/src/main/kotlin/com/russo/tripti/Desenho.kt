@@ -12,7 +12,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.util.LruCache
-import java.util.IdentityHashMap
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Cartoes
 import com.russo.tripti.core.Desenho
@@ -20,6 +19,7 @@ import com.russo.tripti.core.Fonte
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
 import com.russo.tripti.core.Montador
+import com.russo.tripti.core.Papeis
 import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Pincel
 import com.russo.tripti.core.Projeto
@@ -37,7 +37,8 @@ open class PincelAndroid(assets: AssetManager) : Pincel {
     private val forma = Paint(Paint.ANTI_ALIAS_FLAG)
     private val linha = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val papel = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val estampas = IdentityHashMap<IntArray, BitmapShader>()
+    // a chave é o próprio ladrilho: um vetor só é igual a ele mesmo
+    private val estampas = LruCache<IntArray, BitmapShader>(Papeis.GUARDADOS)
     private val caminho = Path()
     private val letra = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val fontes = Fonte.entries.associateWith { Typeface.createFromAsset(assets, "fontes/${it.arquivo}") }
@@ -64,9 +65,7 @@ open class PincelAndroid(assets: AssetManager) : Pincel {
     }
 
     override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {
-        papel.shader = estampas.getOrPut(pixels) {
-            BitmapShader(Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-        }
+        papel.shader = estampas.get(pixels) ?: BitmapShader(Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).also { estampas.put(pixels, it) }
         canvas.drawRect(0f, 0f, largura, altura, papel)
     }
 
@@ -142,7 +141,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         val ini = (recorte.left / LARGURA).coerceIn(0, b.slides - 1)
         val fim = ((recorte.right - 1) / LARGURA).coerceIn(0, b.slides - 1)
         for (s in ini..fim) {
-            val chave = ChaveFundo(b.desenho!!, b.cor, b.papel, b.slides, altura, s, lw)
+            val chave = ChaveFundo(b.desenho!!, b.tingida, b.papel, b.slides, altura, s, lw)
             val img = fundos.get(chave) ?: Bitmap.createBitmap(lw, lh, Bitmap.Config.ARGB_8888).also { bmp ->
                 val off = Canvas(bmp).apply { scale(k, k); translate(-s * LARGURA.toFloat(), 0f) }
                 pincel.canvas = off
