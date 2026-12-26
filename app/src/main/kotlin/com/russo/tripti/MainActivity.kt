@@ -600,7 +600,7 @@ class MainActivity : Activity() {
     }
 
     private fun verPrevia(v: Boolean) {
-        if (v) { passador.projeto = projeto; passador.posicao = projeto.inicio(maxOf(0, escolhido)).toFloat() }
+        if (v) { passador.projeto = projeto; passador.posicao = (slideEscolhido() ?: 0).toFloat() }
         passador.visibility = if (v) View.VISIBLE else View.GONE
         atualizar()
         if (v) tocarNaPrevia(passador.posicao.toInt()) else tocador.parar()

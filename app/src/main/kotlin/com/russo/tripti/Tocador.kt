@@ -32,6 +32,8 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
     // só na thread da tela
     private val abertos = LinkedHashMap<Long, Aberto>()
     var tocando = false; private set
+    /** Muda a cada pedido, para uma largada atrasada não valer depois de uma pausa. */
+    private var vez = 0
 
     private inner class Aberto(val id: Long, val uri: String, val w: Int, val h: Int, val lado: Float) {
         val linha = HandlerThread("video").apply { start() }
@@ -65,12 +67,17 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
     fun tocar(l: List<VideoNoSlide>) {
         manter(l)
         tocando = l.isNotEmpty()
+        val minha = ++vez; val faltam = l.map { it.id }.toMutableSet(); var partiu = false
+        fun partir(ids: List<Long>) { if (minha == vez) ids.forEach { id -> abertos[id]?.let { a -> a.fio.post { a.sessao?.partir() } } } }
+        // todos se preparam e largam juntos; quem demorar demais entra depois, sem prender os outros
+        fun armou(id: Long) { faltam -= id; if (partiu) partir(listOf(id)) else if (faltam.isEmpty()) { partiu = true; partir(l.map { it.id }) } }
+        if (l.size > 1) principal.postDelayed({ if (!partiu) { partiu = true; partir(l.map { it.id } - faltam) } }, LARGADA)
         val longo = l.maxByOrNull { it.video.trecho }
         for (v in l) {
             val a = abertos.getValue(v.id)
             // fechado, um vídeo não recebe mais pedidos: a thread dele já terminou
             a.aoRecomecar = if (v === longo && l.size > 1) l.filter { it !== v }.mapNotNull { abertos[it.id] }.let { outros -> { outros.forEach { o -> o.fio.post { o.sessao?.recomecar() } } } } else null
-            a.pedir { it.tocar(v.video, v.video.comSom) }
+            a.pedir { it.armar(v.video, v.video.comSom) { principal.post { armou(v.id) } } }
         }
         aoMudar()
     }
@@ -78,18 +85,18 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
     /** Para em um instante de um vídeo, para escolher o corte vendo a imagem. */
     fun mostrar(v: VideoNoSlide, ms: Long) {
         if (!aberto(v.id)) manter(listOf(v))
-        tocando = false
+        tocando = false; vez++
         abertos.forEach { (id, a) -> if (id != v.id) a.fio.post { a.sessao?.pausar() } }
         abertos.getValue(v.id).let { it.posicao = ms; it.pedir { s -> s.mostrar(ms) } }
         aoMudar()
     }
 
-    fun pausar() { if (!tocando) return; tocando = false; abertos.values.forEach { a -> a.fio.post { a.sessao?.pausar() } }; aoMudar() }
+    fun pausar() { if (!tocando) return; tocando = false; vez++; abertos.values.forEach { a -> a.fio.post { a.sessao?.pausar() } }; aoMudar() }
 
     /** Fecha tudo e libera a placa de vídeo. */
     fun parar() {
         if (abertos.isEmpty()) return
-        abertos.values.forEach { it.fechar() }; abertos.clear(); tocando = false
+        abertos.values.forEach { it.fechar() }; abertos.clear(); tocando = false; vez++
         aoMudar()
     }
 
@@ -127,6 +134,7 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
         private var trecho: Video? = null
         private var buscando = false
         private var depois = -1L
+        private var aoBuscar: (() -> Unit)? = null
         private var desenhou = false
         /** O fim do vídeo chega atrasado: sem isto, quem pausasse bem no fim veria ele recomeçar. */
         private var querTocar = false
@@ -136,7 +144,7 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
             player.setSurface(saida)
             player.setOnPreparedListener { pronto = true; pendente?.invoke(); pendente = null }
             player.setOnCompletionListener { if (trecho != null) { voltar(); if (querTocar) player.start() } }
-            player.setOnSeekCompleteListener { buscando = false; if (depois >= 0) { val t = depois; depois = -1; buscar(t) } }
+            player.setOnSeekCompleteListener { buscando = false; if (depois >= 0) { val t = depois; depois = -1; buscar(t) } else { aoBuscar?.invoke(); aoBuscar = null } }
             player.setOnErrorListener { _, x, y -> falhou(a, IOException("player $x, $y")); true }
             // o arquivo pode ter sido apagado: sem fechar aqui, cada tentativa deixaria a placa de vídeo e o player presos
             try { player.setDataSource(ctx, Uri.parse(a.uri)); player.prepareAsync() } catch (e: Exception) { close(); throw e }
@@ -145,16 +153,19 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
 
         private fun quandoPronto(f: () -> Unit) { if (pronto) f() else pendente = f }
 
-        fun tocar(v: Video, som: Boolean) = quandoPronto {
+        /** Vai para o começo do trecho, se não estiver no meio dele, e avisa quando dá para largar. */
+        fun armar(v: Video, som: Boolean, armou: () -> Unit) = quandoPronto {
             val mesmo = trecho?.inicio == v.inicio && player.currentPosition in v.inicio until v.fim
             trecho = v
             val volume = if (som) 1f else 0f; player.setVolume(volume, volume)
             depois = -1
             if (!mesmo) buscar(v.inicio)
-            querTocar = true; player.start()
+            if (buscando) aoBuscar = armou else armou()
         }
 
-        fun mostrar(ms: Long) = quandoPronto { trecho = null; querTocar = false; if (player.isPlaying) player.pause(); buscar(ms) }
+        fun partir() { if (trecho != null) { querTocar = true; player.start() } }
+
+        fun mostrar(ms: Long) = quandoPronto { trecho = null; querTocar = false; aoBuscar = null; if (player.isPlaying) player.pause(); buscar(ms) }
 
         /** O trecho acabou: volta ao começo dele e, se este é o mais longo do slide, leva os outros junto. */
         private fun voltar() { trecho?.let { buscar(it.inicio) }; if (querTocar) a.aoRecomecar?.invoke() }
@@ -165,7 +176,7 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
         /** Uma busca por vez: enquanto o dedo anda, só a última posição interessa. */
         private fun buscar(ms: Long) { if (buscando) depois = ms else { buscando = true; player.seekTo(ms, MediaPlayer.SEEK_CLOSEST) } }
 
-        fun pausar() = quandoPronto { querTocar = false; if (player.isPlaying) player.pause() }
+        fun pausar() = quandoPronto { querTocar = false; aoBuscar = null; if (player.isPlaying) player.pause() }
 
         private fun desenhar() {
             if (a.sessao !== this) return
@@ -189,5 +200,5 @@ class Tocador(private val ctx: Context, private val filmador: Filmador, private 
         }
     }
 
-    private companion object { const val ESPERA = 15_000L }
+    private companion object { const val ESPERA = 15_000L; const val LARGADA = 3_000L }
 }
