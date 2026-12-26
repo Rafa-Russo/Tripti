@@ -1,10 +1,15 @@
 name: Testar no emulador
 
-# Demora, então não roda a cada envio. Roda inteiro quando a main recebe uma versão nova, antes da aprovação do lançamento.
+# Demora, então não roda a cada envio. Com uma versão nova na main, o "Gerar APK" chama este arquivo inteiro antes de pedir a aprovação do lançamento.
 # Em uma branch, a mensagem do commit pede só o que interessa: [editor], [videos], [sons], [varios], [atualizar] ou [emulador] para tudo.
 on:
   push:
     branches-ignore: [capturas]
+  workflow_call:
+    inputs:
+      etapa:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       etapa:
@@ -21,13 +26,8 @@ jobs:
     outputs:
       etapas: ${{ steps.e.outputs.etapas }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
       - id: e
         env:
-          GH_TOKEN: ${{ github.token }}
           MENSAGEM: ${{ github.event.head_commit.message }}
           PEDIDO: ${{ inputs.etapa }}
         run: |
@@ -35,8 +35,6 @@ jobs:
           if [ -n "$PEDIDO" ]; then MENSAGEM="[$PEDIDO]"; fi
           for x in editor videos sons varios atualizar; do case "$MENSAGEM" in *"[$x]"*) E=$(echo "$E" | jq -c --arg x "$x" '. + [$x]');; esac; done
           case "$MENSAGEM" in *"[emulador]"*) E=$TUDO;; esac
-          V=$(sed -n 's/^versao=//p' gradle.properties)
-          if [ "$GITHUB_REF" = refs/heads/main ] && ! gh release view "v$V" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then E=$TUDO; fi
           echo "etapas=$E" | tee -a "$GITHUB_OUTPUT"
 
   emulador:

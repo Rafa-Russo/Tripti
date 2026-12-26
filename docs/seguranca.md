@@ -4,7 +4,7 @@ O código é público, então qualquer pessoa pode ler e copiar. Mudar o que est
 
 1. **Só entra quem tem acesso.** Sem ser colaborador, ninguém altera branch nenhuma.
 2. **A chave do Tripti só existe no lançamento.** Os testes das branches rodam sem nenhum segredo. Uma IA enganada não tem o que vazar daqui.
-3. **Lançar pede a sua aprovação.** Mesmo com código já na `main`, a Release espera um toque seu no GitHub.
+3. **Lançar pede a sua aprovação.** Mesmo com código já na `main`, a Release espera o teste completo passar e um toque seu no GitHub.
 4. **O app confere a assinatura.** Um APK de outra chave nunca atualiza o Tripti instalado.
 5. **Texto escondido reprova.** `tools/conferir_repositorio.py` procura caracteres invisíveis e comentários que não aparecem na página, e confere se o Gradle é o oficial, no endereço oficial.
 6. **`AGENTS.md` diz a quem obedecer.** Ajuda, mas é só um pedido: uma IA pode ser convencida a ignorar. Por isso as outras barreiras não dependem dele.
