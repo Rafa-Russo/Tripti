@@ -3,7 +3,9 @@
 ## As regras
 
 - **Um vídeo fica inteiro em um slide.** No carrossel, cada slide é um arquivo e começa a tocar sozinho. Um vídeo dividido em dois tocaria fora de sincronia.
-- **Cada slide aceita um vídeo.** Fotos podem ficar atrás, na frente e em volta.
+- **Cada slide aceita até quatro vídeos.** Fotos podem ficar atrás, na frente e em volta.
+- **O slide dura o tempo do vídeo mais longo.** Os outros recomeçam.
+- **No máximo um vídeo com som por slide**, ou nenhum. Ligar o som de um desliga o do outro, e um vídeo que chega a um slide que já tem som fica mudo.
 - **De 3 a 60 segundos.** Em um vídeo mais longo, você escolhe o trecho.
 - **O projeto guarda só o endereço do vídeo**, como faz com as fotos. Se o original for apagado, ele some do projeto.
 
@@ -14,6 +16,12 @@
 3. O que está atrás e na frente é desenhado uma vez só, como nos slides de foto, e juntado a cada quadro.
 4. O slide é gravado em H.264, com 1080 px de largura e de 12 a 25 Mbps, conforme os quadros por segundo.
 5. O som em AAC passa sem ser recomprimido. Qualquer outro vira AAC, já descontada a folga que o gravador põe no começo. Se o som do arquivo acaba antes do trecho, o vídeo sai sem som.
+
+Com mais de um vídeo no slide:
+
+- quem marca o passo é o vídeo com mais quadros por segundo, então nenhum perde quadro;
+- o som que precisa recomeçar é sempre convertido, com 5 ms de descida e subida em cada emenda, para não estalar;
+- o app tenta abrir todos no chip de vídeo. O que não couber abre no processador, que é mais lento e dá a mesma imagem. Se nem assim abrir, a exportação para com um aviso e nada é salvo.
 
 Os quadros por segundo do original são mantidos, até 60. Câmera lenta gravada a 120 ou 240 entra com 60.
 
@@ -48,6 +56,7 @@ Testado com um carrossel de foto e vídeo postado de verdade, em 25/12/2026, em 
 | Cores do vídeo | diferença de até 3 em 255 |
 | Emenda entre a foto em JPEG e a mesma foto no MP4 | diferença típica de 2 em 255 |
 | HDR de 8 bits convertido pelo app | diferença de até 2 em 255 |
+| Quatro vídeos juntos, de 24 e 30 quadros por segundo | cada quadro no instante certo, inclusive depois de recomeçar |
 | Som convertido, em 7 formatos | tom e canais certos; sincronia exata em PCM, FLAC e AAC 5.1, e até 12 ms de diferença em MP3, Opus e Vorbis |
 
 O teste automático reprova se algum desses números piorar além do limite.

@@ -1,6 +1,6 @@
 """Confere os MP4 que o app exportou no emulador contra uma conta independente, feita direto do vídeo de teste.
 
-Uso: python3 tools/conferir_video.py videos|sons pasta-das-capturas     (precisa de ffmpeg, numpy e opencv)
+Uso: python3 tools/conferir_video.py videos|sons|varios pasta-das-capturas     (precisa de ffmpeg, numpy e opencv)
 """
 import json, subprocess, sys
 from pathlib import Path
@@ -9,7 +9,7 @@ import numpy as np
 
 R = Path(__file__).parent.parent / "core/src/test/resources/videos"
 ETAPA, CAP = sys.argv[1], Path(sys.argv[2])
-assert ETAPA in ("videos", "sons")
+assert ETAPA in ("videos", "sons", "varios")
 CORES = np.array([(128, 128, 128), (224, 172, 138), (28, 44, 110), (32, 32, 36), (190, 48, 40)], float)
 falhas = []
 
@@ -165,5 +165,34 @@ def sons():
         exige(a is None and 2.5 < float(v["duration"]) < 4.3 and abs(n / 10 - float(v["duration"])) < .15, f"som curto: {p.name} com {n} quadros em {float(v['duration']):.2f} s, sem trilha de som")
 
 
-{"videos": videos, "sons": sons}[ETAPA]()
+def varios():
+    """Quatro vídeos no mesmo slide. O slide dura o mais longo, os outros recomeçam, e só o vídeo B fala."""
+    p = next((CAP / "varios-juntos").rglob("*02.mp4")); v, a = ler(p); W, H = v["width"], v["height"]
+    t = tempos(p); d = np.diff(t); fs = list(quadros(p, W, H))
+    exige((W, H) == (1080, 1440) and len(fs) == 210 and abs(d - 1 / 30).max() < .004 and abs(float(v["duration"]) - 7) < .02, f"vários: {len(fs)} quadros em {float(v['duration']):.2f} s, passo de {d.min() * 1000:.1f} a {d.max() * 1000:.1f} ms")
+    casos = {"A": ((720, 960), 30, 7, (190, 48, 40)), "B": ((960, 720), 30, 3.5, (28, 44, 110)), "C": ((720, 960), 24, 4, (224, 172, 138)), "D": ((720, 720), 30, 3, (40, 160, 60))}
+    for i, (nome, ((w, h), fps, s, cor)) in enumerate(casos.items()):
+        # duas colunas de 480 por 660, com margem de 48 e vão de 24
+        lw = min(480, 660 * w / h); e = lw / w; x = 48 + i % 2 * 504 + 240 - lw / 2; y = 48 + i // 2 * 684 + (660 - h * e) / 2
+        def lido(f):
+            return sum(int(f[int(y + 80 * e) - 3:int(y + 80 * e) + 4, int(x + (80 + b * 80) * e) - 3:int(x + (80 + b * 80) * e) + 4].mean() > 125) << b for b in range(8))
+        veio = np.array([lido(f) for f in fs]); certo = np.array([int((k / 30 % s) * fps + 1e-3) for k in range(len(fs))])
+        exige((veio == certo).all(), f"vários: {nome} com o quadro certo em {(veio == certo).sum()} de {len(fs)}, {'recomeça ' + str(int(np.ceil(7 / s)) - 1) + ' vez(es)' if s < 7 else 'sem recomeçar'}")
+        c = np.array([f[int(y + h * e * .5) - 20:int(y + h * e * .5) + 20, int(x + lw / 2) - 60:int(x + lw / 2) + 60].mean((0, 1)) for f in fs[::15]])
+        exige(abs(c - cor).max() <= 4, f"vários: cor de {nome} com diferença máxima de {abs(c - cor).max():.1f} em 255")
+        fora = fs[100][max(0, int(y) - 12):int(y) - 4, int(x) + 5:int(x + lw) - 5]
+        exige(fora.min() > 245, f"vários: {nome} não passa do lugar dele")
+    exige(a is not None, "vários: tem som")
+    if a:
+        s = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-ac", "1", "-ar", "48000", "-f", "f32le", "-"], capture_output=True).stdout, np.float32); n = 480
+        def nivel(f):  # quanto há de cada tom, a cada 10 ms
+            k = len(s) // n; z = s[:k * n].reshape(k, n) * np.exp(-2j * np.pi * f * np.arange(k * n).reshape(k, n) / 48000); return 2 * abs(z.mean(1))
+        b = nivel(800); toca = b > .2; m = (np.arange(len(b)) + .5) / 100; certo = (m % 3.5) % 1 < .25
+        borda = np.minimum((m % 3.5) % 1, abs((m % 3.5) % 1 - .25)) < .03
+        exige((toca == certo)[~borda].all() and abs(len(s) / 48000 - 7) < .06, f"vários: a fala de B no tempo certo em {(toca == certo)[~borda].mean() * 100:.1f}% dos pontos, {len(s) / 48000:.2f} s")
+        exige(max(nivel(500)[toca & ~borda].max(), nivel(1100)[toca & ~borda].max(), nivel(500)[~toca & ~borda].max(), nivel(1100)[~toca & ~borda].max()) < .02, "vários: os outros vídeos ficaram mudos")
+        silencio = ~certo & ~borda; exige(np.abs(s[:len(b) * n]).reshape(-1, n).max(1)[silencio].max() < .02, "vários: sem estalo quando o som recomeça")
+
+
+{"videos": videos, "sons": sons, "varios": varios}[ETAPA]()
 sys.exit(f"{len(falhas)} falha(s)" if falhas else 0)

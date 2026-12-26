@@ -28,8 +28,9 @@ object Exportador {
     const val PASTA = "Tripti"
 
     /** Devolve os endereços na ordem dos slides. Se algo falhar, apaga o que já tinha salvo. */
-    fun exportar(ctx: Context, fotos: Fotos, filmador: Filmador, p: Projeto, cancelado: () -> Boolean, progresso: (slide: Int, de: Int, parte: Float?) -> Unit): List<Uri> {
+    fun exportar(ctx: Context, fotos: Fotos, filmador: Filmador, projeto: Projeto, cancelado: () -> Boolean, progresso: (slide: Int, de: Int, parte: Float?) -> Unit): List<Uri> {
         val cr = ctx.contentResolver
+        val p = projeto.umSom()
         val altura = p.formato.altura
         val total = p.slides
         val nome = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
@@ -49,14 +50,14 @@ object Exportador {
                 abertas.keys.filter { it !in precisa }.forEach { abertas.remove(it)?.close() }
                 val abrir = { u: String -> abertas.getOrPut(u) { fotos.original(u) }.let { Montador.Aberta(it.fonte, it.orientacao) } }
                 if (comVideo) {
-                    val fundo = tela.bitmap; val frente = Bitmap.createBitmap(LARGURA, altura, Bitmap.Config.ARGB_8888)
+                    // a folha de sempre recebe o que fica atrás; cada vídeo abre uma nova para o que vem na frente dele
+                    val folhas = arrayListOf(tela.bitmap); val lugares = ArrayList<Montador.Lugar>()
                     try {
-                        var lugar: Montador.Lugar? = null
-                        Montador.slide(p, n, abrir, tela, tela::origem) { if (lugar != null) throw IOException("O slide ${n + 1} tem dois vídeos"); lugar = it; tela.trocar(frente) }
+                        Montador.slide(p, n, abrir, tela, tela::origem) { lugares += it; folhas += Bitmap.createBitmap(LARGURA, altura, Bitmap.Config.ARGB_8888); tela.trocar(folhas.last()) }
                         gravarVideo(cr, "tripti-$nome-%02d.mp4".format(Locale.US, n + 1), agora - n * 1000L, { salvos[n] = it }) { fd ->
-                            filmador.gravar(lugar!!, fundo, frente, altura, fd, { progresso(total - n, total, it) }, cancelado)
+                            filmador.gravar(lugares, folhas, altura, fd, { progresso(total - n, total, it) }, cancelado)
                         }
-                    } finally { tela.trocar(fundo); frente.recycle() }
+                    } finally { tela.trocar(folhas[0]); folhas.drop(1).forEach { it.recycle() } }
                     continue
                 }
                 Montador.slide(p, n, abrir, tela, tela::origem)

@@ -17,19 +17,37 @@ object Filme {
         return "${s / 60}:${"%02d".format(s % 60)}" + if (decimo) ",${d % 10}" else ""
     }
 
-    /** Escolhe os quadros que entram: do trecho pedido e no máximo 60 por segundo, para câmera lenta gravada a 120 ou 240. */
+    /** Um slide com vários vídeos dura o que dura o mais longo. Os outros recomeçam. */
+    fun duracao(videos: List<Video>) = videos.maxOf { it.trecho }
+
+    /**
+     * Qual vídeo dita os quadros do slide: o de mais quadros por segundo, e entre iguais o mais longo. Assim nenhum
+     * perde quadro, e o que marca o passo sai com o ritmo original.
+     */
+    fun guia(fps: List<Double>, videos: List<Video>) = videos.indices.maxWith(compareBy<Int>({ Math.round(fps[it]) }, { videos[it].trecho }, { -it }))
+
+    /**
+     * Escolhe os quadros que entram: do trecho pedido e no máximo 60 por segundo, para câmera lenta gravada a 120 ou 240.
+     * Depois de [recomecar], os instantes continuam de onde a volta anterior terminou.
+     */
     class Ritmo(private val inicioUs: Long, private val fimUs: Long) {
         private var ultimo = -1L
+        private var volta = 0
         /** Instante do primeiro quadro aceito no original. O som começa junto com ele. */
         var base = -1L; private set
         /** Instante do quadro no arquivo novo, ou -1 para pular. */
         fun aceitar(us: Long): Long {
             if (us < inicioUs || us >= fimUs) return -1
-            if (ultimo >= 0 && us - ultimo < 15_000) return -1
+            val t = us - (if (base < 0) us else base) + inicioDaVolta()
+            if (ultimo >= 0 && t - ultimo < 15_000) return -1
             if (base < 0) base = us
-            ultimo = us
-            return us - base
+            ultimo = t
+            return t
         }
         fun acabou(us: Long) = us >= fimUs
+        fun recomecar() { volta++ }
+        fun inicioDaVolta(qual: Int = volta) = qual * (fimUs - inicioUs)
+        /** A próxima volta ainda teria o que mostrar em um slide desta duração? */
+        fun precisaRecomecar(totalUs: Long) = inicioDaVolta(volta + 1) < totalUs
     }
 }

@@ -1,7 +1,7 @@
 """Abre o APK em um Android emulado, monta um carrossel tocando na tela e guarda capturas e slides exportados.
 
 Uso:
-  python3 tools/teste_no_emulador.py editor|videos|sons app.apk pasta-de-saida
+  python3 tools/teste_no_emulador.py editor|videos|sons|varios app.apk pasta-de-saida
   python3 tools/teste_no_emulador.py --atualizar velho-outra-chave.apk publicada-antiga.apk ultima-recompilada.apk atual.apk pasta-de-saida
 """
 import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
@@ -392,6 +392,35 @@ def cor(x, y):
     return tuple(b[i:i + 3])
 
 
+def varios():
+    """Quatro vídeos no mesmo slide: entram arrumados, tocam juntos, um só com som, e saem em um arquivo. O conteúdo é conferido por conferir_video.py."""
+    for v in ("vario_d", "vario_c", "vario_b", "vario_a"):  # o último enviado aparece primeiro
+        por_na_galeria(VIDEOS / f"{v}.mp4", f"/sdcard/Movies/{v}.mp4")
+    tocar("^Novo$"); tocar("^Slide vazio"); esperar("^Slide vazio 1, 3 slides$")
+    tocar("^Adicionar$"); tocar("^Foto ou vídeo por cima"); escolher_videos(4); esperar("^Aba Vídeo$"); time.sleep(4); captura("w1-quatro")
+    # centro de cada um na tela, com a mesa parada no último vídeo; posições vistas nas capturas
+    lugares = {"A": (207, 744), "B": (540, 744), "C": (207, 1196), "D": (540, 1196)}
+    def ir(n):
+        adb("shell", "input", "tap", *map(str, lugares[n])); time.sleep(3)
+    assert achar("^Som desligado$") is not None, "o último vídeo entrou com som junto do primeiro"
+    ir("B"); tocar("^Som desligado$"); esperar("^Som ligado$"); captura("w2-som-no-b")
+    ir("A"); assert achar("^Som desligado$") is not None, "dois vídeos ficaram com som"
+    def mexe():
+        """Quais vídeos mudaram de quadro em um segundo."""
+        a = mesa(); time.sleep(1); b = mesa()
+        def pedaco(m, x, y):
+            return b"".join(m[((y - 300 + k) * 1080 + x - 60) * 4:((y - 300 + k) * 1080 + x + 60) * 4] for k in range(-140, 140, 4))
+        return "".join(n for n, (x, y) in lugares.items() if pedaco(a, x, y) != pedaco(b, x, y))
+    tocar("^Tocar$"); time.sleep(4); captura("w3-tocando"); m = mexe(); assert m == "ABCD", f"só tocaram {m or 'nenhum'}"
+    time.sleep(6); m = mexe(); assert m == "ABCD", f"depois de recomeçar, só tocam {m or 'nenhum'}"
+    tocar("^Pausar$"); time.sleep(2); m = mexe(); assert m == "", f"não pausou {m}"
+    tocar("^Prévia$"); time.sleep(4); captura("w4-previa"); antes = mesa(); time.sleep(1); assert mesa() != antes, "a prévia não tocou"
+    tocar("^Voltar a editar$"); time.sleep(2)
+    assert exportar_slides(3, "varios-juntos") == ["01.jpg", "02.mp4", "03.jpg"]
+    tocar("^Voltar aos projetos$"); tocar("^Abrir Post de"); time.sleep(4); captura("w5-reaberto"); tocar("^Voltar aos projetos$")
+    print("vários vídeos: ok")
+
+
 def mesa():
     return adb("exec-out", "screencap", bruto=True)[16 + 1080 * 4 * 300:16 + 1080 * 4 * 1600]
 
@@ -477,7 +506,7 @@ def conferir_se_fechou():
 
 
 def main():
-    etapa = sys.argv[1]; assert etapa in ("editor", "videos", "sons"), f"etapa desconhecida: {etapa}"
+    etapa = sys.argv[1]; assert etapa in ("editor", "videos", "sons", "varios"), f"etapa desconhecida: {etapa}"
     adb("install", "-r", sys.argv[2])
     fotos_na_galeria()
     adb("logcat", "-c")
@@ -488,7 +517,7 @@ def main():
     if etapa != "editor":
         tocar("^Começar com slides vazios$"); tocar("^Voltar aos projetos$")
         try:
-            {"videos": videos, "sons": sons}[etapa]()
+            {"videos": videos, "sons": sons, "varios": varios}[etapa]()
         finally:
             conferir_se_fechou()
         print("tudo certo"); return

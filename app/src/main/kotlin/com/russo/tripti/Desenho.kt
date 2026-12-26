@@ -81,7 +81,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         Cartoes.fundo(pincel, b, altura)
         if (b.liso) { c.restore(); return }
         val q = Layout.quadro(b, altura)
-        foto(c, b.uri, b.video, Layout.recorte(b, altura), b.fotoW, b.fotoH, q, leve, escala, comSelo)
+        foto(c, b.id, b.uri, b.video, Layout.recorte(b, altura), b.fotoW, b.fotoH, q, leve, escala, comSelo)
         Cartoes.frente(pincel, b, altura)
         c.restore()
     }
@@ -105,12 +105,12 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
             val q = Layout.quadro(p, s); val m = Layout.borda(s)
             if (x + (q.x + q.w + m) * escala < 0 || x + (q.x - m) * escala > largura) continue
             Cartoes.borda(pincel, s, q)
-            foto(c, s.uri, s.video, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve, escala)
+            foto(c, s.id, s.uri, s.video, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve, escala)
         }
         c.restore()
     }
 
-    fun tocando(uri: String) = tocador.tocando && tocador.aberto(uri)
+    fun tocando(id: Long) = tocador.tocando && tocador.aberto(id)
 
     private fun raioDoSelo(q: Ret, escala: Float) = minOf(13 * dp / escala, minOf(q.w, q.h) * 0.2f)
 
@@ -133,10 +133,10 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         c.drawPath(triangulo, tinta)
     }
 
-    private fun foto(c: Canvas, arquivo: String, video: Video?, r: Recorte, fotoW: Int, fotoH: Int, q: Ret, leve: Boolean, escala: Float, comSelo: Boolean = true) {
+    private fun foto(c: Canvas, id: Long, arquivo: String, video: Video?, r: Recorte, fotoW: Int, fotoH: Int, q: Ret, leve: Boolean, escala: Float, comSelo: Boolean = true) {
         val uri = Fotos.capa(arquivo, video)
         if (uri.startsWith(Exemplo.PREFIXO)) { exemplo.desenhar(c, uri, q); return }
-        val vivo = if (video != null && !leve) tocador.quadroDe(arquivo) else null
+        val vivo = if (video != null && !leve) tocador.quadroDe(id) else null
         val previa = vivo ?: (if (leve) null else fotos.previa(uri)) ?: fotos.miniatura(uri)
         if (previa != null) {
             val kx = previa.width.toDouble() / fotoW
@@ -144,7 +144,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
             origem.set((r.x * kx).toInt(), (r.y * ky).toInt(), Math.ceil((r.x + r.w) * kx).toInt(), Math.ceil((r.y + r.h) * ky).toInt())
             destino.set(q.x.toFloat(), q.y.toFloat(), (q.x + q.w).toFloat(), (q.y + q.h).toFloat())
             c.drawBitmap(previa, origem, destino, filtro)
-            val toca = !leve && tocando(arquivo)
+            val toca = !leve && tocando(id)
             if (video != null && comSelo && (!toca || mostraPausa)) selo(c, q, escala, toca)
         } else {
             pincel.retangulo(q.x.toFloat(), q.y.toFloat(), q.w.toFloat(), q.h.toFloat(), 0xFF4A4A4A.toInt())

@@ -291,6 +291,78 @@ fun main() {
         "ok"
     }
 
+    teste("no máximo um som por slide") {
+        val rnd = Random(8); val b = listOf(Bloco.liso(1, 2), Bloco(2, "v", 1080, 1920, video = Video(9_000)), Bloco(3, "a", 3000, 1200, 2))
+        repeat(4000) {
+            var p = Projeto(blocos = b)
+            p = p.copy(soltas = List(rnd.nextInt(8)) { k ->
+                p.posicionar(Solta(10L + k, "s", 800, 600, 1, 0.0, 0.0, 400.0, video = if (rnd.nextInt(5) == 0) null else Video(9_000, som = rnd.nextBoolean(), temSom = rnd.nextInt(4) > 0)), rnd.nextDouble(0.0, 5400.0), 700.0) })
+            exige(p.videosPorSlide().sum() == 1 + p.soltas.count { it.video != null }) { "contagem" }
+            val todos = (0 until p.slides).flatMap { p.videosDe(it) }; val quer = todos.randomOrNull(rnd)?.id
+            for (preferido in listOf(null, quer)) {
+                val q = p.umSom(preferido)
+                for (n in 0 until p.slides) {
+                    val antes = p.videosDe(n).filter { it.video.comSom }; val depois = q.videosDe(n).filter { it.video.comSom }
+                    exige(depois.size == minOf(1, antes.size)) { "slide $n ficou com ${depois.size} sons" }
+                    if (antes.isNotEmpty()) exige(depois[0].id == (antes.firstOrNull { it.id == preferido } ?: antes[0]).id) { "ficou o som errado" }
+                }
+                exige(q.umSom() == q && q.soltas.map { it.copy(video = null) } == p.soltas.map { it.copy(video = null) }) { "mudou mais que o som" }
+            }
+        }
+        "4 mil slides"
+    }
+
+    teste("vídeos escolhidos juntos entram arrumados") {
+        val rnd = Random(6)
+        for (h in Formato.entries.map { it.altura }) for (n in 1..Video.POR_SLIDE) repeat(300) {
+            val f = List(n) { listOf(9 / 16.0, 3 / 4.0, 1.0, 16 / 9.0, 2.4).random(rnd) }; val g = Layout.grade(f, h)
+            exige(g.size == n && g.all { it.x >= 0 && it.y >= 0 && it.x + it.w <= LARGURA && it.y + it.h <= h && it.w >= 280 }) { "fora do slide: $g" }
+            for (i in g.indices) { exige(abs(g[i].w.toDouble() / g[i].h / f[i] - 1) < .01) { "esticou" }
+                for (j in 0 until i) exige(g[i].x >= g[j].x + g[j].w || g[j].x >= g[i].x + g[i].w || g[i].y >= g[j].y + g[j].h || g[j].y >= g[i].y + g[i].h) { "um cobre o outro: $g" } }
+        }
+        "2,4 mil slides"
+    }
+
+    teste("vídeos juntos: o mais curto recomeça e nenhum quadro some") {
+        // cada vídeo é uma lista de instantes no arquivo; a conta é a mesma da exportação
+        class Fita(val v: Video, val fps: Double) {
+            val r = Filme.Ritmo(v.inicio * 1000, v.fim * 1000); var n = 0; var prox = -1L; var voltas = 0
+            fun buscar(total: Long) { while (true) { val us = (n++ * 1e6 / fps).toLong()
+                if (r.acabou(us)) { if (!r.precisaRecomecar(total)) { prox = Long.MAX_VALUE; return }; r.recomecar(); voltas++; n = 0; continue }
+                val t = r.aceitar(us); if (t >= 0) { prox = t; return } } }
+        }
+        fun juntar(l: List<Fita>): Pair<List<Long>, List<List<Long>>> {
+            val total = Filme.duracao(l.map { it.v }) * 1000; l.forEach { it.buscar(total) }
+            val g = l[Filme.guia(l.map { it.fps }, l.map { it.v })]; val saem = ArrayList<Long>(); val mostrados = l.map { ArrayList<Long>() }
+            while (g.prox < total) { val t = g.prox; l.forEachIndexed { i, f -> while (f.prox <= t + 4000) { mostrados[i] += f.prox; f.buscar(total) } }; saem += t }
+            return saem to mostrados
+        }
+        val a = Fita(Video(20_000, 1_000, 9_000), 30.0); val b = Fita(Video(20_000, 2_000, 5_000), 30.0)
+        val (saem, m) = juntar(listOf(a, b))
+        exige(saem.size == 240 && saem.zipWithNext().all { (x, y) -> y - x in 33_000..33_700 }) { "${saem.size} quadros" }
+        exige(m[0].size == 240 && m[1].size == 240 && b.voltas == 2) { "quadros ${m.map { it.size }}, ${b.voltas} voltas" }
+        // o de 60 marca o passo mesmo sendo o mais curto, e o de 24 aparece inteiro
+        val c = Fita(Video(10_000, 0, 3_000), 60.0); val d = Fita(Video(10_000, 0, 10_000), 24.0); val (s2, m2) = juntar(listOf(d, c))
+        exige(s2.size == 600 && m2[0].size == 240 && s2.last() < 10_000_000 && s2.zipWithNext().all { (x, y) -> y - x in 15_000..18_500 }) { "${s2.size} e ${m2[0].size}" }
+        // câmera lenta de 240 continua com 60 depois de recomeçar
+        val (s3, _) = juntar(listOf(Fita(Video(3_000), 240.0), Fita(Video(7_000), 30.0)))
+        exige(s3.size in 415..421 && s3.zipWithNext().all { (x, y) -> y - x >= 15_000 }) { "240: ${s3.size}" }
+        "ok"
+    }
+
+    teste("som que se repete não estala nem sai do tempo") {
+        val taxa = 48_000; val volta = taxa * 3; val total = taxa * 8
+        val x = ShortArray(volta * 2) { (12_000 * sin(2 * Math.PI * (if (it % 2 == 0) 437.0 else 655.0) * (it / 2) / taxa)).toInt().toShort() }
+        val o = Som.repetir(x, 2, volta, total, taxa)
+        exige(o.size == total * 2) { "tamanho" }
+        val salto = (0 until x.size - 2).maxOf { abs(x[it + 2] - x[it]) }
+        exige((0 until o.size - 2).maxOf { abs(o[it + 2] - o[it]) } <= salto * 1.05) { "estalo na emenda" }
+        exige(o.copyOf(taxa * 2).contentEquals(x.copyOf(taxa * 2)) && (taxa..taxa * 2).all { o[(volta + it) * 2] == x[it * 2] && o[(volta * 2 + it / 2 + taxa / 2) * 2] == x[(it / 2 + taxa / 2) * 2] }) { "fora do tempo" }
+        val curto = Som.repetir(ShortArray(taxa) { 9_000 }, 1, volta, total, taxa)
+        exige(curto[taxa / 2] == 9_000.toShort() && curto[taxa * 2] == 0.toShort() && curto[volta + taxa / 2] == 9_000.toShort()) { "som mais curto que a imagem" }
+        "ok"
+    }
+
     teste("trecho do vídeo respeita 3 s, 60 s e o arquivo") {
         val rnd = Random(4)
         repeat(20000) {
