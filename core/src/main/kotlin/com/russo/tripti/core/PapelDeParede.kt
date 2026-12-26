@@ -139,14 +139,12 @@ internal object PapelDeParede {
         return lista
     }
 
-    fun passeio(p: Pincel, b: Bloco, altura: Int) {
-        val cor = Cores.misturar(b.fundo, b.tinta, 0.25)
-        val suave = Cores.misturar(b.fundo, b.tinta, 0.20)
+    fun passeio(p: Pincel, slides: Int, altura: Int) {
         val s = altura / Formato.F34.altura.toFloat()
-        val wTotal = b.slides * LARGURA.toFloat()
+        val wTotal = slides * LARGURA.toFloat()
         val hTotal = altura.toFloat()
-        val caneta = Lapis(p, cor, 2.35f * s, s)
-        val fino = Lapis(p, suave, 1.75f * s, s)
+        val caneta = Lapis(p, 0, 2.35f * s, s)
+        val fino = Lapis(p, 1, 1.75f * s, s)
         val tw = TILE * s
         val margem = 72f * s
         val maxTx = (wTotal / tw).toInt() + 1
@@ -176,12 +174,12 @@ internal object PapelDeParede {
      * dezenas de curvas de nível (finas, mestras e tracejadas em destaque) que NUNCA se cruzam,
      * com cruzinhas `+` exatamente nos cumes detectados no relevo e atravessando todos os cortes sem emenda.
      */
-    fun mapa(p: Pincel, b: Bloco, altura: Int) {
-        val curvaFina = Cores.misturar(b.fundo, b.tinta, 0.16)
-        val curvaMestra = Cores.misturar(b.fundo, b.tinta, 0.25)
-        val destaque = Cores.misturar(b.fundo, b.tinta, 0.42)
+    fun mapa(p: Pincel, slides: Int, altura: Int) {
+        val curvaFina = 0
+        val curvaMestra = 1
+        val destaque = 2
         val s = altura / Formato.F34.altura.toFloat()
-        val ciclos = (b.slides + 2) / 3
+        val ciclos = (slides + 2) / 3
 
         val cols = 216
         val rows = 96

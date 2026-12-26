@@ -549,6 +549,62 @@ fun main() {
         "${Papel.entries.count { it.textura }} papéis, 3:4 e 4:5, diferença máxima $mx"
     }
 
+    teste("traços do fundo são calculados uma vez por desenho, formato e slides") {
+        class Contador : Pincel {
+            var tracos = 0; var cor = 0; var primeiro: FloatArray? = null
+            override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) {}
+            override fun traco(xy: FloatArray, espessura: Float, cor: Int, fechado: Boolean) {
+                if (tracos == 0) { this.cor = cor; primeiro = xy }
+                tracos++
+            }
+            override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {}
+            override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) {}
+            override fun largura(s: String, fonte: Fonte, tamanho: Float) = 0f
+        }
+        Doodles.limparCache()
+        var mapa1Ms = 0L; var mapa2Ms = 0L
+        for (desenho in Desenho.entries) {
+            val b = Bloco.liso(1, 3, Papel.BRANCO, desenho)
+            val c1 = Contador()
+            val antes = Doodles.calculos
+            val t0 = System.nanoTime()
+            Cartoes.fundo(c1, b, Formato.F34.altura)
+            val t1 = System.nanoTime()
+            exige(Doodles.calculos == antes + 1) { "$desenho não contabilizou o 1º cálculo" }
+            exige(c1.tracos > 0) { "$desenho sem traços" }
+
+            // segundo desenho idêntico não recalcula nada e devolve exatamente os mesmos traços
+            val c2 = Contador()
+            val t2 = System.nanoTime()
+            Cartoes.fundo(c2, b, Formato.F34.altura)
+            val t3 = System.nanoTime()
+            exige(Doodles.calculos == antes + 1) { "$desenho recalculou no 2º desenho" }
+            exige(c2.tracos == c1.tracos && c2.primeiro === c1.primeiro) { "$desenho mudou os traços no 2º desenho" }
+            if (desenho == Desenho.MAPA) { mapa1Ms = (t1 - t0) / 1_000_000; mapa2Ms = (t3 - t2) / 1_000_000 }
+
+            // mudar papel ou cor reaproveita os mesmos traços sem recalcular, só trocando a cor
+            val cPapel = Contador()
+            Cartoes.fundo(cPapel, b.copy(papel = Papel.KRAFT), Formato.F34.altura)
+            exige(Doodles.calculos == antes + 1 && cPapel.tracos == c1.tracos) { "$desenho recalculou ao trocar o papel" }
+            val cCor = Contador()
+            Cartoes.fundo(cCor, b.copy(cor = 0xFF1F2430.toInt()), Formato.F34.altura)
+            exige(Doodles.calculos == antes + 1 && cCor.tracos == c1.tracos && cCor.cor != c1.cor) { "$desenho recalculou ou não trocou cor" }
+
+            // formato diferente e número de slides diferente calculam uma vez cada e depois reaproveitam
+            Cartoes.fundo(Contador(), b, Formato.F45.altura)
+            exige(Doodles.calculos == antes + 2) { "$desenho não calculou para 4:5" }
+            Cartoes.fundo(Contador(), b, Formato.F45.altura)
+            exige(Doodles.calculos == antes + 2) { "$desenho recalculou em 4:5" }
+
+            val b1 = b.copy(slides = 1)
+            Cartoes.fundo(Contador(), b1, Formato.F34.altura)
+            exige(Doodles.calculos == antes + 3) { "$desenho não calculou para 1 slide" }
+            Cartoes.fundo(Contador(), b1, Formato.F34.altura)
+            exige(Doodles.calculos == antes + 3) { "$desenho recalculou para 1 slide" }
+        }
+        "4 desenhos sem recálculo no 2º desenho; mapa 1º ${mapa1Ms} ms, 2º ${mapa2Ms} ms"
+    }
+
     teste("tempo de um slide a partir de 24 MP") {
         val g = FonteMemoria(IntArray(6000 * 4000) { it * 31 or (255 shl 24) }, 6000, 4000)
         val b = Bloco(1, "f", 6000, 4000); repeat(2) { Montador.slide(b, 0, 1440, g, 1, TelaJava(1440, 0)) }

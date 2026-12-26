@@ -10,24 +10,58 @@ import kotlin.math.sin
  * Tudo é desenhado em coordenadas do bloco inteiro, então a emenda entre slides encaixa sem quebra.
  */
 object Doodles {
-    fun desenhar(p: Pincel, qual: Desenho, b: Bloco, altura: Int) {
-        when (qual) {
-            Desenho.PASSEIO -> PapelDeParede.passeio(p, b, altura)
-            Desenho.MAPA -> PapelDeParede.mapa(p, b, altura)
-            Desenho.CADERNO -> caderno(p, b, altura)
-            Desenho.SIMPLES -> simples(p, b, altura)
+    private data class Chave(val qual: Desenho, val altura: Int, val slides: Int)
+    private class Traco(val xy: FloatArray, val espessura: Float, val tom: Int, val fechado: Boolean)
+    private class Quadro(val x: Float, val y: Float, val w: Float, val h: Float, val tom: Int)
+    private class Cena(val tracos: List<Traco>, val quadros: List<Quadro>, val tons: DoubleArray)
+
+    private class Gravador : Pincel {
+        val tracos = ArrayList<Traco>()
+        val quadros = ArrayList<Quadro>()
+        override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) { quadros += Quadro(x, y, w, h, cor) }
+        override fun traco(xy: FloatArray, espessura: Float, cor: Int, fechado: Boolean) { tracos += Traco(xy, espessura, cor, fechado) }
+        override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {}
+        override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) {}
+        override fun largura(s: String, fonte: Fonte, tamanho: Float) = 0f
+    }
+
+    private const val MAX_CACHE = 12
+    private val cache = object : LinkedHashMap<Chave, Cena>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Chave, Cena>) = size > MAX_CACHE
+    }
+    /** Quantas vezes os traços precisaram ser calculados (usado em teste para provar o cache). */
+    internal var calculos = 0; private set
+
+    internal fun limparCache() = synchronized(cache) { cache.clear(); calculos = 0 }
+
+    private fun cena(qual: Desenho, slides: Int, altura: Int): Cena = synchronized(cache) {
+        val chave = Chave(qual, altura, slides)
+        cache[chave]?.let { return it }
+        val g = Gravador()
+        val tons = when (qual) {
+            Desenho.PASSEIO -> { PapelDeParede.passeio(g, slides, altura); doubleArrayOf(0.25, 0.20) }
+            Desenho.MAPA -> { PapelDeParede.mapa(g, slides, altura); doubleArrayOf(0.16, 0.25, 0.42) }
+            Desenho.CADERNO -> { caderno(g, slides, altura); doubleArrayOf(0.36, 0.25) }
+            Desenho.SIMPLES -> { simples(g, slides, altura); doubleArrayOf(0.30, 0.23) }
         }
+        calculos++
+        Cena(g.tracos, g.quadros, tons).also { cache[chave] = it }
+    }
+
+    fun desenhar(p: Pincel, qual: Desenho, b: Bloco, altura: Int) {
+        val c = cena(qual, b.slides, altura)
+        val cores = IntArray(c.tons.size) { Cores.misturar(b.fundo, b.tinta, c.tons[it]) }
+        for (t in c.tracos) p.traco(t.xy, t.espessura, cores[t.tom], t.fechado)
+        for (q in c.quadros) p.retangulo(q.x, q.y, q.w, q.h, cores[q.tom])
     }
 
     /** Versão de caderno de viagem: ilustrações maiores e com hachuras nos espaços livres. */
-    private fun caderno(p: Pincel, b: Bloco, altura: Int) {
-        val cor = Cores.misturar(b.fundo, b.tinta, 0.36)
-        val detalhe = Cores.misturar(b.fundo, b.tinta, 0.25)
+    private fun caderno(p: Pincel, slides: Int, altura: Int) {
         val s = altura / Formato.F34.altura.toFloat()
-        val caneta = Lapis(p, cor, 4.1f * s, s)
-        val fino = Lapis(p, detalhe, 2.5f * s, s)
-        val rastro = Lapis(p, detalhe, 3.1f * s, s)
-        val ciclos = (b.slides + 2) / 3
+        val caneta = Lapis(p, 0, 4.1f * s, s)
+        val fino = Lapis(p, 1, 2.5f * s, s)
+        val rastro = Lapis(p, 1, 3.1f * s, s)
+        val ciclos = (slides + 2) / 3
         for (c in 0 until ciclos) {
             val ox = c * 3f * LARGURA
             fun px(u: Float) = ox + u * LARGURA
@@ -96,13 +130,11 @@ object Doodles {
     }
 
     /** Versão minimalista: traços simples e bem discretos. */
-    private fun simples(p: Pincel, b: Bloco, altura: Int) {
-        val cor = Cores.misturar(b.fundo, b.tinta, 0.30)
-        val suave = Cores.misturar(b.fundo, b.tinta, 0.23)
+    private fun simples(p: Pincel, slides: Int, altura: Int) {
         val s = altura / Formato.F34.altura.toFloat()
-        val lapis = Lapis(p, cor, 3.6f * s, s)
-        val rastro = Lapis(p, suave, 2.9f * s, s)
-        val ciclos = (b.slides + 2) / 3
+        val lapis = Lapis(p, 0, 3.6f * s, s)
+        val rastro = Lapis(p, 1, 2.9f * s, s)
+        val ciclos = (slides + 2) / 3
         for (c in 0 until ciclos) {
             val ox = c * 3f * LARGURA
             fun px(u: Float) = ox + u * LARGURA
