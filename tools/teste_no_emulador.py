@@ -166,7 +166,8 @@ def fila():
     adb("shell", "input", "draganddrop", *map(str, (*a, b[0] + 30, b[1], 1800))); time.sleep(2)
     captura("f1-ordem")
     assert achar("^Foto 3, 3 slides$") is not None, "arrastar não levou a primeira foto para o fim"
-    tocar("^Desfazer$"); esperar("^Foto 1, 3 slides$")
+    tocar("^Desfazer$"); esperar("^Foto 1, 3 slides$"); captura("f1b-desfez")
+    tocar("^Refazer$"); esperar("^Foto 3, 3 slides$"); tocar("^Desfazer$"); esperar("^Foto 1, 3 slides$")
     tocar("^Foto 2,"); esperar("^Apagar Foto 2$"); captura("f2-lixeira")
     tocar("^Apagar Foto 2$"); esperar("^Apagar esta foto\\?$"); captura("f3-pergunta"); tocar("(?i)^cancelar$")
     assert quantas_fotos() == 3, "cancelar apagou"

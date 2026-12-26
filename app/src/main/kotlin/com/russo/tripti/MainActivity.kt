@@ -71,6 +71,8 @@ class MainActivity : Activity() {
     /** Modelo recém-aberto, do jeito que veio. Se a pessoa sair sem mudar nada, não vira projeto. */
     private var intacto: Projeto? = null
     private val desfazer = ArrayDeque<Projeto>()
+    /** O que o Desfazer tirou, do mais antigo para o mais novo. Some na primeira mudança nova. */
+    private val refazer = ArrayDeque<Projeto>()
     private var antesDoGesto: Projeto? = null
     private var ocupado = false
     private var proximoId = 1L
@@ -135,7 +137,7 @@ class MainActivity : Activity() {
         proximoId = ((projeto.blocos.map { it.id } + projeto.soltas.map { it.id }).maxOrNull() ?: 0) + 1
         solta = null; intacto = null
         escolhido = if (projeto.blocos.isEmpty()) -1 else 0
-        desfazer.clear(); antesDoGesto = null
+        desfazer.clear(); refazer.clear(); antesDoGesto = null
         passador.visibility = View.GONE
         inicio.visibility = View.GONE; configuracoes.visibility = View.GONE; galeria.visibility = View.GONE; editor.visibility = View.VISIBLE
         mesa.mostrar(Projeto(), -1) // esquece a rolagem do projeto anterior
@@ -156,7 +158,7 @@ class MainActivity : Activity() {
         if (soOlhou) aberto?.let { projetos.apagar(it.id); aberto = null }
         if (!guardar()) { avisar("Não consegui salvar o projeto. Libere espaço no celular e tente de novo."); return }
         tocador.parar()
-        aberto = null; projeto = Projeto(); escolhido = -1; desfazer.clear()
+        aberto = null; projeto = Projeto(); escolhido = -1; desfazer.clear(); refazer.clear()
         editor.visibility = View.GONE; inicio.visibility = View.VISIBLE
         inicio.mostrar(projetos.listar())
         if (soOlhou) galeria.visibility = View.VISIBLE
@@ -376,7 +378,7 @@ class MainActivity : Activity() {
     private fun mudar(novo: Projeto, i: Int = escolhido, comSom: Long? = null) {
         val p = novo.umSom(comSom)
         if (p !== novo) avisar(if (comSom != null) "O som do outro vídeo deste slide foi desligado." else "Este slide já tem um vídeo com som, então o outro ficou mudo.")
-        if (p != projeto) { desfazer.addLast(projeto); if (desfazer.size > 40) desfazer.removeFirst() }
+        if (p != projeto) lembrar(projeto)
         projeto = p; escolhido = i.coerceIn(-1, p.blocos.lastIndex)
         atualizar()
     }
@@ -409,7 +411,7 @@ class MainActivity : Activity() {
         projeto = p.umSom()
         if (projeto !== p) avisar("Este slide já tem um vídeo com som, então este ficou mudo.")
         if (!mesa.dentroDoQuadro) aprendeu(if (solta != null) DICA_SOLTA else DICA_FOTO)
-        desfazer.addLast(antes); if (desfazer.size > 40) desfazer.removeFirst()
+        lembrar(antes)
         atualizar()
     }
 
@@ -491,8 +493,17 @@ class MainActivity : Activity() {
         d.show(); campo.requestFocus()
     }
 
-    private fun voltarAtras() {
-        val p = desfazer.removeLastOrNull() ?: return
+    /** Guarda um passo para o Desfazer. O que tinha sido desfeito não encaixa mais depois de uma mudança nova. */
+    private fun lembrar(antes: Projeto) { desfazer.addLast(antes); if (desfazer.size > 40) desfazer.removeFirst(); refazer.clear() }
+
+    private fun voltarAtras() = irPara(desfazer, refazer)
+    private fun irAdiante() = irPara(refazer, desfazer)
+
+    /** Vai para o último passo de [de] e guarda o de agora em [para]. */
+    private fun irPara(de: ArrayDeque<Projeto>, para: ArrayDeque<Projeto>) {
+        if (antesDoGesto != null) return // com o dedo no meio de um gesto, o passo dele ainda não existe
+        val p = de.removeLastOrNull() ?: return
+        para.addLast(projeto)
         projeto = p; escolhido = if (p.blocos.isEmpty()) -1 else escolhido.coerceIn(0, p.blocos.lastIndex)
         if (p.soltas.none { it.id == solta }) solta = null
         atualizar()
@@ -646,7 +657,7 @@ class MainActivity : Activity() {
             addView(aviso, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(16), 0, dp(16), dp(10)) })
             addView(vazio, FrameLayout.LayoutParams(-1, -1)); addView(passador, FrameLayout.LayoutParams(-1, -1))
         }
-        barra = p.linha().apply { setPadding(dp(8), dp(4), dp(8), dp(4)) }
+        barra = p.linha().apply { setPadding(dp(4), dp(4), dp(6), dp(4)) }
         painel = Painel(this, p, pintor, fotos, tocador, acoesDoPainel)
         galeria = Galeria(this, p, pintor, { galeria.visibility = View.GONE }, ::usarModelo).apply { visibility = View.GONE }
         editor = LinearLayout(this).apply {
@@ -696,13 +707,18 @@ class MainActivity : Activity() {
         if (vendo) {
             barra.addView(botao("Voltar a editar") { verPrevia(false) }); barra.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         } else {
-            barra.addView(p.icone(R.drawable.ic_voltar, "Voltar aos projetos") { irParaInicio() })
-            for (f in Formato.entries) barra.addView(botao(f.rotulo, marcado = f == projeto.formato) { mudar(projeto.comFormato(f)) }.apply { contentDescription = "Formato ${f.rotulo}"; setPadding(dp(8), 0, dp(8), 0) })
+            // as larguras somam menos de 360 dp, para o Exportar caber inteiro em celular estreito
+            barra.addView(p.icone(R.drawable.ic_voltar, "Voltar aos projetos") { irParaInicio() }, LinearLayout.LayoutParams(dp(44), dp(48)))
+            for (f in Formato.entries) barra.addView(botao(f.rotulo, marcado = f == projeto.formato) { mudar(projeto.comFormato(f)) }.apply { contentDescription = "Formato ${f.rotulo}"; minWidth = dp(40); setPadding(dp(8), 0, dp(8), 0) })
             barra.addView(p.folga())
-            if (desfazer.isNotEmpty()) barra.addView(p.icone(R.drawable.ic_desfazer, "Desfazer") { voltarAtras() })
-            if (temFoto) barra.addView(botao("Prévia") { verPrevia(true) })
+            // os dois sempre juntos: se um aparecesse depois, empurraria o outro para longe do dedo de quem toca várias vezes
+            if (desfazer.isNotEmpty() || refazer.isNotEmpty()) {
+                barra.addView(p.icone(R.drawable.ic_desfazer, "Desfazer", ativo = desfazer.isNotEmpty()) { voltarAtras() }, LinearLayout.LayoutParams(dp(38), dp(48)))
+                barra.addView(p.icone(R.drawable.ic_refazer, "Refazer", ativo = refazer.isNotEmpty()) { irAdiante() }, LinearLayout.LayoutParams(dp(38), dp(48)))
+            }
+            if (temFoto) barra.addView(botao("Prévia") { verPrevia(true) }.apply { setPadding(dp(8), 0, dp(8), 0) })
         }
-        if (temFoto) barra.addView(botao("Exportar", cheio = true) { exportar() })
+        if (temFoto) barra.addView(botao("Exportar", cheio = true) { exportar() }.apply { setPadding(dp(14), 0, dp(14), 0) })
         if (!temFoto) { dizer(null, false); return }
 
         painel.mostrar(projeto, escolhido, solta)

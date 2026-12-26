@@ -19,6 +19,7 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Informações onde você quiser** no estilo Mínima: topo, baixo, esquerda ou direita.
 - **Ficha automática:** câmera, lente, distância focal, abertura, velocidade e ISO são lidos da foto, e tudo pode ser corrigido à mão.
 - **Aviso de falta de pixel:** o app diz até quantos slides a foto enche e avisa antes de ampliar.
+- **Desfazer e Refazer**, até 40 passos, no alto do editor.
 - **Prévia deslizando**, um slide por vez, como no feed, com os vídeos tocando.
 - **3:4 e 4:5**, sempre com 1080 px de largura.
 - **Exporta em ordem** para a galeria e abre o Instagram com os slides.
