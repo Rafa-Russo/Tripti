@@ -4,7 +4,9 @@ retrato.mp4  gravado deitado com aviso de giro, como faz o celular em pé
 som_*        o mesmo tipo de vídeo com MP3, Opus, PCM de 96 kHz, AAC 5.1, FLAC e Vorbis
 curto_*      o som acaba aos 0,6 s e a imagem segue até os 5 s
 vario_*      quatro vídeos para o mesmo slide, com cor, duração e ritmo próprios; um deles não tem som
-hdr.mp4      em HLG, com cores que precisam voltar iguais em SDR (em 8 bits, porque o emulador não abre 10)
+hdr.mp4      em HLG, com cores que precisam voltar iguais em SDR (em 8 bits, H.264)
+hdr10_*.mp4  o mesmo em 10 bits, como o celular grava: HLG em AV1 e PQ, a curva do HDR10 e do HDR10+, em VP9.
+             O celular usa HEVC, que o emulador não abre em 10 bits
 """
 import subprocess, sys
 from pathlib import Path
@@ -52,13 +54,20 @@ def retrato():
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", "-90", "-i", t, "-c", "copy", str(S / "retrato.mp4")], check=True)
 
 
-def hdr():
+def hdr(dez_bits=False):
     W, H, N = 1280, 720, 150
     M = np.array([[.6274, .3293, .0433], [.0691, .9195, .0114], [.0164, .0880, .8956]])
 
-    def hlg(rgb):
+    def luz(rgb):
         c = np.asarray(rgb) / 255.0
-        l = np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4) @ M.T * 203 / 1000  # luz da tela, 1 = 1000 nits
+        return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4) @ M.T * 203 / 1000  # luz da tela, 1 = 1000 nits
+
+    def pq(rgb):
+        p = np.maximum(luz(rgb) / 10, 0) ** .1593017578125
+        return ((.8359375 + 18.8515625 * p) / (1 + 18.6875 * p)) ** 78.84375
+
+    def hlg(rgb):
+        l = luz(rgb)
         y = l @ np.array([.2627, .678, .0593])
         e = l * np.maximum(y, 1e-9)[..., None] ** (1 / 1.2 - 1)
         return np.where(e <= 1 / 12, np.sqrt(3 * e), .17883277 * np.log(np.maximum(12 * e - .28466892, 1e-9)) + .55991073)
@@ -66,13 +75,18 @@ def hdr():
     for i, c in enumerate(CORES):
         base[120 + i * 120:240 + i * 120] = c
 
-    def quadros():
+    def quadros(curva):
         for n in range(N):
             f = base.copy(); numero(f, n)
             f[600:, 40 + n * 6:200 + n * 6] = 200
-            yield (np.clip(hlg(f), 0, 1) * 65535).round().astype("<u2")
+            yield (np.clip(curva(f), 0, 1) * 65535).round().astype("<u2")
+    if dez_bits:
+        for nome, curva, marca, como in (("hdr10_hlg", hlg, "arib-std-b67", ["-c:v", "libaom-av1", "-cpu-used", "6", "-crf", "14", "-b:v", "0"]), ("hdr10_pq", pq, "smpte2084", ["-c:v", "libvpx-vp9", "-profile:v", "2", "-crf", "14", "-b:v", "0", "-cpu-used", "3"])):
+            rodar(["-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{W}x{H}", "-r", "30", "-i", "-", "-vf", "scale=out_color_matrix=bt2020:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p10le",
+                   *como, "-g", "30", "-color_range", "tv", "-color_primaries", "bt2020", "-color_trc", marca, "-colorspace", "bt2020nc", str(S / f"{nome}.mp4")], quadros(curva))
+        return
     rodar(["-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{W}x{H}", "-r", "30", "-i", "-",
-           "-vf", "scale=out_color_matrix=bt2020:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "12", "-color_range", "tv", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", str(S / "hdr.mp4")], quadros())
+           "-vf", "scale=out_color_matrix=bt2020:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "12", "-color_range", "tv", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", str(S / "hdr.mp4")], quadros(hlg))
 
 
 def sons():
@@ -125,6 +139,8 @@ if len(sys.argv) < 2 or sys.argv[1] == 'retrato':
     retrato()
 if len(sys.argv) < 2 or sys.argv[1] == 'hdr':
     hdr()
+if len(sys.argv) < 2 or sys.argv[1] == 'hdr10':
+    hdr(dez_bits=True)
 if len(sys.argv) < 2 or sys.argv[1] == 'sons':
     sons()
 if len(sys.argv) < 2 or sys.argv[1] == 'curtos':

@@ -3,7 +3,10 @@ package com.russo.tripti
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageFormat
+import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
+import android.hardware.HardwareBuffer
+import android.media.ImageReader
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
@@ -23,13 +26,17 @@ import com.russo.tripti.core.Filme
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Montador
 import com.russo.tripti.core.PcmDoMp4
+import com.russo.tripti.core.Recorte
+import com.russo.tripti.core.Ret
 import com.russo.tripti.core.TabelaDeCor
 import com.russo.tripti.core.Video
+import java.io.Closeable
 import java.io.FileDescriptor
 import java.io.FileInputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
@@ -83,7 +90,8 @@ class Filmador(private val ctx: Context) {
         } finally { e.release() }
     }
 
-    fun corDe(uri: String): CorDoVideo = try { val e = abrir(uri); try { cor(e.getTrackFormat(e.trilha("video/")!!)) } finally { e.release() } } catch (_: Exception) { CorDoVideo.SDR }
+    private val cores = ConcurrentHashMap<String, CorDoVideo>()
+    fun corDe(uri: String): CorDoVideo = cores[uri] ?: try { val e = abrir(uri); try { cor(e.getTrackFormat(e.trilha("video/")!!)).also { cores[uri] = it } } finally { e.release() } } catch (_: Exception) { CorDoVideo.SDR }
 
     /** Decodificador para o formato. Dolby Vision de celular traz HEVC comum por dentro, que quase todo aparelho abre. */
     fun leitor(f: MediaFormat): MediaCodec {
@@ -113,7 +121,7 @@ class Filmador(private val ctx: Context) {
     private fun faixaCheia(arquivo: MediaFormat, saida: MediaFormat) =
         (arquivo.getInteger(MediaFormat.KEY_COLOR_RANGE, 0).takeIf { it != 0 } ?: saida.getInteger(MediaFormat.KEY_COLOR_RANGE, 0)) == MediaFormat.COLOR_RANGE_FULL
 
-    /** Vídeo HDR de verdade tem 10 bits, e aí quem converte melhor é o decodificador. */
+    /** Vídeo HDR de verdade tem 10 bits. */
     private fun dezBits(f: MediaFormat) = cor(f) != CorDoVideo.SDR && f.getString(MediaFormat.KEY_MIME) != MediaFormat.MIMETYPE_VIDEO_AVC
 
     /** O vídeo pode ser corrigido na prévia: a [Prova] mediu este caso, que é o de quase todo vídeo. */
@@ -206,6 +214,51 @@ class Filmador(private val ctx: Context) {
         }
     }
 
+    /** Quadros parados pelo mesmo caminho da exportação, para a imagem na tela ter a cor do arquivo. O leitor recebe o instante, o lado maior e se precisa ser exato. */
+    fun <T> quadros(uri: String, usar: ((Long, Int, Boolean) -> Bitmap) -> T): T =
+        try { Parado(uri, true).use { usar(it::ler) } } catch (_: Vidro.SemPixels) { Parado(uri, false).use { usar(it::ler) } }
+
+    /** Um vídeo aberto só para tirar quadros. Tudo na mesma thread. */
+    private inner class Parado(private val uri: String, private val comPixels: Boolean) : Closeable {
+        private val limpar = ArrayList<() -> Unit>()
+        private val largura: Int; private val altura: Int; private val duracao: Long
+        private var aberto: Triple<Int, Rolo, Vidro>? = null
+
+        init {
+            val e = abrir(uri)
+            try {
+                val f = e.getTrackFormat(e.trilha("video/") ?: throw IOException("Sem imagem"))
+                val w = f.getInteger(MediaFormat.KEY_WIDTH); val h = f.getInteger(MediaFormat.KEY_HEIGHT); val emPe = giro(f) % 180 != 0
+                largura = if (emPe) h else w; altura = if (emPe) w else h; duracao = f.getLong(MediaFormat.KEY_DURATION) / 1000
+            } finally { e.release() }
+        }
+
+        private fun preparar(lado: Int): Triple<Int, Rolo, Vidro> {
+            aberto?.takeIf { it.first == lado }?.let { return it }
+            close()
+            val k = minOf(1.0, lado.toDouble() / maxOf(largura, altura))
+            val q = Ret(0, 0, maxOf(1, (largura * k).toInt()), maxOf(1, (altura * k).toInt()))
+            val rolo = Rolo(Montador.Lugar(uri, Video(duracao), Recorte(0.0, 0.0, largura.toDouble(), altura.toDouble()), q, largura, altura), comPixels, false); limpar += rolo::fechar
+            // a placa de vídeo pede uma superfície, mas nada é entregue nela
+            val sobra = ImageReader.newInstance(16, 16, PixelFormat.RGBA_8888, 1, HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE); limpar += sobra::close
+            val vidro = Vidro(sobra.surface); limpar += vidro::close
+            val avisos = HandlerThread("parado").apply { start() }; limpar += { avisos.quit() }
+            limpar += rolo::fechar // de novo, para o decodificador fechar antes da placa de vídeo em que ele desenha
+            rolo.ligar(vidro, Handler(avisos.looper), false, false)
+            return Triple(lado, rolo, vidro).also { aberto = it }
+        }
+
+        fun ler(ms: Long, lado: Int, exato: Boolean): Bitmap {
+            val (_, rolo, vidro) = preparar(lado)
+            fun tirar(certo: Boolean) { rolo.irPara(ms * 1000, certo); rolo.buscar(Long.MAX_VALUE) {}; rolo.carregar() }
+            // depois do último quadro não há outro: aí vale o mais perto
+            if (exato) try { tirar(true) } catch (e: Vidro.SemPixels) { throw e } catch (_: IOException) { tirar(false) } else tirar(false)
+            return vidro.foto(rolo.fonte, rolo.l.destino.w, rolo.l.destino.h)
+        }
+
+        override fun close() { limpar.asReversed().forEach { runCatching(it) }; limpar.clear(); aberto = null }
+    }
+
     /** Decodificadores que não usam o chip de vídeo. São mais lentos, mas a imagem é a mesma e não há limite de quantos abrem. */
     private fun leitoresNoProcessador(f: MediaFormat): List<String> = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { c ->
         val tipo = f.getString(MediaFormat.KEY_MIME)!!
@@ -215,13 +268,14 @@ class Filmador(private val ctx: Context) {
 
     /** Um dos vídeos do slide sendo lido. Decodifica um quadro adiante e, quando o trecho acaba, volta ao começo dele. */
     private inner class Rolo(val l: Montador.Lugar, comPixels: Boolean, varios: Boolean) {
+        private val emDezBits: Boolean
         private val inicioUs = l.video.inicio * 1000
         private val e = abrir(l.uri)
         private val f: MediaFormat
         private val porPixels: Boolean
-        private var cor: CorDoVideo
+        private val cor: CorDoVideo
         val fps: Double
-        val ritmo = Filme.Ritmo(inicioUs, l.video.fim * 1000)
+        var ritmo = Filme.Ritmo(inicioUs, l.video.fim * 1000); private set
         /** Instante, no slide, do quadro que está pronto para entrar. */
         var proximo = -1L; private set
         lateinit var fonte: Vidro.Fonte; private set
@@ -241,7 +295,9 @@ class Filmador(private val ctx: Context) {
         init {
             try {
                 val t = e.trilha("video/") ?: throw IOException("Sem imagem")
-                e.selectTrack(t); f = e.getTrackFormat(t); cor = cor(f); porPixels = comPixels && !dezBits(f)
+                e.selectTrack(t); f = e.getTrackFormat(t); cor = cor(f); emDezBits = dezBits(f)
+                // os pixels de 10 bits só chegaram ao Android 13. Antes dele, a placa de vídeo entrega a cor e o HDR é desfeito depois
+                porPixels = comPixels && (!emDezBits || Build.VERSION.SDK_INT >= 33)
                 // com vários, a conta certa importa: ela decide qual vídeo marca o passo, e nem todo arquivo diz a taxa
                 fps = ((if (varios) medida() else null) ?: runCatching { f.getInteger(MediaFormat.KEY_FRAME_RATE).toDouble() }.recoverCatching { f.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }.getOrDefault(30.0)).coerceAtMost(60.0)
             } catch (x: Exception) { e.release(); throw x }
@@ -267,11 +323,9 @@ class Filmador(private val ctx: Context) {
                 val c = criar()
                 try {
                     f.setInteger(MediaFormat.KEY_ROTATION, 0) // o giro é feito aqui, junto com a redução
-                    if (porPixels) f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-                    else if (cor != CorDoVideo.SDR && Build.VERSION.SDK_INT >= 31) f.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+                    // o HDR não é pedido já convertido: cada fabricante converte de um jeito, e o arquivo sairia diferente da prévia
+                    if (porPixels) f.setInteger(MediaFormat.KEY_COLOR_FORMAT, if (emDezBits) MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010 else MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
                     try { c.configure(f, saida, null, 0) } catch (x: Exception) { throw if (porPixels) Vidro.SemPixels(x) else x }
-                    // se o decodificador aceitar o pedido, ele mesmo entrega SDR, e com mais qualidade que a conversão daqui
-                    if (!porPixels && cor != CorDoVideo.SDR && Build.VERSION.SDK_INT >= 31 && c.inputFormat.getInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, -1) == MediaFormat.COLOR_TRANSFER_SDR_VIDEO) cor = CorDoVideo.SDR
                     c.start(); le = c
                 } catch (x: Exception) { c.release(); f.setInteger(MediaFormat.KEY_ROTATION, giroDoArquivo); throw x }
             }
@@ -284,6 +338,16 @@ class Filmador(private val ctx: Context) {
             if (le == null && noProcessador) try { tentar { leitor(f) } } catch (x: Exception) { erro = x }
             if (le == null) throw erro as? Vidro.SemPixels ?: IllegalStateException("nenhum decodificador livre", erro)
             e.seekTo(inicioUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        }
+
+        private var andou = false
+
+        /** Vai para outro ponto do vídeo, para tirar só um quadro. Sem [exato], serve o quadro completo mais perto, que é bem mais rápido. */
+        fun irPara(us: Long, exato: Boolean) {
+            if (andou) le!!.flush() // antes do primeiro quadro, isto apagaria os dados de abertura do decodificador
+            e.seekTo(us, if (exato) MediaExtractor.SEEK_TO_PREVIOUS_SYNC else MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            ritmo = Filme.Ritmo(if (exato) us else 0, Long.MAX_VALUE / 4)
+            acabou = false; leuTudo = false; naVolta = 0
         }
 
         /** Decodifica até o próximo quadro que entra no slide e guarda o instante dele em [proximo], ou um instante sem fim quando não há mais. */
@@ -304,7 +368,7 @@ class Filmador(private val ctx: Context) {
                 }
                 val i = le.dequeueOutputBuffer(info, 10_000)
                 if (i < 0) { if (++parado > 1500) throw IOException("O vídeo parou de responder"); esperar(); continue }
-                parado = 0
+                parado = 0; andou = true
                 val fim = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                 val vale = !(fim && info.size == 0)
                 acabou = fim || vale && ritmo.acabou(info.presentationTimeUs)
@@ -322,7 +386,7 @@ class Filmador(private val ctx: Context) {
                 val img = le.getOutputImage(i) ?: throw Vidro.SemPixels()
                 // a imagem precisa ser devolvida mesmo se algo falhar, senão o decodificador não consegue fechar
                 try {
-                    if (img.format != ImageFormat.YUV_420_888) throw Vidro.SemPixels()
+                    if (img.format != ImageFormat.YUV_420_888 && img.format != ImageFormat.YCBCR_P010) throw Vidro.SemPixels()
                     fonte.pixels(img, tabela(f, sai), faixaCheia(f, sai))
                 } finally { img.close(); le.releaseOutputBuffer(i, false) }
                 fonte.reduzir(null, cor)
