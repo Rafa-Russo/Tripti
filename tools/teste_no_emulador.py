@@ -221,7 +221,7 @@ def soltas():
     time.sleep(1)
     # encosta uma na outra e troca quem está na frente
     tocar("^Slide vazio 1"); adb("shell", "input", "tap", "702", "883"); esperar("^Aba Foto$"); tocar("^Aba Foto$"); time.sleep(1)
-    arrastar(540, 900, 930, 900, 900); captura("s4b-encostadas")
+    arrastar(540, 900, 170, 900, 900); captura("s4b-encostadas")
     def camadas():
         return [n.get("content-desc") for n in tela() if n.get("content-desc") in ("Para frente", "Para trás") and n.get("enabled") == "true"]
     um = camadas(); assert len(um) == 1, f"deveria dar para ir só para um lado: {um}"
