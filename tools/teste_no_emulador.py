@@ -426,6 +426,16 @@ def esperar_versao_nova():
     raise SystemExit("a busca de versão não respondeu")
 
 
+def permitir_instalar():
+    """Libera "instalar apps desconhecidos". Logo depois de uma instalação, o Android às vezes esquece a permissão, então confere."""
+    for _ in range(10):
+        adb("shell", "appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow"); time.sleep(2)
+        r = adb("shell", "appops", "get", APP, "REQUEST_INSTALL_PACKAGES")
+        if "allow" in r:
+            return
+    raise SystemExit(f"o Android não guardou a permissão de instalar: {r}")
+
+
 def atualizar():
     """Usa a Release publicada no GitHub: recusa com a chave errada e instala com a certa."""
     outra, certa = sys.argv[2], sys.argv[3]
@@ -439,9 +449,8 @@ def atualizar():
     tocar("^Atualizar$"); esperar("não foi assinada pela mesma chave", 90); captura("u2-recusada")
     assert versao() == "0.0.9"
     adb("uninstall", APP); adb("install", certa); antes = versao(); print("versão publicada antes:", antes)
-    adb("shell", "appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow")
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-    esperar_versao_nova(); tocar("^Atualizar$"); esperar("(?i)update this app|atualizar este app", 90); captura("u3-instalador")
+    esperar_versao_nova(); permitir_instalar(); tocar("^Atualizar$"); esperar("(?i)update this app|atualizar este app", 90); captura("u3-instalador")
     tocar("(?i)^(update|atualizar)$")
     fim = time.time() + 60
     while versao() == antes and time.time() < fim:
