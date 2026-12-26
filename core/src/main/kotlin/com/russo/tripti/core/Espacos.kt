@@ -58,7 +58,12 @@ fun Projeto.semVagos() = copy(blocos = blocos.map { if (it.vago) Bloco.liso(it.i
 
 /** Slides que vão para o post. Fica de fora aquele que só tem espaços vazios; um slide vazio de propósito, sem espaço nenhum, vai. */
 fun Projeto.slidesDoPost(): List<Int> = (0 until slides).filter { n ->
-    val aqui = soltas.filter { s -> val q = Layout.quadro(this, s); q.x < (n + 1) * LARGURA && q.x + q.w > n * LARGURA }
+    val aqui = soltasDoSlide(n)
     val b = noSlide(n).first
     b.temFoto || aqui.any { !it.vaga } || !b.vago && aqui.isEmpty()
 }
+
+private fun Projeto.soltasDoSlide(n: Int) = soltas.filter { s -> val q = Layout.quadro(this, s); q.x < (n + 1) * LARGURA && q.x + q.w > n * LARGURA }
+
+/** Tudo o que aparece no slide [n]: o bloco dele e as fotos por cima, mesmo as que entram pela metade. */
+fun Projeto.idsDoSlide(n: Int): Set<Long> = (soltasDoSlide(n).map { it.id } + noSlide(n).first.id).toSet()

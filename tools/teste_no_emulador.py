@@ -629,6 +629,13 @@ def main():
         adb("shell", "input", "swipe", "900", "1000", "150", "1000", "120")
         time.sleep(1)
     captura("8-previa-passou")
+    # um slide só, direto da prévia
+    qual = int(re.search(r"slide (\d+)", esperar("^Prévia, slide \\d+").get("content-desc")).group(1))
+    tocar("^Exportar só este slide$"); time.sleep(1)
+    if achar("^Vai perder nitidez$") is not None:
+        tocar("(?i)^exportar assim$")
+    esperar("^1 slide na galeria$"); captura("8b-um-slide"); tocar("(?i)^fechar$")
+    adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "um")); limpar_exportados()
     tocar("^Voltar a editar$")
     t = time.time()
     tocar("^Exportar$")
@@ -668,6 +675,8 @@ def main():
     l = sorted((SAIDA / "slides").rglob("*.jpg"))
     print("slides:", [p.name for p in l])
     assert len(l) == 5, "eram esperados 5 slides"
+    um = list((SAIDA / "um").rglob("*.jpg")); assert len(um) == 1 and um[0].name.endswith(f"-{qual:02d}.jpg"), f"slide {qual}: {[p.name for p in um]}"
+    assert um[0].read_bytes() == l[qual - 1].read_bytes(), "o slide sozinho saiu diferente do mesmo slide no carrossel"
     for p in l:
         b = p.read_bytes(); i = b.index(b"\xff\xc0")
         h, w = int.from_bytes(b[i + 5:i + 7], "big"), int.from_bytes(b[i + 7:i + 9], "big")

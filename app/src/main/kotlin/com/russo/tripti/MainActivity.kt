@@ -38,6 +38,7 @@ import com.russo.tripti.core.Solta
 import com.russo.tripti.core.Video
 import com.russo.tripti.core.VideoNoSlide
 import com.russo.tripti.core.esvaziar
+import com.russo.tripti.core.idsDoSlide
 import com.russo.tripti.core.por
 import com.russo.tripti.core.preencher
 import com.russo.tripti.core.semVagos
@@ -47,6 +48,7 @@ import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
     private lateinit var fotos: Fotos
@@ -537,12 +539,14 @@ class MainActivity : Activity() {
 
     // ---------- exportação ----------
 
-    private fun exportar() {
+    /** Exporta o carrossel ou, com [so], um slide dele. */
+    private fun exportar(so: Int? = null) {
         if (ocupado || projeto.blocos.isEmpty()) return
-        val vagos = projeto.vagos(); val vao = projeto.slidesDoPost()
+        val aqui = so?.let(projeto::idsDoSlide)
+        val vagos = projeto.vagos().filter { aqui == null || it.id in aqui }; val vao = projeto.slidesDoPost().filter { so == null || it == so }
         if (vagos.isEmpty()) { conferirPixels(projeto, vao); return }
-        if (vao.isEmpty()) { avisar("Ponha pelo menos uma foto ou vídeo antes de exportar."); return }
-        val fora = (0 until projeto.slides).filter { it !in vao }.map { it + 1 }
+        if (vao.isEmpty()) { avisar(if (so != null) "Este slide ainda está sem foto e sem vídeo." else "Ponha pelo menos uma foto ou vídeo antes de exportar."); return }
+        val fora = if (so != null) emptyList() else (0 until projeto.slides).filter { it !in vao }.map { it + 1 }
         AlertDialog.Builder(this).setTitle(if (vagos.size == 1) "Falta 1 espaço" else "Faltam ${vagos.size} espaços")
             .setMessage("No post, os espaços vazios não aparecem: fica só o fundo." + when (fora.size) {
                 0 -> ""
@@ -550,29 +554,34 @@ class MainActivity : Activity() {
                 else -> "\n\nOs slides ${fora.dropLast(1).joinToString(", ")} e ${fora.last()} estão sem nada e ficam de fora."
             })
             .setPositiveButton("Voltar e preencher") { _, _ ->
-                val v = vagos[0]; val i = projeto.blocos.indexOfFirst { it.id == v.id }
-                if (i >= 0) escolher(i) else escolherSolta(v.id)
+                arrumar(vagos[0].id)
             }
             .setNegativeButton("Exportar assim") { _, _ -> conferirPixels(projeto.semVagos(), vao) }.show()
     }
 
+    /** Sai da prévia, se for o caso, e escolhe o bloco ou a foto por cima que precisa de atenção. */
+    private fun arrumar(id: Long) {
+        if (passador.visibility == View.VISIBLE) verPrevia(false)
+        val i = projeto.blocos.indexOfFirst { it.id == id }
+        if (i >= 0) escolher(i) else if (projeto.soltas.any { it.id == id }) escolherSolta(id)
+    }
+
     /** Avisa sobre o que não pode ir ou vai perder qualidade e, se estiver tudo certo, exporta os slides [quais]. */
     private fun conferirPixels(p: Projeto, quais: List<Int>) {
-        val cheio = p.videosPorSlide().indexOfFirst { it > Video.POR_SLIDE }
-        if (cheio >= 0) {
+        val cheio = quais.firstOrNull { p.videosPorSlide()[it] > Video.POR_SLIDE }
+        if (cheio != null) {
             AlertDialog.Builder(this).setTitle("Vídeos demais no slide ${cheio + 1}").setMessage("Cada slide aceita até ${Video.POR_SLIDE} vídeos. Leve algum para outro slide e exporte de novo.").setPositiveButton("Voltar e ajustar") { _, _ ->
-                p.soltas.lastOrNull { it.video != null && p.slideDo(it) == cheio }?.let { escolherSolta(it.id) }
+                p.soltas.lastOrNull { it.video != null && p.slideDo(it) == cheio }?.let { arrumar(it.id) }
             }.show()
             return
         }
-        val ampliadas = p.blocos.count { Layout.faltaPixel(it, p.formato.altura) } + p.soltas.count { Layout.faltaPixel(it) }
+        val vistos = quais.flatMap(p::idsDoSlide).toSet()
+        val semPixel = (p.blocos.filter { Layout.faltaPixel(it, p.formato.altura) }.map { it.id } + p.soltas.filter { Layout.faltaPixel(it) }.map { it.id }).filter { it in vistos }
+        val ampliadas = semPixel.size
         if (ampliadas > 0) {
             AlertDialog.Builder(this).setTitle("Vai perder nitidez")
                 .setMessage((if (ampliadas == 1) "Uma foto ou vídeo não tem" else "$ampliadas fotos ou vídeos não têm") + " pixels suficientes para o tamanho escolhido e seriam ampliados. Diminua o zoom ou o tamanho, ocupe menos slides ou use um estilo com margem.")
-                .setPositiveButton("Voltar e ajustar") { _, _ ->
-                    val i = p.blocos.indexOfFirst { Layout.faltaPixel(it, p.formato.altura) }
-                    if (i >= 0) escolher(i) else p.soltas.firstOrNull { Layout.faltaPixel(it) }?.let { escolherSolta(it.id) }
-                }
+                .setPositiveButton("Voltar e ajustar") { _, _ -> arrumar(semPixel[0]) }
                 .setNegativeButton("Exportar assim") { _, _ -> gerar(p, quais) }.show()
         } else gerar(p, quais)
     }
@@ -610,8 +619,8 @@ class MainActivity : Activity() {
 
     private fun exportado(uris: List<Uri>, p: Projeto) {
         AlertDialog.Builder(this).setTitle(if (uris.size == 1) "1 slide na galeria" else "${uris.size} slides na galeria")
-            .setMessage("Estão em Pictures/${Exportador.PASTA}, na ordem do carrossel." + (if (uris.size > 1) " Se o Instagram abrir só o primeiro, crie o post por lá e escolha os outros na galeria." else "") +
-                if (p.emendasComVideo().isNotEmpty()) "\n\nUma foto entra em um slide com vídeo. No Instagram, ela dá um pulo até o vídeo carregar." else "")
+            .setMessage(if (uris.size == 1) "Está em Pictures/${Exportador.PASTA}." else "Estão em Pictures/${Exportador.PASTA}, na ordem do carrossel. Se o Instagram abrir só o primeiro, crie o post por lá e escolha os outros na galeria." +
+                (if (p.emendasComVideo().isNotEmpty()) "\n\nUma foto entra em um slide com vídeo. No Instagram, ela dá um pulo até o vídeo carregar." else ""))
             .setPositiveButton("Abrir no Instagram") { _, _ -> Exportador.enviar(this, uris) }
             .setNegativeButton("Fechar", null).show()
     }
@@ -695,6 +704,7 @@ class MainActivity : Activity() {
         barra.removeAllViews()
         if (vendo) {
             barra.addView(botao("Voltar a editar") { verPrevia(false) }); barra.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            if (projeto.slides > 1) barra.addView(botao("Só este slide") { exportar(passador.posicao.roundToInt()) }.apply { contentDescription = "Exportar só este slide"; setPadding(dp(10), 0, dp(10), 0) })
         } else {
             barra.addView(p.icone(R.drawable.ic_voltar, "Voltar aos projetos") { irParaInicio() })
             for (f in Formato.entries) barra.addView(botao(f.rotulo, marcado = f == projeto.formato) { mudar(projeto.comFormato(f)) }.apply { contentDescription = "Formato ${f.rotulo}"; setPadding(dp(8), 0, dp(8), 0) })
