@@ -1,7 +1,7 @@
 """Abre o APK em um Android emulado, monta um carrossel tocando na tela e guarda capturas e slides exportados.
 
 Uso:
-  python3 tools/teste_no_emulador.py app.apk pasta-de-saida
+  python3 tools/teste_no_emulador.py editor|videos|sons app.apk pasta-de-saida
   python3 tools/teste_no_emulador.py --atualizar velho-outra-chave.apk publicada-antiga.apk ultima-recompilada.apk atual.apk pasta-de-saida
 """
 import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
@@ -342,16 +342,21 @@ def videos():
     c = centro(esperar("(?i)^cancelar$")); adb("shell", "input", "tap", *map(str, c)); time.sleep(8); captura("v10-cancelou")
     n = adb("shell", "ls /sdcard/Pictures/Tripti 2>/dev/null | wc -l").strip(); assert n == "0" and achar("^Exportando$") is None, f"sobraram {n} arquivos de uma exportação cancelada"
     tocar("^Voltar aos projetos$")
+    print("vídeos: ok")
+
+
+def sons():
+    """Sons em outros formatos e sons que acabam antes do trecho. O conteúdo é conferido por conferir_video.py."""
     # sons que o Instagram não aceita: um slide para cada, todos precisam sair em AAC
-    sons = sorted((VIDEOS).glob("som_*"))
-    for v in sons:
+    formatos = sorted((VIDEOS).glob("som_*"))
+    for v in formatos:
         por_na_galeria(v, f"/sdcard/Movies/{v.name}")
-    tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_videos(len(sons)); esperar(f"^Vídeo {len(sons)}, 1 slide$")
-    for i in range(len(sons)):
+    tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_videos(len(formatos)); esperar(f"^Vídeo {len(formatos)}, 1 slide$")
+    for i in range(len(formatos)):
         tocar(f"^Vídeo {i + 1}, 1 slide$"); assert achar("^Vídeo sem som$") is None, f"o vídeo {i + 1} entrou sem som"
         tocar("^Aba Vídeo$", prazo=4, opcional=True); assert achar("^Som ligado$") is not None, f"o som do vídeo {i + 1} não está disponível"
     captura("v11-sons")
-    exportar_slides(len(sons), "video-sons"); tocar("^Voltar aos projetos$")
+    exportar_slides(len(formatos), "video-sons"); tocar("^Voltar aos projetos$")
     # o som acaba antes do trecho escolhido: exporta mesmo assim, sem som
     curtos = sorted((VIDEOS).glob("curto_*"))
     for v in curtos:
@@ -364,7 +369,7 @@ def videos():
         m = re.search(r"de 0:(\d+),(\d) a", esperar("^Corte do vídeo").get("content-desc")); assert m and int(m[1]) + int(m[2]) / 10 > .8, "o corte não passou do fim do som"
     captura("v12-som-curto")
     assert exportar_slides(len(curtos), "video-som-curto") == ["01.mp4", "02.mp4"]; tocar("^Voltar aos projetos$")
-    print("vídeos: ok")
+    print("sons: ok")
 
 
 def cor(x, y):
@@ -431,8 +436,14 @@ def atualizar():
     print("trabalho mantido: ok")
 
 
+def conferir_se_fechou():
+    if re.search(rf"FATAL EXCEPTION[\s\S]{{0,400}}{APP}", adb("logcat", "-d")):
+        raise SystemExit("o app fechou sozinho; veja o logcat")
+
+
 def main():
-    adb("install", "-r", sys.argv[1])
+    etapa = sys.argv[1]; assert etapa in ("editor", "videos", "sons"), f"etapa desconhecida: {etapa}"
+    adb("install", "-r", sys.argv[2])
     # a última enviada aparece primeiro no seletor
     for i, f in enumerate(("paisagem_6", "ilustracao_retrato", "ilustracao_panorama")):
         t = time.time() - 300 + 60 * i
@@ -445,8 +456,13 @@ def main():
     time.sleep(2)
     captura("1-inicio")
     aquecer_seletor()
-    if os.environ.get("ETAPAS") == "videos":
-        tocar("^Começar com slides vazios$"); tocar("^Voltar aos projetos$"); videos(); print("tudo certo"); return
+    if etapa != "editor":
+        tocar("^Começar com slides vazios$"); tocar("^Voltar aos projetos$")
+        try:
+            {"videos": videos, "sons": sons}[etapa]()
+        finally:
+            conferir_se_fechou()
+        print("tudo certo"); return
     tocar("^Escolher fotos$")
     escolher_no_seletor(3)
     captura("3-editor")
@@ -503,10 +519,7 @@ def main():
     tocar("^Voltar aos projetos$"); tocar("^Abrir Post de"); time.sleep(2)
     print("projetos: ok")
     adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "slides"))
-    log = adb("logcat", "-d")
-    (SAIDA / "logcat.txt").write_text(log)
-    if re.search(rf"FATAL EXCEPTION[\s\S]{{0,400}}{APP}", log):
-        raise SystemExit("o app fechou sozinho; veja logcat.txt")
+    conferir_se_fechou()
     l = sorted((SAIDA / "slides").rglob("*.jpg"))
     print("slides:", [p.name for p in l])
     assert len(l) == 5, "eram esperados 5 slides"
@@ -515,13 +528,14 @@ def main():
         h, w = int.from_bytes(b[i + 5:i + 7], "big"), int.from_bytes(b[i + 7:i + 9], "big")
         assert (w, h) == (1080, 1440), f"{p.name}: {w} x {h}"
     falhas = []
-    for etapa in (modelos, soltas, videos):
+    for etapa in (modelos, soltas):
         # cada etapa começa da lista de projetos, e uma falha não impede a outra de rodar
         adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity"); esperar("^Projetos$")
         try:
             etapa()
         except (Exception, SystemExit) as e:
             captura(f"erro-{etapa.__name__}"); print(f"FALHOU {etapa.__name__}: {type(e).__name__} {e}"); falhas.append(etapa.__name__)
+    conferir_se_fechou()
     if falhas:
         raise SystemExit(f"etapas com falha: {falhas}")
     print("tudo certo")
@@ -531,4 +545,4 @@ if __name__ == "__main__":
     try:
         atualizar() if sys.argv[1] == "--atualizar" else main()
     finally:
-        (SAIDA / f"logcat{'-atualizar' if sys.argv[1] == '--atualizar' else ''}.txt").write_text(adb("logcat", "-d", ok=True))
+        (SAIDA / f"logcat-{sys.argv[1].strip('-')}.txt").write_text(adb("logcat", "-d", ok=True))

@@ -22,7 +22,7 @@ Mudanças nestes arquivos só quando a tarefa pedir, e avisadas no começo do pu
 1. Uma tarefa por branch, com nome `feat/<assunto>`, a partir da `main` atual. Veja se outra branch já mexe nos mesmos arquivos.
 2. Faça a menor mudança que resolve. Siga o estilo do código em volta: Kotlin, nomes e comentários em português, só Views do Android, sem AndroidX.
 3. O que não depende do Android fica em `core/`, com teste em `core/src/test`. O que depende fica em `app/`.
-4. Antes de enviar: `./gradlew :core:check :app:assembleRelease` e `python3 tools/conferir_repositorio.py`.
+4. Antes de enviar: `./gradlew :core:check :app:assembleRelease` e `python3 tools/conferir_repositorio.py`. O teste no emulador é lento: peça só a parte que a mudança pode quebrar, como explica `docs/lancamento.md`.
 5. Abra um pull request. Diga o que mudou, como testou, o que não testou e o que pode quebrar.
 
 ## O que não pode piorar

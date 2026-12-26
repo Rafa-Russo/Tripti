@@ -1,18 +1,55 @@
 name: Testar no emulador
 
+# Demora, então não roda a cada envio. Roda inteiro quando a main recebe uma versão nova, antes da aprovação do lançamento.
+# Em uma branch, a mensagem do commit pede só o que interessa: [editor], [videos], [sons], [atualizar] ou [emulador] para tudo.
 on:
   push:
     branches-ignore: [capturas]
-    paths: ['app/**', 'core/src/main/**', 'tools/teste_no_emulador.py', 'tools/conferir_video.py', '.github/workflows/emulador.yml']
   workflow_dispatch:
+    inputs:
+      etapa:
+        description: O que testar
+        type: choice
+        options: [emulador, editor, videos, sons, atualizar]
 
 permissions:
   contents: read
 
 jobs:
-  emulador:
+  escolher:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    outputs:
+      etapas: ${{ steps.e.outputs.etapas }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - id: e
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENSAGEM: ${{ github.event.head_commit.message }}
+          PEDIDO: ${{ inputs.etapa }}
+        run: |
+          TUDO='["editor","videos","sons","atualizar"]'; E='[]'
+          if [ -n "$PEDIDO" ]; then MENSAGEM="[$PEDIDO]"; fi
+          for x in editor videos sons atualizar; do case "$MENSAGEM" in *"[$x]"*) E=$(echo "$E" | jq -c --arg x "$x" '. + [$x]');; esac; done
+          case "$MENSAGEM" in *"[emulador]"*) E=$TUDO;; esac
+          V=$(sed -n 's/^versao=//p' gradle.properties)
+          if [ "$GITHUB_REF" = refs/heads/main ] && ! gh release view "v$V" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then E=$TUDO; fi
+          echo "etapas=$E" | tee -a "$GITHUB_OUTPUT"
+
+  emulador:
+    needs: escolher
+    if: needs.escolher.outputs.etapas != '[]'
+    # cada etapa em um Android próprio, ao mesmo tempo
+    strategy:
+      fail-fast: false
+      matrix:
+        etapa: ${{ fromJSON(needs.escolher.outputs.etapas) }}
+    name: ${{ matrix.etapa }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       # ações fixadas por commit, porque uma tag pode ser movida para outro código
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -27,10 +64,12 @@ jobs:
 
       - name: Compilar
         env:
+          ETAPA: ${{ matrix.etapa }}
           GH_TOKEN: ${{ github.token }}
         run: |
           S=app/build/outputs/apk/release/app-release.apk
           ./gradlew :app:assembleRelease -Pcodigo=999999 && cp $S atual.apk
+          [ "$ETAPA" = atualizar ] || { ./gradlew --stop; exit 0; }
           # uma versão velha de mentira, com a chave de teste: a atualização publicada precisa ser recusada
           ./gradlew :app:assembleRelease -Pversao=0.0.9 && cp $S velho-outra-chave.apk
           # as duas últimas versões publicadas: a mais antiga se atualiza sozinha para a mais nova, com a assinatura de verdade
@@ -58,19 +97,22 @@ jobs:
           sleep 15
 
       - name: Usar o app
+        if: matrix.etapa != 'atualizar'
         env:
-          # mensagem de commit com [videos] roda só a etapa de vídeo, para testar mais rápido
-          ETAPAS: ${{ contains(github.event.head_commit.message, '[videos]') && 'videos' || '' }}
-        run: python3 tools/teste_no_emulador.py atual.apk capturas
+          ETAPA: ${{ matrix.etapa }}
+        run: python3 tools/teste_no_emulador.py "$ETAPA" atual.apk capturas
 
       - name: Conferir os MP4 exportados
+        if: matrix.etapa == 'videos' || matrix.etapa == 'sons'
+        env:
+          ETAPA: ${{ matrix.etapa }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           pip install -q numpy opencv-python-headless
-          python3 tools/conferir_video.py capturas
+          python3 tools/conferir_video.py "$ETAPA" capturas
 
       - name: Atualizar pela Release do GitHub e manter os projetos
-        if: always() && hashFiles('ultima-recompilada.apk') != '' && !contains(github.event.head_commit.message, '[videos]')
+        if: matrix.etapa == 'atualizar'
         run: |
           # o GitHub limita consultas anônimas por endereço, e os servidores de teste dividem o mesmo
           curl -s https://api.github.com/rate_limit | python3 -c "import json,sys; print('consultas anônimas restantes:', json.load(sys.stdin)['resources']['core'])"
@@ -79,20 +121,21 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: capturas
+          name: capturas-${{ matrix.etapa }}
           path: capturas
 
   # separado do teste: só este passo pode escrever no repositório, e ele não roda código da branch
   publicar-capturas:
-    needs: emulador
-    if: always()
+    needs: [escolher, emulador]
+    if: always() && needs.emulador.result != 'skipped'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: capturas
+          pattern: capturas-*
+          merge-multiple: true
           path: capturas
 
       - name: Publicar na branch 'capturas'

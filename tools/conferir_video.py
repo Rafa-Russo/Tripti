@@ -1,6 +1,6 @@
 """Confere os MP4 que o app exportou no emulador contra uma conta independente, feita direto do vídeo de teste.
 
-Uso: python3 tools/conferir_video.py pasta-das-capturas     (precisa de ffmpeg, numpy e opencv)
+Uso: python3 tools/conferir_video.py videos|sons pasta-das-capturas     (precisa de ffmpeg, numpy e opencv)
 """
 import json, subprocess, sys
 from pathlib import Path
@@ -8,7 +8,8 @@ import cv2
 import numpy as np
 
 R = Path(__file__).parent.parent / "core/src/test/resources/videos"
-CAP = Path(sys.argv[1])
+ETAPA, CAP = sys.argv[1], Path(sys.argv[2])
+assert ETAPA in ("videos", "sons")
 CORES = np.array([(128, 128, 128), (224, 172, 138), (28, 44, 110), (32, 32, 36), (190, 48, 40)], float)
 falhas = []
 
@@ -116,48 +117,53 @@ def bipe(p, primeiro):
     exige(bool(picos) and abs(picos[0] - certo) < .06, f"som: bipe em {picos[0] if picos else None}, esperado em {certo:.3f} s")
 
 
-p = next((CAP / "video-por-cima").rglob("*02.mp4"))
-fs, ns = conferir(p, (260, 222, 560, 996), (0, 0, 1080, 1920), R / "retrato.mp4", (1080, 1920), "por-cima")
-exige((fs[5][100, 100] > 250).all() and (fs[5][10, 1070] > 250).all(), "por-cima: fundo branco continua branco")
-bipe(p, ns[0])
-p = next((CAP / "video-e-foto").rglob("*04.mp4"))
-fs, _ = conferir(p, (0, 0, 1080, 1440), (0, 240, 1080, 1440), R / "retrato.mp4", (1080, 1920), "slide-inteiro", numerado=False, tampa=300)
-j = cv2.imread(str(next((CAP / "video-e-foto").rglob("*03.jpg"))))[:, :, ::-1].astype(float)
-d = [abs(j[a - 4:a + 4, 1072:1079].mean((0, 1)) - fs[60][a - 4:a + 4, 1:8].mean((0, 1))).max() for a in range(390, 1040, 25)]
-exige(np.median(d) <= 3, f"emenda da foto entre JPEG e MP4: diferença típica de {np.median(d):.1f}, maior de {max(d):.1f} em 255")
+def videos():
+    p = next((CAP / "video-por-cima").rglob("*02.mp4"))
+    fs, ns = conferir(p, (260, 222, 560, 996), (0, 0, 1080, 1920), R / "retrato.mp4", (1080, 1920), "por-cima")
+    exige((fs[5][100, 100] > 250).all() and (fs[5][10, 1070] > 250).all(), "por-cima: fundo branco continua branco")
+    bipe(p, ns[0])
+    p = next((CAP / "video-e-foto").rglob("*04.mp4"))
+    fs, _ = conferir(p, (0, 0, 1080, 1440), (0, 240, 1080, 1440), R / "retrato.mp4", (1080, 1920), "slide-inteiro", numerado=False, tampa=300)
+    j = cv2.imread(str(next((CAP / "video-e-foto").rglob("*03.jpg"))))[:, :, ::-1].astype(float)
+    d = [abs(j[a - 4:a + 4, 1072:1079].mean((0, 1)) - fs[60][a - 4:a + 4, 1:8].mean((0, 1))).max() for a in range(390, 1040, 25)]
+    exige(np.median(d) <= 3, f"emenda da foto entre JPEG e MP4: diferença típica de {np.median(d):.1f}, maior de {max(d):.1f} em 255")
 
-# HDR na Polaroid: 1280 x 720 enche 840 x 990 pela altura
-p = next((CAP / "video-hdr").rglob("*01.mp4")); v, _ = ler(p); f = list(quadros(p, 1080, 1440))[60]
-e = 990 / 720; dif = np.array([f[int(120 + (180 + k * 120) * e) - 5:int(120 + (180 + k * 120) * e) + 5, 300:700].mean((0, 1)) - c for k, c in enumerate(CORES[:4])])
-exige(v.get("color_transfer") in (None, "bt709", "smpte170m") and abs(dif).max() <= 8, f"hdr: virou SDR com diferença máxima de {abs(dif).max():.1f} em 255 {dif.round(1).tolist()}")
-# cada som de teste tem um tom: 400, 500... na esquerda e uma quinta acima na direita
-vistos = {}
-for p in sorted((CAP / "video-sons").rglob("*.mp4")):
-    _, a = ler(p)
-    if a is None:
-        exige(False, f"som: {p.name} saiu mudo"); continue
-    c = int(a["channels"]); t = int(a["sample_rate"])
-    x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-f", "f32le", "-"], capture_output=True).stdout, np.float32).reshape(-1, c)
-    trecho = x[int(t * 1.06):int(t * 1.2)]; fr = np.fft.rfftfreq(len(trecho) * 8, 1 / t)
-    tons = [float(fr[np.abs(np.fft.rfft(trecho[:, k] * np.hanning(len(trecho)), len(trecho) * 8)).argmax()]) for k in range(c)]
-    f = round(tons[0] / 100) * 100; vistos[f] = p.name
-    certo = [f] * c if f in (700, 900) else [f, f * 1.5]
-    # onde o bipe do segundo 1 encaixa melhor. MP3, Opus e Vorbis têm folga própria, que o Android desconta com erro de até 12 ms;
-    # nos outros o encaixe tem que ser exato. Fora de sincronia começa a ser notado perto de 45 ms
-    ini = int(.85 * t); y = x[ini:ini + int(.6 * t), 0] * np.exp(-2j * np.pi * f * np.arange(int(.6 * t)) / t)
-    atraso = (np.abs(np.convolve(y, np.ones(int(.25 * t)), "valid")).argmax() + ini) / t - 1; volume = float(np.abs(x).max())
-    exige(a["codec_name"] == "aac" and c <= 2 and t <= 48000 and max(abs(u - v) for u, v in zip(tons, certo)) < 6 and abs(atraso) < (.015 if f in (400, 500, 900) else .003) and volume > .12,
-          f"som {f} Hz: {a['codec_name']} {a.get('profile')} {t} Hz {c} canal(is), tons {[round(u) for u in tons]}, atraso de {atraso * 1000:.1f} ms, volume {volume:.2f}, {float(a['duration']):.2f} s")
-exige(sorted(vistos) == [400, 500, 600, 700, 800, 900, 1000], f"som: formatos que saíram: {sorted(vistos)}")
-
-# o som destes acaba antes do trecho escolhido
-l = sorted((CAP / "video-som-curto").rglob("*.mp4")); exige(len(l) == 2, f"som curto: {len(l)} vídeos")
-for p in l:
-    v, a = ler(p); n = len(list(quadros(p, v["width"], v["height"])))
-    exige(a is None and 2.5 < float(v["duration"]) < 4.3 and abs(n / 10 - float(v["duration"])) < .15, f"som curto: {p.name} com {n} quadros em {float(v['duration']):.2f} s, sem trilha de som")
-
-# a prévia tocando tem que ter o mesmo vermelho da imagem parada
-if (CAP / "v3-tocando.png").exists():
+    # HDR na Polaroid: 1280 x 720 enche 840 x 990 pela altura
+    p = next((CAP / "video-hdr").rglob("*01.mp4")); v, _ = ler(p); f = list(quadros(p, 1080, 1440))[60]
+    e = 990 / 720; dif = np.array([f[int(120 + (180 + k * 120) * e) - 5:int(120 + (180 + k * 120) * e) + 5, 300:700].mean((0, 1)) - c for k, c in enumerate(CORES[:4])])
+    exige(v.get("color_transfer") in (None, "bt709", "smpte170m") and abs(dif).max() <= 8, f"hdr: virou SDR com diferença máxima de {abs(dif).max():.1f} em 255 {dif.round(1).tolist()}")
+    # a prévia tocando tem que ter o mesmo vermelho da imagem parada
     u, w = (cv2.imread(str(CAP / f"{n}.png"))[790:802, 480:600, ::-1].astype(float).mean((0, 1)) for n in ("v1-por-cima", "v3-tocando"))
     exige(abs(u - w).max() <= 5 and abs(u - CORES[4]).max() <= 5, f"prévia: vermelho parado {u.round().tolist()}, tocando {w.round().tolist()}")
+
+
+def sons():
+    # cada som de teste tem um tom: 400, 500... na esquerda e uma quinta acima na direita
+    vistos = {}
+    for p in sorted((CAP / "video-sons").rglob("*.mp4")):
+        _, a = ler(p)
+        if a is None:
+            exige(False, f"som: {p.name} saiu mudo"); continue
+        c = int(a["channels"]); t = int(a["sample_rate"])
+        x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-f", "f32le", "-"], capture_output=True).stdout, np.float32).reshape(-1, c)
+        trecho = x[int(t * 1.06):int(t * 1.2)]; fr = np.fft.rfftfreq(len(trecho) * 8, 1 / t)
+        tons = [float(fr[np.abs(np.fft.rfft(trecho[:, k] * np.hanning(len(trecho)), len(trecho) * 8)).argmax()]) for k in range(c)]
+        f = round(tons[0] / 100) * 100; vistos[f] = p.name
+        certo = [f] * c if f in (700, 900) else [f, f * 1.5]
+        # onde o bipe do segundo 1 encaixa melhor. MP3, Opus e Vorbis têm folga própria, que o Android desconta com erro de até 12 ms;
+        # nos outros o encaixe tem que ser exato. Fora de sincronia começa a ser notado perto de 45 ms
+        ini = int(.85 * t); y = x[ini:ini + int(.6 * t), 0] * np.exp(-2j * np.pi * f * np.arange(int(.6 * t)) / t)
+        atraso = (np.abs(np.convolve(y, np.ones(int(.25 * t)), "valid")).argmax() + ini) / t - 1; volume = float(np.abs(x).max())
+        exige(a["codec_name"] == "aac" and c <= 2 and t <= 48000 and max(abs(u - v) for u, v in zip(tons, certo)) < 6 and abs(atraso) < (.015 if f in (400, 500, 900) else .003) and volume > .12,
+              f"som {f} Hz: {a['codec_name']} {a.get('profile')} {t} Hz {c} canal(is), tons {[round(u) for u in tons]}, atraso de {atraso * 1000:.1f} ms, volume {volume:.2f}, {float(a['duration']):.2f} s")
+    exige(sorted(vistos) == [400, 500, 600, 700, 800, 900, 1000], f"som: formatos que saíram: {sorted(vistos)}")
+
+    # o som destes acaba antes do trecho escolhido
+    l = sorted((CAP / "video-som-curto").rglob("*.mp4")); exige(len(l) == 2, f"som curto: {len(l)} vídeos")
+    for p in l:
+        v, a = ler(p); n = len(list(quadros(p, v["width"], v["height"])))
+        exige(a is None and 2.5 < float(v["duration"]) < 4.3 and abs(n / 10 - float(v["duration"])) < .15, f"som curto: {p.name} com {n} quadros em {float(v['duration']):.2f} s, sem trilha de som")
+
+
+{"videos": videos, "sons": sons}[ETAPA]()
 sys.exit(f"{len(falhas)} falha(s)" if falhas else 0)

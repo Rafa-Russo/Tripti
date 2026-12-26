@@ -15,6 +15,10 @@ A chave dele fica no repositório e é pública de propósito. Ela não serve pa
 
 ## Teste no emulador
 
+Demora uns 15 minutos, então não roda a cada envio. Uma versão nova na `main` roda tudo, em quatro partes ao mesmo tempo: **espere ele passar antes de aprovar o lançamento**.
+
+Em uma branch, ponha na mensagem do commit só a parte que a mudança pode quebrar: `[editor]`, `[videos]`, `[sons]`, `[atualizar]`, ou `[emulador]` para tudo. Depois que a `main` tiver este arquivo, também dá para rodar pelo botão **Run workflow**, em Actions.
+
 O workflow "Testar no emulador" instala o APK em um Android 15, escolhe fotos, troca de estilo, exporta, fecha e reabre o app.
 As capturas de tela e os slides ficam na branch `capturas`, que é substituída a cada execução.
 
