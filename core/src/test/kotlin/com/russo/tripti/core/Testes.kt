@@ -735,13 +735,23 @@ fun main() {
     teste("doodles do Passeio atravessam os cortes sem emenda") {
         val passeio = Modelos.todos.first { it.id == "passeio" }
         val fotos = listOf(FotoDoModelo("f0", foto.width, foto.height, cores = listOf(0xFFF3EDE4.toInt(), 0xFF1F2430.toInt())))
+        val esperados = mapOf(
+            "passeio" to Desenho.PASSEIO,
+            "contato" to Desenho.FILME,
+            "horizonte" to Desenho.MAPA,
+            "revista" to Desenho.SIMPLES,
+            "ficha" to Desenho.FOTOGRAFIA,
+            "bastidores" to Desenho.FOTOGRAFIA,
+            "cinema" to Desenho.CINEMA,
+            "cenas" to Desenho.CINEMA,
+        )
         for (m in Modelos.todos) {
-            val p = m.montar(fotos, Formato.F34)
-            when (m.id) {
-                "passeio" -> exige(p.blocos.all { it.desenho == Desenho.PASSEIO }) { "Passeio sem desenho" }
-                "contato" -> exige(p.blocos.all { it.desenho == Desenho.FILME }) { "Folha de contato sem desenho de filme" }
-                else -> exige(p.blocos.all { it.desenho == null }) { "${m.id} não devia ter desenho" }
+            val p = m.vazio(Formato.F34)
+            val esp = esperados[m.id]
+            exige(p.blocos.filter { it.liso }.all { it.desenho == esp } && p.blocos.filter { !it.liso }.all { it.desenho == null }) {
+                "${m.id}: desenhos ${p.blocos.map { it.desenho }}"
             }
+            if (esp != null) exige(p.blocos.any { it.liso && it.desenho == esp }) { "${m.id} sem bloco com $esp" }
         }
         var mx = 0
         val fundos = listOf(Papel.BRANCO to null, Papel.PRETO to null, Papel.BRANCO to 0xFFF3EDE4.toInt(), Papel.PRETO to 0xFF1F2430.toInt())
@@ -772,16 +782,18 @@ fun main() {
             exige(pixels(desligado).all { it == b.fundo }) { "desligado ainda desenhou" }
         }
         // bloco maior que 3 slides continua sem quebra na emenda
-        val longo = Bloco.liso(1, 5, Papel.BRANCO, Desenho.PASSEIO)
         val h = Formato.F34.altura
-        val todo5 = TelaJava(h, 0, largura = 5 * LARGURA).also { Cartoes.fundo(it, longo, h) }.img
-        for (k in 0..4) {
-            val s = TelaJava(h, k * LARGURA).also { Montador.slide(longo, k, h, fonte, 1, it) }.img
-            for (y in 0 until h) for (x in 0 until LARGURA) for (d in intArrayOf(0, 8, 16))
-                mx = maxOf(mx, abs((todo5.getRGB(k * LARGURA + x, y) shr d and 255) - (s.getRGB(x, y) shr d and 255)))
+        for (desenho in listOf(Desenho.PASSEIO, Desenho.FOTOGRAFIA, Desenho.CINEMA)) {
+            val longo = Bloco.liso(1, 5, Papel.BRANCO, desenho)
+            val todo5 = TelaJava(h, 0, largura = 5 * LARGURA).also { Cartoes.fundo(it, longo, h) }.img
+            for (k in 0..4) {
+                val s = TelaJava(h, k * LARGURA).also { Montador.slide(longo, k, h, fonte, 1, it) }.img
+                for (y in 0 until h) for (x in 0 until LARGURA) for (d in intArrayOf(0, 8, 16))
+                    mx = maxOf(mx, abs((todo5.getRGB(k * LARGURA + x, y) shr d and 255) - (s.getRGB(x, y) shr d and 255)))
+            }
         }
         exige(mx <= 1) { "emenda com diferença $mx" }
-        "3:4 e 4:5, claro e escuro, diferença máxima $mx"
+        "${Desenho.entries.size} desenhos, 3:4 e 4:5, claro e escuro, diferença máxima $mx"
     }
 
     teste("papéis de colagem atravessam os cortes sem emenda") {
@@ -879,7 +891,7 @@ fun main() {
             Cartoes.fundo(cPapel, b.copy(papel = Papel.KRAFT), Formato.F34.altura)
             exige(Doodles.calculos == antes + 1 && cPapel.tracos == c1.tracos) { "$desenho recalculou ao trocar o papel" }
             val cCor = Contador()
-            Cartoes.fundo(cCor, b.copy(cor = 0xFF1F2430.toInt()), Formato.F34.altura)
+            Cartoes.fundo(cCor, b.comMaterial(Papel.CARTOLINA).comCor(0xFF1F2430.toInt()), Formato.F34.altura)
             exige(Doodles.calculos == antes + 1 && cCor.tracos == c1.tracos && cCor.cor != c1.cor) { "$desenho recalculou ou não trocou cor" }
 
             // formato diferente e número de slides diferente calculam uma vez cada e depois reaproveitam
