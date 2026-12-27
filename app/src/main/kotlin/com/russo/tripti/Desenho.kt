@@ -17,6 +17,7 @@ import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Cartoes
 import com.russo.tripti.core.Desenho
 import com.russo.tripti.core.Fonte
+import com.russo.tripti.core.Intensidade
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
 import com.russo.tripti.core.Letreiro
@@ -131,7 +132,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
     private val origem = Rect()
     private val recorte = Rect()
     private val destino = RectF()
-    private data class ChaveFundo(val desenho: Desenho, val cor: Int?, val papel: Papel, val slides: Int, val altura: Int, val slide: Int, val largura: Int)
+    private data class ChaveFundo(val desenho: Desenho, val intensidade: Intensidade, val cor: Int?, val papel: Papel, val slides: Int, val altura: Int, val slide: Int, val largura: Int)
     private val fundos = object : LruCache<ChaveFundo, Bitmap>(minOf(32 * 1024, (Runtime.getRuntime().maxMemory() / 1024 / 8).toInt().coerceAtLeast(8 * 1024))) {
         override fun sizeOf(k: ChaveFundo, v: Bitmap) = maxOf(1, v.allocationByteCount / 1024)
     }
@@ -163,7 +164,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         val ini = (recorte.left / LARGURA).coerceIn(0, b.slides - 1)
         val fim = ((recorte.right - 1) / LARGURA).coerceIn(0, b.slides - 1)
         for (s in ini..fim) {
-            val chave = ChaveFundo(b.desenho!!, b.tingida, b.papel, b.slides, altura, s, lw)
+            val chave = ChaveFundo(b.desenho!!, b.intensidade, b.tingida, b.papel, b.slides, altura, s, lw)
             val img = fundos.get(chave) ?: Bitmap.createBitmap(lw, lh, Bitmap.Config.ARGB_8888).also { bmp ->
                 val off = Canvas(bmp).apply { scale(k, k); translate(-s * LARGURA.toFloat(), 0f) }
                 pincel.canvas = off

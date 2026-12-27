@@ -102,4 +102,16 @@ fun main(a: Array<String>) {
             tira(ss, 16, "modelo-$id-35mm-${f.rotulo.replace(":", "")}.jpg", f.altura, 540)
         }
     }
+    // intensidade do desenho: Sutil, Normal e Forte lado a lado em fundo claro e escuro
+    for ((nome, papel, desenho) in listOf(
+        Triple("passeio-claro", Papel.BRANCO, Desenho.PASSEIO),
+        Triple("mapa-escuro", Papel.PRETO, Desenho.MAPA),
+        Triple("fotografia-claro", Papel.CREME, Desenho.FOTOGRAFIA),
+    )) {
+        val ss = Intensidade.entries.map { i ->
+            val b = Bloco.liso(0, 1, papel, desenho).copy(intensidade = i)
+            TelaJava(h, 0).also { Cartoes.fundo(it, b, h) }.img
+        }
+        tira(ss, 16, "intensidade-$nome.jpg", h, 540)
+    }
 }

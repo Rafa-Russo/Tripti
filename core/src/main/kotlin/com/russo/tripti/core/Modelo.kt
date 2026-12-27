@@ -49,6 +49,13 @@ enum class Desenho(val rotulo: String) {
     FILME("Filme 35 mm"),
 }
 
+/** Força dos traços do desenho de fundo. [NORMAL] mantém exatamente os tons originais. */
+enum class Intensidade(val rotulo: String, val fator: Double) {
+    SUTIL("Sutil", 0.52),
+    NORMAL("Normal", 1.0),
+    FORTE("Forte", 1.65),
+}
+
 /** As duas linhas escritas à mão na Polaroid. */
 data class Legenda(val cima: String, val baixo: String)
 
@@ -121,6 +128,8 @@ data class Bloco(
     val video: Video? = null,
     /** Desenho no fundo de slides vazios. Nulo para fundo liso. */
     val desenho: Desenho? = null,
+    /** Força dos traços do desenho de fundo. */
+    val intensidade: Intensidade = Intensidade.NORMAL,
     /** Lugar que o bloco ocupa em um modelo pronto. Continua aqui depois de preenchido, para a foto poder sair e o espaço ficar. */
     val espaco: Espaco? = null,
     /** Cor que o fundo do modelo vai tirar da primeira foto. Nulo depois de tirada, ou se a pessoa escolher outra. */

@@ -24,6 +24,7 @@ import com.russo.tripti.core.Desenho
 import com.russo.tripti.core.Estilo
 import com.russo.tripti.core.Filme
 import com.russo.tripti.core.Fonte
+import com.russo.tripti.core.Intensidade
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Lado
 import com.russo.tripti.core.Layout
@@ -473,7 +474,24 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         }
         l.addView(p.azulejo(R.drawable.ic_sem, "Sem", marcado = b.desenho == null) { acoes.mudarBloco { it.copy(desenho = null) } })
         for (d in Desenho.entries) l.addView(p.azulejo(icone(d), d.rotulo, marcado = b.desenho == d) { acoes.mudarBloco { it.copy(desenho = d) } })
-        return faixa(l, "desenhos")
+        val ativo = b.desenho != null
+        val forca = p.linha().apply {
+            background = p.fundo(CAIXA, 20)
+            setPadding(p.dp(3), p.dp(3), p.dp(3), p.dp(3))
+            for (i in Intensidade.entries) {
+                val m = ativo && i == b.intensidade
+                addView(p.botao(i.rotulo, marcado = m, ativo = ativo) { acoes.mudarBloco { it.copy(intensidade = i) } }.apply {
+                    textSize = 13.5f; minHeight = 0; minWidth = p.dp(74); setPadding(p.dp(14), 0, p.dp(14), 0)
+                    background = p.fundo(if (m) 0xFF343434.toInt() else 0, 17)
+                    contentDescription = "Intensidade ${i.rotulo}"
+                }, LayoutParams(-2, p.dp(34)))
+            }
+        }
+        return p.coluna().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(faixa(l, "desenhos"), LayoutParams(-1, 0, 1f))
+            addView(forca, LayoutParams(-2, p.dp(40)).apply { topMargin = p.dp(4) })
+        }
     }
 
     /** Borda, que é uma só, e sombra e fita, que ligam e desligam em separado. As larguras cabem em 360 dp, sem rolar. */
