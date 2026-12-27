@@ -47,6 +47,7 @@ import com.russo.tripti.core.por
 import com.russo.tripti.core.preencher
 import com.russo.tripti.core.semVagos
 import com.russo.tripti.core.slidesDoPost
+import com.russo.tripti.core.temFoto
 import com.russo.tripti.core.vagos
 import java.util.Locale
 import java.util.concurrent.CancellationException
@@ -60,6 +61,10 @@ class MainActivity : Activity() {
     private lateinit var tocador: Tocador
     private lateinit var mesa: Mesa
     private lateinit var passador: Passador
+    /** A capa na grade do perfil, por cima da prévia. */
+    private lateinit var grade: Grade
+    private lateinit var telaDaGrade: View
+    private lateinit var botaoDaGrade: TextView
     private lateinit var vazio: View
     private lateinit var painel: Painel
     private lateinit var aviso: TextView
@@ -114,7 +119,7 @@ class MainActivity : Activity() {
         atualizador = Atualizador(this)
         filmador = Filmador(applicationContext)
         tocador = Tocador(applicationContext, filmador, ::naoTocou) { mesa.invalidate(); passador.invalidate(); painel.andouOVideo() }
-        fotos = Fotos(contentResolver, filmador) { mesa.invalidate(); passador.invalidate(); if (aberto != null) painel.redesenhar() else inicio.redesenhar() }
+        fotos = Fotos(contentResolver, filmador) { mesa.invalidate(); passador.invalidate(); grade.invalidate(); if (aberto != null) painel.redesenhar() else inicio.redesenhar() }
         montarTela()
         fotos.aoTerCores = { if (aberto != null) painel.coresProntas() }
         estado?.getString(DESTINO)?.let { d -> destino = Destino.entries.firstOrNull { it.name == d } ?: Destino.SLIDES }
@@ -137,7 +142,7 @@ class MainActivity : Activity() {
     @Deprecated("O gesto de voltar fecha a prévia, depois o projeto, depois o app")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
-        if (configuracoes.visibility == View.VISIBLE) fecharConfiguracoes() else if (galeria.visibility == View.VISIBLE) galeria.visibility = View.GONE else if (passador.visibility == View.VISIBLE) verPrevia(false) else if (aberto != null) irParaInicio() else super.onBackPressed()
+        if (configuracoes.visibility == View.VISIBLE) fecharConfiguracoes() else if (galeria.visibility == View.VISIBLE) galeria.visibility = View.GONE else if (telaDaGrade.visibility == View.VISIBLE) verGrade(false) else if (passador.visibility == View.VISIBLE) verPrevia(false) else if (aberto != null) irParaInicio() else super.onBackPressed()
     }
 
     // ---------- projetos ----------
@@ -148,7 +153,7 @@ class MainActivity : Activity() {
         solta = null; intacto = null
         escolhido = if (projeto.blocos.isEmpty()) -1 else 0
         desfazer.clear(); refazer.clear(); antesDoGesto = null
-        passador.visibility = View.GONE
+        passador.visibility = View.GONE; telaDaGrade.visibility = View.GONE
         inicio.visibility = View.GONE; configuracoes.visibility = View.GONE; galeria.visibility = View.GONE; editor.visibility = View.VISIBLE
         mesa.mostrar(Projeto(), -1) // esquece a rolagem do projeto anterior
         atualizar()
@@ -707,10 +712,18 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(8), dp(16), dp(8)); gravity = Gravity.CENTER; visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        grade = Grade(this, pintor).apply { contentDescription = "A capa na grade do perfil" }
+        telaDaGrade = p.coluna().apply {
+            setBackgroundColor(0xFF000000.toInt()); isClickable = true; visibility = View.GONE; setPadding(0, dp(8), 0, dp(60))
+            addView(texto("A capa deste post é a primeira. As outras são dos seus projetos mais recentes.", 14f, fraco).apply { gravity = Gravity.CENTER; setPadding(dp(28), 0, dp(28), dp(10)) })
+            addView(grade, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        botaoDaGrade = botao("") { verGrade(telaDaGrade.visibility != View.VISIBLE) }.apply { background = p.fundo(Painel.CAIXA); visibility = View.GONE }
         val palco = FrameLayout(this).apply {
             addView(mesa, FrameLayout.LayoutParams(-1, -1))
             addView(aviso, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(16), 0, dp(16), dp(10)) })
-            addView(vazio, FrameLayout.LayoutParams(-1, -1)); addView(passador, FrameLayout.LayoutParams(-1, -1))
+            addView(vazio, FrameLayout.LayoutParams(-1, -1)); addView(passador, FrameLayout.LayoutParams(-1, -1)); addView(telaDaGrade, FrameLayout.LayoutParams(-1, -1))
+            addView(botaoDaGrade, FrameLayout.LayoutParams(-2, dp(48), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(8) })
         }
         barra = p.linha().apply { setPadding(dp(4), dp(4), dp(6), dp(4)) }
         painel = Painel(this, p, pintor, fotos, tocador, acoesDoPainel)
@@ -735,8 +748,20 @@ class MainActivity : Activity() {
     private fun verPrevia(v: Boolean) {
         if (v) { passador.projeto = projeto.semVagos(); passador.posicao = (slideEscolhido() ?: 0).toFloat() }
         passador.visibility = if (v) View.VISIBLE else View.GONE
+        telaDaGrade.visibility = View.GONE
         atualizar()
         if (v) tocarNaPrevia(passador.posicao.toInt()) else tocador.parar()
+    }
+
+    /** Troca entre os slides e a capa na grade do perfil. */
+    private fun verGrade(v: Boolean) {
+        if (v) {
+            tocador.parar()
+            grade.posts = listOf(projeto.semVagos()) + projetos.listar().filter { it.id != aberto?.id && it.projeto.temFoto() }.map { it.projeto.semVagos() }
+        }
+        telaDaGrade.visibility = if (v) View.VISIBLE else View.GONE
+        atualizar()
+        if (!v) tocarNaPrevia(passador.posicao.roundToInt())
     }
 
     /** Como no feed: os vídeos do slide à vista tocam juntos, com o som do que estiver ligado. */
@@ -747,7 +772,7 @@ class MainActivity : Activity() {
 
     private fun atualizar() {
         val temFoto = projeto.blocos.isNotEmpty()
-        if (!temFoto) passador.visibility = View.GONE
+        if (!temFoto) { passador.visibility = View.GONE; telaDaGrade.visibility = View.GONE }
         val vendo = passador.visibility == View.VISIBLE
         mesa.mostrar(projeto, escolhido, solta)
         if (!vendo) {
@@ -756,12 +781,14 @@ class MainActivity : Activity() {
             else if (tocador.tocando) { val l = projeto.videosDe(slideEscolhido()!!); if (!tocador.abertos(l)) tocador.tocar(l) } // um vídeo entrou, saiu ou foi trocado
         }
         vazio.visibility = if (temFoto) View.GONE else View.VISIBLE
+        val naGrade = telaDaGrade.visibility == View.VISIBLE
+        botaoDaGrade.visibility = if (vendo) View.VISIBLE else View.GONE; botaoDaGrade.text = if (naGrade) "Ver os slides" else "Ver na grade do perfil"
         painel.visibility = if (temFoto && !vendo) View.VISIBLE else View.GONE
 
         barra.removeAllViews()
         if (vendo) {
             barra.addView(botao("Voltar a editar") { verPrevia(false) }); barra.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-            if (projeto.slides > 1) barra.addView(botao("Só este slide") { exportar(passador.posicao.roundToInt()) }.apply { contentDescription = "Exportar só este slide"; setPadding(dp(10), 0, dp(10), 0) })
+            if (projeto.slides > 1 && !naGrade) barra.addView(botao("Só este slide") { exportar(passador.posicao.roundToInt()) }.apply { contentDescription = "Exportar só este slide"; setPadding(dp(10), 0, dp(10), 0) })
         } else {
             // as larguras somam menos de 360 dp, para o Exportar caber inteiro em celular estreito
             barra.addView(p.icone(R.drawable.ic_voltar, "Voltar aos projetos") { irParaInicio() }, LinearLayout.LayoutParams(dp(44), dp(48)))
