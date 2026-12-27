@@ -9,6 +9,7 @@ import com.russo.tripti.core.Estilo
 import com.russo.tripti.core.Ficha
 import com.russo.tripti.core.Fonte
 import com.russo.tripti.core.Formato
+import com.russo.tripti.core.Intensidade
 import com.russo.tripti.core.Lado
 import com.russo.tripti.core.Legenda
 import com.russo.tripti.core.Nomeador
@@ -108,7 +109,7 @@ class Projetos(ctx: Context) {
         .put("estilo", b.estilo.name).put("papel", b.papel.name).put("zoom", b.zoom).put("cx", b.centroX).put("cy", b.centroY)
         .put("camera", b.ficha.camera).put("lente", b.ficha.lente).put("focal", b.ficha.focal).put("abertura", b.ficha.abertura)
         .put("velocidade", b.ficha.velocidade).put("iso", b.ficha.iso).put("compensacao", b.ficha.compensacao)
-        .put("lado", b.lado.name).put("cor", b.cor).put("legendaCima", b.legenda?.cima).put("legendaBaixo", b.legenda?.baixo).put("video", gravar(b.video)).put("desenho", b.desenho?.name)
+        .put("lado", b.lado.name).put("cor", b.cor).put("legendaCima", b.legenda?.cima).put("legendaBaixo", b.legenda?.baixo).put("video", gravar(b.video)).put("desenho", b.desenho?.name).put("intensidade", b.intensidade.name)
         .put("espaco", gravar(b.espaco)).put("tom", b.tom?.name)
 
     private fun ler(j: JSONObject): Bloco {
@@ -118,7 +119,7 @@ class Projetos(ctx: Context) {
             Estilo.valueOf(j.getString("estilo")), runCatching { Papel.valueOf(j.getString("papel")) }.getOrDefault(Papel.BRANCO), j.getDouble("zoom"), j.getDouble("cx"), j.getDouble("cy"),
             Ficha(t("camera"), t("lente"), t("focal"), t("abertura"), t("velocidade"), t("iso"), if (j.has("compensacao")) j.getDouble("compensacao") else null),
             t("lado")?.let(Lado::valueOf) ?: Lado.BAIXO, cor = if (j.has("cor")) j.getInt("cor") else null, legenda = t("legendaCima")?.let { Legenda(it, t("legendaBaixo").orEmpty()) }, video = lerVideo(j),
-            desenho = t("desenho")?.let { runCatching { Desenho.valueOf(it) }.getOrNull() }, espaco = lerEspaco(j), tom = t("tom")?.let { runCatching { Tom.valueOf(it) }.getOrNull() },
+            desenho = t("desenho")?.let { runCatching { Desenho.valueOf(it) }.getOrNull() }, intensidade = t("intensidade")?.let { runCatching { Intensidade.valueOf(it) }.getOrNull() } ?: Intensidade.NORMAL, espaco = lerEspaco(j), tom = t("tom")?.let { runCatching { Tom.valueOf(it) }.getOrNull() },
         )
     }
 }

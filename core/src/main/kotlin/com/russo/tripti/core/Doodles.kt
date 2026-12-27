@@ -52,7 +52,17 @@ object Doodles {
 
     fun desenhar(p: Pincel, qual: Desenho, b: Bloco, altura: Int) {
         val c = cena(qual, b.slides, altura)
-        val cores = IntArray(c.tons.size) { Cores.misturar(b.fundo, b.tinta, c.tons[it]) }
+        // em fundos escuros, OKLab comprime tons perto de L=0; compensamos no Sutil para não sumir no preto
+        val escuro = (b.tinta and 0xFF) > 128
+        val f = when {
+            b.intensidade == Intensidade.NORMAL -> 1.0
+            b.intensidade == Intensidade.SUTIL && escuro -> 0.82
+            else -> b.intensidade.fator
+        }
+        val cores = IntArray(c.tons.size) {
+            val t = if (f == 1.0) c.tons[it] else (c.tons[it] * f).coerceIn(0.08, 0.96)
+            Cores.misturar(b.fundo, b.tinta, t)
+        }
         for (it in c.itens) when (it) {
             is Traco -> p.traco(it.xy, it.espessura, cores[it.tom], it.fechado)
             is Quadro -> p.retangulo(it.x, it.y, it.w, it.h, cores[it.tom])

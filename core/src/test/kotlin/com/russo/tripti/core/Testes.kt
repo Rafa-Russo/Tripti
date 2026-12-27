@@ -893,6 +893,13 @@ fun main() {
             val cCor = Contador()
             Cartoes.fundo(cCor, b.comMaterial(Papel.CARTOLINA).comCor(0xFF1F2430.toInt()), Formato.F34.altura)
             exige(Doodles.calculos == antes + 1 && cCor.tracos == c1.tracos && cCor.cor != c1.cor) { "$desenho recalculou ou não trocou cor" }
+            val cSutil = Contador()
+            Cartoes.fundo(cSutil, b.copy(intensidade = Intensidade.SUTIL), Formato.F34.altura)
+            val cForte = Contador()
+            Cartoes.fundo(cForte, b.copy(intensidade = Intensidade.FORTE), Formato.F34.altura)
+            exige(Doodles.calculos == antes + 1 && cSutil.primeiro === c1.primeiro && cForte.primeiro === c1.primeiro && cSutil.cor != c1.cor && cForte.cor != c1.cor && cSutil.cor != cForte.cor) {
+                "$desenho recalculou ou não mudou o tom ao trocar intensidade"
+            }
 
             // formato diferente e número de slides diferente calculam uma vez cada e depois reaproveitam
             Cartoes.fundo(Contador(), b, Formato.F45.altura)
@@ -907,6 +914,53 @@ fun main() {
             exige(Doodles.calculos == antes + 3) { "$desenho recalculou para 1 slide" }
         }
         "${Desenho.entries.size} desenhos sem recálculo no 2º desenho; mapa 1º ${mapa1Ms} ms, 2º ${mapa2Ms} ms"
+    }
+
+    teste("intensidade do desenho: Sutil, Normal e Forte") {
+        // Normal tem que ficar idêntico ao padrão de hoje (fator 1.0 sem mudança de tom)
+        exige(Bloco.liso(1, 3, Papel.BRANCO, Desenho.PASSEIO).intensidade == Intensidade.NORMAL && Intensidade.NORMAL.fator == 1.0) { "padrão não é Normal" }
+        var mx = 0
+        var menorPicoSutil = 255
+        for (desenho in Desenho.entries) for (papel in listOf(Papel.BRANCO, Papel.PRETO)) {
+            fun contraste(i: Intensidade): Pair<Double, Int> {
+                val b = Bloco.liso(1, 1, papel, desenho).copy(intensidade = i)
+                val img = TelaJava(Formato.F34.altura, 0).also { Cartoes.fundo(it, b, Formato.F34.altura) }.img
+                var soma = 0L; var n = 0; var pico = 0
+                for (y in 0 until Formato.F34.altura) for (x in 0 until LARGURA) {
+                    val c = img.getRGB(x, y)
+                    if (c != b.fundo) {
+                        var delta = 0
+                        for (d in intArrayOf(0, 8, 16)) {
+                            val k = abs((c shr d and 255) - (b.fundo shr d and 255))
+                            soma += k; delta = maxOf(delta, k)
+                        }
+                        pico = maxOf(pico, delta); n++
+                    }
+                }
+                exige(n > 1_000) { "$desenho em $papel ($i) quase invisível: $n px" }
+                return (soma / (3.0 * n)) to pico
+            }
+            val (s, picoS) = contraste(Intensidade.SUTIL)
+            val (m, picoM) = contraste(Intensidade.NORMAL)
+            val (f, picoF) = contraste(Intensidade.FORTE)
+            menorPicoSutil = minOf(menorPicoSutil, picoS)
+            // exige contraste mínimo visível no Sutil (inclusive em fundo preto), e ordem Sutil < Normal < Forte
+            exige(picoS >= 18) { "$desenho em $papel (Sutil) sumiu no fundo: pico $picoS de 255" }
+            exige(s < m && m < f && picoS < picoM && picoM <= picoF) { "$desenho em $papel não ordenou contraste: sutil=($s,$picoS), normal=($m,$picoM), forte=($f,$picoF)" }
+        }
+        // emendas continuam com diferença 0 em Sutil e Forte nos dois formatos
+        for (i in listOf(Intensidade.SUTIL, Intensidade.FORTE)) for (f in Formato.entries) {
+            val h = f.altura
+            val b = Bloco.liso(1, 3, Papel.BRANCO, Desenho.PASSEIO).copy(intensidade = i)
+            val inteiro = TelaJava(h, 0, largura = 3 * LARGURA).also { Cartoes.fundo(it, b, h) }.img
+            for (k in 0..2) {
+                val sl = TelaJava(h, k * LARGURA).also { Montador.slide(b, k, h, fonte, 1, it) }.img
+                for (y in 0 until h) for (x in 0 until LARGURA) for (d in intArrayOf(0, 8, 16))
+                    mx = maxOf(mx, abs((inteiro.getRGB(k * LARGURA + x, y) shr d and 255) - (sl.getRGB(x, y) shr d and 255)))
+            }
+        }
+        exige(mx <= 1) { "emenda da intensidade com diferença $mx" }
+        "${Desenho.entries.size} desenhos, Sutil < Normal < Forte (menor pico Sutil $menorPicoSutil/255), diferença máxima $mx"
     }
 
     teste("tira 35 mm e negativo encaixam nas emendas em 3:4 e 4:5") {
