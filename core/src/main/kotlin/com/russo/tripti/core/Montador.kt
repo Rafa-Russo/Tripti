@@ -2,6 +2,12 @@ package com.russo.tripti.core
 
 /** Junta fundo, foto e textos de um slide. Cada slide é montado sozinho, direto do original. */
 object Montador {
+    /** Altura de um story (9:16), sempre com 1080 px de largura. */
+    const val ALTURA_STORY = 1920
+
+    /** Posição vertical do slide dentro do story (centralizado). */
+    fun margemDoStory(altura: Int) = (ALTURA_STORY - altura) / 2
+
     /** Tela de um slide: o desenho já vem deslocado, e [foto] grava pixels prontos sem reamostrar. */
     interface Tela : Pincel {
         fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int)
@@ -79,5 +85,33 @@ object Montador {
             tela.foto(Redutor.reduzir(f.fonte, f.orientacao, r, x1 - x0, y1 - y0), x0, y0, x1 - x0, y1 - y0)
             Acabamento.naFrente(tela, s, q)
         }
+    }
+
+    /**
+     * Monta o slide [n] como story em 1080 × 1920, centralizado e sem reamostrar o slide:
+     * os pixels do slide entram idênticos aos da exportação normal, e a sobra em cima e embaixo
+     * leva o fundo (material e cor) do próprio slide, alinhado ao ladrilho de 540 px.
+     */
+    fun story(
+        p: Projeto,
+        n: Int,
+        abrir: (String) -> Aberta,
+        telaSlide: Tela,
+        origemSlide: (Int) -> Unit,
+        lerSlide: () -> IntArray,
+        telaStory: Tela,
+        origemStory: (Int, Int) -> Unit,
+    ) {
+        val altura = p.formato.altura
+        val margem = margemDoStory(altura)
+        val (b, _) = p.noSlide(n)
+        // desloca em 540 - margem para o ladrilho de 540 px do material encaixar sem degrau nas bordas do slide
+        val passo = 540
+        origemStory(0, passo - margem)
+        telaStory.retangulo(0f, 0f, LARGURA.toFloat(), (ALTURA_STORY + passo).toFloat(), if (b.mostraFundo) b.fundo else 0xFF000000.toInt())
+        if (b.mostraFundo && b.papel.textura) Papeis.desenhar(telaStory, b.papel, b.tingida, 1, ALTURA_STORY + passo)
+        slide(p, n, abrir, telaSlide, origemSlide)
+        origemStory(0, 0)
+        telaStory.foto(lerSlide(), 0, margem, LARGURA, altura)
     }
 }

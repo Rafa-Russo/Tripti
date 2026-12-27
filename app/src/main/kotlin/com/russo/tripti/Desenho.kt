@@ -107,18 +107,19 @@ open class PincelAndroid(assets: AssetManager) : Pincel {
 class TelaAndroid(assets: AssetManager, altura: Int) : PincelAndroid(assets), Montador.Tela {
     var bitmap: Bitmap = Bitmap.createBitmap(LARGURA, altura, Bitmap.Config.ARGB_8888); private set
     private var deslocamento = 0
+    private var deslocamentoY = 0
 
-    /** Coloca a origem do desenho [x] pixels à esquerda do slide. */
-    fun origem(x: Int) {
-        deslocamento = x
+    /** Coloca a origem do desenho [x] pixels à esquerda e [y] pixels acima do slide. */
+    fun origem(x: Int, y: Int = 0) {
+        deslocamento = x; deslocamentoY = y
         xMin = x.toFloat(); xMax = (x + LARGURA).toFloat()
-        canvas = Canvas(bitmap).apply { translate(-x.toFloat(), 0f) }
+        canvas = Canvas(bitmap).apply { translate(-x.toFloat(), -y.toFloat()) }
     }
 
     /** Troca a folha em que se desenha. O que já foi desenhado na outra fica nela. */
-    fun trocar(b: Bitmap) { bitmap = b; origem(deslocamento) }
+    fun trocar(b: Bitmap) { bitmap = b; origem(deslocamento, deslocamentoY) }
 
-    override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = bitmap.setPixels(pixels, 0, w, x - deslocamento, y, w, h)
+    override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = bitmap.setPixels(pixels, 0, w, x - deslocamento, y - deslocamentoY, w, h)
 }
 
 /** Prévia de um bloco na tela. Com `leve`, usa só a miniatura, o bastante para capas pequenas. */

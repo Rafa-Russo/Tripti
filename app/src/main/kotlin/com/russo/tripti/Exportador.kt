@@ -77,6 +77,40 @@ object Exportador {
         }
     }
 
+    /** Salva o slide [n] como story (1080 × 1920), direto dos originais e comprimido uma única vez. */
+    fun exportarStory(ctx: Context, fotos: Fotos, projeto: Projeto, n: Int, cancelado: () -> Boolean): Uri {
+        val cr = ctx.contentResolver
+        val altura = projeto.formato.altura
+        val nome = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val agora = System.currentTimeMillis()
+        var salvo: Uri? = null
+        val telaSlide = TelaAndroid(ctx.assets, altura)
+        val telaStory = TelaAndroid(ctx.assets, Montador.ALTURA_STORY)
+        val pxSlide = IntArray(LARGURA * altura)
+        val pxStory = IntArray(LARGURA * Montador.ALTURA_STORY)
+        val abertas = HashMap<String, Original>()
+        try {
+            if (cancelado()) throw CancellationException()
+            val abrir = { u: String -> abertas.getOrPut(u) { fotos.original(u) }.let { Montador.Aberta(it.fonte, it.orientacao) } }
+            Montador.story(
+                projeto, n, abrir,
+                telaSlide, { telaSlide.origem(it) },
+                { telaSlide.bitmap.getPixels(pxSlide, 0, LARGURA, 0, 0, LARGURA, altura); pxSlide },
+                telaStory, telaStory::origem,
+            )
+            if (cancelado()) throw CancellationException()
+            telaStory.bitmap.getPixels(pxStory, 0, LARGURA, 0, 0, LARGURA, Montador.ALTURA_STORY)
+            return gravar(cr, pxStory, Montador.ALTURA_STORY, "tripti-story-$nome-%02d.jpg".format(Locale.US, n + 1), agora) { salvo = it }
+        } catch (e: Throwable) {
+            salvo?.let { runCatching { cr.delete(it, null, null) } }
+            throw e
+        } finally {
+            abertas.values.forEach { it.close() }
+            telaSlide.bitmap.recycle()
+            telaStory.bitmap.recycle()
+        }
+    }
+
     /** [criado] recebe o endereço assim que o arquivo existe, para poder ser apagado se a gravação falhar. */
     private fun gravar(cr: ContentResolver, px: IntArray, altura: Int, nome: String, quando: Long, criado: (Uri) -> Unit): Uri {
         val v = ContentValues().apply {
@@ -131,6 +165,17 @@ object Exportador {
         for (i in tentativas) {
             try { ctx.startActivity(i); return } catch (_: ActivityNotFoundException) { } catch (_: SecurityException) { }
         }
+    }
+
+    /** Abre o menu de compartilhamento do Android para um story salvo. */
+    fun compartilhar(ctx: Context, uri: Uri) {
+        val i = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = ClipData.newRawUri(null, uri)
+        }
+        runCatching { ctx.startActivity(Intent.createChooser(i, "Compartilhar story")) }
     }
 
     private const val INSTAGRAM = "com.instagram.android"

@@ -34,6 +34,7 @@ import com.russo.tripti.core.Layout
 import com.russo.tripti.core.Letreiro
 import com.russo.tripti.core.MAX_SLIDES
 import com.russo.tripti.core.Modelo
+import com.russo.tripti.core.Montador
 import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
@@ -64,7 +65,9 @@ class MainActivity : Activity() {
     /** A capa na grade do perfil, por cima da prévia. */
     private lateinit var grade: Grade
     private lateinit var telaDaGrade: View
+    private lateinit var acoesDaPrevia: LinearLayout
     private lateinit var botaoDaGrade: TextView
+    private lateinit var botaoDoStory: TextView
     private lateinit var vazio: View
     private lateinit var painel: Painel
     private lateinit var aviso: TextView
@@ -600,12 +603,16 @@ class MainActivity : Activity() {
 
     // ---------- exportação ----------
 
-    /** Exporta o carrossel ou, com [so], um slide dele. */
-    private fun exportar(so: Int? = null) {
+    /** Exporta o carrossel ou, com [so], um slide dele (ou esse slide em 9:16 quando [story]). */
+    private fun exportar(so: Int? = null, story: Boolean = false) {
         if (ocupado || projeto.blocos.isEmpty()) return
+        if (story && so != null && Montador.temVideo(projeto, so)) {
+            avisar("Salvar como story ainda só funciona para slides de foto, sem vídeo.")
+            return
+        }
         val aqui = so?.let(projeto::idsDoSlide)
         val vagos = projeto.vagos().filter { aqui == null || it.id in aqui }; val vao = projeto.slidesDoPost().filter { so == null || it == so }
-        if (vagos.isEmpty()) { conferirPixels(projeto, vao); return }
+        if (vagos.isEmpty()) { conferirPixels(projeto, vao, story); return }
         if (vao.isEmpty()) { avisar(if (so != null) "Este slide ainda está sem foto e sem vídeo." else "Ponha pelo menos uma foto ou vídeo antes de exportar."); return }
         val fora = if (so != null) emptyList() else (0 until projeto.slides).filter { it !in vao }.map { it + 1 }
         AlertDialog.Builder(this).setTitle(if (vagos.size == 1) "Falta 1 espaço" else "Faltam ${vagos.size} espaços")
@@ -617,7 +624,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Voltar e preencher") { _, _ ->
                 arrumar(vagos[0].id)
             }
-            .setNegativeButton("Exportar assim") { _, _ -> conferirPixels(projeto.semVagos(), vao) }.show()
+            .setNegativeButton("Exportar assim") { _, _ -> conferirPixels(projeto.semVagos(), vao, story) }.show()
     }
 
     /** Sai da prévia, se for o caso, e escolhe o bloco ou a foto por cima que precisa de atenção. */
@@ -628,7 +635,7 @@ class MainActivity : Activity() {
     }
 
     /** Avisa sobre o que não pode ir ou vai perder qualidade e, se estiver tudo certo, exporta os slides [quais]. */
-    private fun conferirPixels(p: Projeto, quais: List<Int>) {
+    private fun conferirPixels(p: Projeto, quais: List<Int>, story: Boolean = false) {
         val cheio = quais.firstOrNull { p.videosPorSlide()[it] > Video.POR_SLIDE }
         if (cheio != null) {
             AlertDialog.Builder(this).setTitle("Vídeos demais no slide ${cheio + 1}").setMessage("Cada slide aceita até ${Video.POR_SLIDE} vídeos. Leve algum para outro slide e exporte de novo.").setPositiveButton("Voltar e ajustar") { _, _ ->
@@ -643,16 +650,16 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this).setTitle("Vai perder nitidez")
                 .setMessage((if (ampliadas == 1) "Uma foto ou vídeo não tem" else "$ampliadas fotos ou vídeos não têm") + " pixels suficientes para o tamanho escolhido e seriam ampliados. Diminua o zoom ou o tamanho, ocupe menos slides ou use um estilo com margem.")
                 .setPositiveButton("Voltar e ajustar") { _, _ -> arrumar(semPixel[0]) }
-                .setNegativeButton("Exportar assim") { _, _ -> gerar(p, quais) }.show()
-        } else gerar(p, quais)
+                .setNegativeButton("Exportar assim") { _, _ -> gerar(p, quais, story) }.show()
+        } else gerar(p, quais, story)
     }
 
-    private fun gerar(p: Projeto, quais: List<Int>) {
+    private fun gerar(p: Projeto, quais: List<Int>, story: Boolean = false) {
         ocupado = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tocador.parar() // o aparelho pode não ter decodificador para tocar e exportar ao mesmo tempo
         val parar = AtomicBoolean()
-        val d = AlertDialog.Builder(this).setTitle("Exportando").setMessage("Preparando").setCancelable(false)
+        val d = AlertDialog.Builder(this).setTitle("Exportando").setMessage(if (story) "Montando o story" else "Preparando").setCancelable(false)
             .setNegativeButton("Cancelar", null).show()
         d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { parar.set(true); it.isEnabled = false; d.setMessage("Cancelando") }
         var dito = ""
@@ -661,14 +668,15 @@ class MainActivity : Activity() {
             if (s != dito) { dito = s; runOnUiThread { if (!parar.get()) d.setMessage(s) } }
         }
         trabalho.execute {
-            val r = try { Result.success(Exportador.exportar(applicationContext, fotos, filmador, p, quais, parar::get, ::dizerProgresso)) }
-            catch (e: Throwable) { Result.failure(e) }
+            val r = try {
+                Result.success(if (story) listOf(Exportador.exportarStory(applicationContext, fotos, p, quais[0], parar::get)) else Exportador.exportar(applicationContext, fotos, filmador, p, quais, parar::get, ::dizerProgresso))
+            } catch (e: Throwable) { Result.failure(e) }
             runOnUiThread {
                 ocupado = false
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 if (isDestroyed) return@runOnUiThread
                 d.dismiss()
-                r.onSuccess { exportado(it, p) }.onFailure {
+                r.onSuccess { if (story) exportadoStory(it[0]) else exportado(it, p) }.onFailure {
                     if (it is CancellationException) { avisar("Exportação cancelada. Nada foi salvo."); return@onFailure }
                     val m = if (it is OutOfMemoryError) "Faltou memória para abrir uma das fotos. Feche outros apps e tente de novo."
                     else "Nada foi salvo. Confira se as fotos e os vídeos ainda estão na galeria e se há espaço no celular.\n\nDetalhe: ${it.message ?: it.javaClass.simpleName}"
@@ -676,6 +684,13 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun exportadoStory(uri: Uri) {
+        AlertDialog.Builder(this).setTitle("Story na galeria")
+            .setMessage("Salvo em 9:16 em Pictures/${Exportador.PASTA}.")
+            .setPositiveButton("Compartilhar") { _, _ -> Exportador.compartilhar(this, uri) }
+            .setNegativeButton("Fechar", null).show()
     }
 
     private fun exportado(uris: List<Uri>, p: Projeto) {
@@ -718,12 +733,20 @@ class MainActivity : Activity() {
             addView(texto("A capa deste post é a primeira. As outras são dos seus projetos mais recentes.", 14f, fraco).apply { gravity = Gravity.CENTER; setPadding(dp(28), 0, dp(28), dp(10)) })
             addView(grade, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        botaoDaGrade = botao("") { verGrade(telaDaGrade.visibility != View.VISIBLE) }.apply { background = p.fundo(Painel.CAIXA); visibility = View.GONE }
+        botaoDaGrade = botao("") { verGrade(telaDaGrade.visibility != View.VISIBLE) }.apply { background = p.fundo(Painel.CAIXA) }
+        botaoDoStory = botao("Salvar story") { exportar(passador.posicao.roundToInt(), story = true) }.apply {
+            contentDescription = "Salvar este slide como story"; background = p.fundo(Painel.CAIXA)
+        }
+        acoesDaPrevia = p.linha().apply {
+            visibility = View.GONE
+            addView(botaoDaGrade, LinearLayout.LayoutParams(-2, dp(48)))
+            addView(botaoDoStory, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(8) })
+        }
         val palco = FrameLayout(this).apply {
             addView(mesa, FrameLayout.LayoutParams(-1, -1))
             addView(aviso, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(16), 0, dp(16), dp(10)) })
             addView(vazio, FrameLayout.LayoutParams(-1, -1)); addView(passador, FrameLayout.LayoutParams(-1, -1)); addView(telaDaGrade, FrameLayout.LayoutParams(-1, -1))
-            addView(botaoDaGrade, FrameLayout.LayoutParams(-2, dp(48), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(8) })
+            addView(acoesDaPrevia, FrameLayout.LayoutParams(-2, dp(48), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(8) })
         }
         barra = p.linha().apply { setPadding(dp(4), dp(4), dp(6), dp(4)) }
         painel = Painel(this, p, pintor, fotos, tocador, acoesDoPainel)
@@ -782,7 +805,9 @@ class MainActivity : Activity() {
         }
         vazio.visibility = if (temFoto) View.GONE else View.VISIBLE
         val naGrade = telaDaGrade.visibility == View.VISIBLE
-        botaoDaGrade.visibility = if (vendo) View.VISIBLE else View.GONE; botaoDaGrade.text = if (naGrade) "Ver os slides" else "Ver na grade do perfil"
+        acoesDaPrevia.visibility = if (vendo) View.VISIBLE else View.GONE
+        botaoDaGrade.text = if (naGrade) "Ver os slides" else "Ver na grade do perfil"
+        botaoDoStory.visibility = if (vendo && !naGrade) View.VISIBLE else View.GONE
         painel.visibility = if (temFoto && !vendo) View.VISIBLE else View.GONE
 
         barra.removeAllViews()

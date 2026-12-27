@@ -1004,6 +1004,52 @@ fun main() {
         "Tira e Negativo 35 mm, 1 e 3 slides, 3:4 e 4:5, diferença máxima $mx"
     }
 
+    teste("story em 9:16 centraliza o slide com os mesmos pixels") {
+        val cor = 0xFF3262A8.toInt()
+        for (f in Formato.entries) {
+            val h = f.altura
+            val margem = Montador.margemDoStory(h)
+            exige(margem == (1920 - h) / 2 && margem * 2 + h == Montador.ALTURA_STORY) { "${f.rotulo}: margem $margem" }
+            // colagem com papel texturizado + foto solta + texto, Polaroid com linho e Cheia (sobra preta)
+            val colagem = Projeto(f, listOf(Bloco.liso(1, 3, Papel.QUADRICULADO).comCor(cor)), listOf(
+                Solta(10, "a", foto.width, foto.height, 1, 1620.0, h * 0.5, 680.0, Borda.BRANCA, sombra = true, fita = true),
+                Letreiro.por(TelaJava(10, 0), Solta(11, "", 1, 1, 1, 1620.0, h * 0.2, 1.0), Texto("Story 9:16", etiqueta = true)),
+            ))
+            val polaroid = Projeto(f, listOf(Bloco(1, "a", foto.width, foto.height, 1, Estilo.POLAROID, Papel.AREIA)))
+            val cheia = Projeto(f, listOf(Bloco(1, "a", foto.width, foto.height, 1, Estilo.CHEIA, Papel.BRANCO)))
+            for ((nome, p, n) in listOf(Triple("colagem", colagem, 1), Triple("polaroid", polaroid, 0), Triple("cheia", cheia, 0))) {
+                val slideDireto = TelaJava(h, 0).also { t -> Montador.slide(p, n, { Montador.Aberta(fonte, 1) }, t, t::origem) }.img
+                val telaSlide = TelaJava(h, 0)
+                val telaStory = TelaJava(Montador.ALTURA_STORY, 0)
+                Montador.story(p, n, { Montador.Aberta(fonte, 1) }, telaSlide, telaSlide::origem, { pixels(telaSlide.img) }, telaStory, telaStory::origem)
+                val story = telaStory.img
+                exige(story.width == LARGURA && story.height == Montador.ALTURA_STORY) { "$nome em ${f.rotulo}: ${story.width}x${story.height}" }
+                exige(p.formato == f) { "$nome alterou o formato do projeto" }
+                // pixels do slide dentro do story são bit a bit iguais aos do slide exportado, antes do JPEG
+                for (y in 0 until h) for (x in 0 until LARGURA) {
+                    exige(story.getRGB(x, y + margem) == slideDireto.getRGB(x, y)) { "$nome em ${f.rotulo}: pixel mudou em $x, $y" }
+                }
+                // sobra em cima e embaixo preenchida com o fundo do próprio slide (material e cor)
+                val (b, _) = p.noSlide(n)
+                if (!b.mostraFundo) {
+                    for (y in (0 until margem) + (margem + h until Montador.ALTURA_STORY)) for (x in 0 until LARGURA step 20)
+                        exige(story.getRGB(x, y) == 0xFF000000.toInt()) { "$nome em ${f.rotulo}: sobra não ficou preta em $x, $y" }
+                } else {
+                    val cima = (0 until margem).map { y -> story.getRGB(40, y) }.toSet()
+                    val baixo = (margem + h until Montador.ALTURA_STORY).map { y -> story.getRGB(40, y) }.toSet()
+                    exige(cima.size > 1 && baixo.size > 1) { "$nome em ${f.rotulo}: material sumiu nas sobras" }
+                    // ladrilho do material encaixa sem salto na borda superior do slide (coluna sem foto/texto)
+                    val amostra = Papeis.amostra(b.papel, b.tingida, 540)
+                    for (x in listOf(20, 120, 480)) {
+                        exige(story.getRGB(x, margem - 1) == amostra[539 * 540 + x % 540]) { "$nome em ${f.rotulo}: emenda do material no topo em x=$x" }
+                        exige(story.getRGB(x, margem + h) == amostra[(h % 540) * 540 + x % 540]) { "$nome em ${f.rotulo}: emenda do material na base em x=$x" }
+                    }
+                }
+            }
+        }
+        "1080 x 1920, 3:4 e 4:5, pixels idênticos e material alinhado"
+    }
+
     teste("tempo de um slide a partir de 24 MP") {
         val g = FonteMemoria(IntArray(6000 * 4000) { it * 31 or (255 shl 24) }, 6000, 4000)
         val b = Bloco(1, "f", 6000, 4000); repeat(2) { Montador.slide(b, 0, 1440, g, 1, TelaJava(1440, 0)) }

@@ -114,4 +114,12 @@ fun main(a: Array<String>) {
         }
         tira(ss, 16, "intensidade-$nome.jpg", h, 540)
     }
+    // story 9:16 (1080 x 1920) em 3:4 e 4:5
+    val stories = listOf(Formato.F34, Formato.F45).map { f ->
+        val p = Projeto(f, listOf(Bloco(1, "0", foto(0).largura, foto(0).altura, 1, Estilo.POLAROID, Papel.KRAFT)))
+        val ts = TelaJava(f.altura, 0); val st = TelaJava(Montador.ALTURA_STORY, 0)
+        Montador.story(p, 0, { Montador.Aberta(foto(0), 1) }, ts, ts::origem, { pixels(ts.img) }, st, st::origem)
+        st.img
+    }
+    tira(stories, 16, "story-916.jpg", Montador.ALTURA_STORY, 540)
 }
