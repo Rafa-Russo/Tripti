@@ -222,7 +222,9 @@ def soltas():
     tocar("^Endireitar$"); esperar("^Reta$"); time.sleep(1); assert mesa() == reta, "endireitar não devolveu a foto ao que era"
     tocar("^Desfazer$"); esperar("° para a direita$"); tocar("^Desfazer$"); esperar("^Reta$"); tocar("^Refazer$"); esperar("° para a direita$")
     tocar("^Prévia$"); time.sleep(2); captura("s2f-giro-previa"); tocar("^Só este slide$"); esperar("^1 slide na galeria$"); tocar("(?i)^fechar$")
-    adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "giro")); limpar_exportados(); tocar("^Voltar a editar$"); tocar("^Endireitar$"); esperar("^Reta$")
+    adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "giro")); limpar_exportados(); tocar("^Voltar a editar$")
+    # a volta da prévia mostra o carrossel inteiro; escolher a foto de novo chega perto dela
+    tocar("^Slide vazio 1"); adb("shell", "input", "tap", "702", "883"); esperar("^Aba Girar$"); tocar("^Aba Girar$"); tocar("^Endireitar$"); esperar("^Reta$")
     tocar("^Exportar$"); esperar("^3 slides na galeria$"); tocar("(?i)^fechar$")
     adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "soltas"))
     l = sorted((SAIDA / "soltas").rglob("*.jpg"))
