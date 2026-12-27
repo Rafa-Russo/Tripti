@@ -4,8 +4,6 @@ import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Font
 import java.awt.Graphics2D
-import java.awt.LinearGradientPaint
-import java.awt.RadialGradientPaint
 import java.awt.RenderingHints
 import java.awt.TexturePaint
 import java.awt.geom.Path2D
@@ -48,13 +46,10 @@ class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false, la
         g.color = Color(cor, true); g.fill(c)
     }
     override fun sombra(x: Float, y: Float, w: Float, h: Float, raio: Float) {
-        val e = 2 * raio; val x0 = x + raio; val y0 = y + raio; val x1 = x + w - raio; val y1 = y + h - raio
-        val p = FloatArray(Acabamento.SOMBRA.size) { it / (Acabamento.SOMBRA.size - 1f) }; val l = Array(p.size) { Color(Acabamento.SOMBRA[it], true) }
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF)
-        fun lado(ax: Float, ay: Float, bx: Float, by: Float, r: Rectangle2D.Float) { g.paint = LinearGradientPaint(ax, ay, bx, by, p, l); g.fill(r) }
-        lado(x1, 0f, x1 + e, 0f, Rectangle2D.Float(x1, y0, e, y1 - y0)); lado(x0, 0f, x0 - e, 0f, Rectangle2D.Float(x0 - e, y0, e, y1 - y0))
-        lado(0f, y1, 0f, y1 + e, Rectangle2D.Float(x0, y1, x1 - x0, e)); lado(0f, y0, 0f, y0 - e, Rectangle2D.Float(x0, y0 - e, x1 - x0, e))
-        for (cx in listOf(x0, x1)) for (cy in listOf(y0, y1)) { g.paint = RadialGradientPaint(cx, cy, e, p, l); g.fill(Rectangle2D.Float(if (cx == x0) cx - e else cx, if (cy == y0) cy - e else cy, e, e)) }
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR); g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF)
+        for ((o, d) in Acabamento.pedacos(x, y, w, h, raio)) {
+            val r = d.map { Math.round(it) }; g.drawImage(sombra, r[0], r[1], r[2], r[3], o[0], o[1], o[2], o[3], null)
+        }
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
     }
     override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {
@@ -72,6 +67,7 @@ class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false, la
     override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = img.setRGB(x - desl, y, w, h, pixels, 0, w)
 
     companion object {
+        private val sombra by lazy { BufferedImage(Acabamento.LADO, Acabamento.LADO, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, width, height, Acabamento.SOMBRA, 0, width) } }
         private val fontes = Fonte.entries.associateWith { Font.createFont(Font.TRUETYPE_FONT, File(raiz, "app/src/main/assets/fontes/${it.arquivo}")) }
         private val estampas = IdentityHashMap<IntArray, BufferedImage>()
         private fun fonte(f: Fonte, t: Float) = fontes.getValue(f).deriveFont(t)

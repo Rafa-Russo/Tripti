@@ -5,11 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
-import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -76,25 +73,16 @@ open class PincelAndroid(assets: AssetManager) : Pincel {
         canvas.drawPath(caminho, forma)
     }
 
-    // sem suavizar: os pedaços encostam um no outro, e a suavização deixaria uma linha clara entre eles
-    private val esfumado = Paint()
-    private val reto by lazy { LinearGradient(0f, 0f, 1f, 0f, Acabamento.SOMBRA, null, Shader.TileMode.CLAMP) }
-    private val redondo by lazy { RadialGradient(0f, 0f, 1f, Acabamento.SOMBRA, null, Shader.TileMode.CLAMP) }
-    private val lugarDoEsfumado = Matrix()
+    // sem suavizar as bordas: os pedaços encostam um no outro, e a suavização deixaria uma linha clara entre eles
+    private val esfumado = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val imagemDaSombra by lazy { Bitmap.createBitmap(Acabamento.SOMBRA, Acabamento.LADO, Acabamento.LADO, Bitmap.Config.ARGB_8888) }
+    private val deOnde = Rect()
+    private val paraOnde = RectF()
 
     override fun sombra(x: Float, y: Float, w: Float, h: Float, raio: Float) {
-        val e = 2 * raio; val x0 = x + raio; val y0 = y + raio; val x1 = x + w - raio; val y1 = y + h - raio
-        esfumado.shader = reto
-        for (lado in 0..3) {
-            // cada lado é o mesmo degradê, girado para fora
-            val (px, py) = when (lado) { 0 -> x1 to y0; 1 -> x0 to y1; 2 -> x0 to y0; else -> x0 to y0 }
-            lugarDoEsfumado.setScale(e, e); lugarDoEsfumado.postRotate(90f * lado); lugarDoEsfumado.postTranslate(px, py); reto.setLocalMatrix(lugarDoEsfumado)
-            when (lado) { 0 -> canvas.drawRect(x1, y0, x1 + e, y1, esfumado); 1 -> canvas.drawRect(x0, y1, x1, y1 + e, esfumado); 2 -> canvas.drawRect(x0 - e, y0, x0, y1, esfumado); else -> canvas.drawRect(x0, y0 - e, x1, y0, esfumado) }
-        }
-        esfumado.shader = redondo
-        for ((px, dx) in arrayOf(x0 to -e, x1 to e)) for ((py, dy) in arrayOf(y0 to -e, y1 to e)) {
-            lugarDoEsfumado.setScale(e, e); lugarDoEsfumado.postTranslate(px, py); redondo.setLocalMatrix(lugarDoEsfumado)
-            canvas.drawRect(minOf(px, px + dx), minOf(py, py + dy), maxOf(px, px + dx), maxOf(py, py + dy), esfumado)
+        for ((o, d) in Acabamento.pedacos(x, y, w, h, raio)) {
+            deOnde.set(o[0], o[1], o[2], o[3]); paraOnde.set(d[0], d[1], d[2], d[3])
+            canvas.drawBitmap(imagemDaSombra, deOnde, paraOnde, esfumado)
         }
     }
 
