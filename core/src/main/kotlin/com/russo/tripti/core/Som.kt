@@ -147,7 +147,7 @@ object Som {
      * [total] é o tamanho do slide em quadros: um som que acaba antes dele já terminou sozinho.
      */
     fun suavizar(pedacos: List<ShortArray>, canais: Int, taxa: Int, total: Int, onde: Pontas) {
-        val espera = taxa / 20; val sobe = min(taxa / 10, total / 2); val desce = min(taxa / 5, total / 2)
+        val espera = taxa / 20; val sobe = min(taxa / 10, total / 2).coerceAtLeast(1); val desce = min(taxa / 5, total / 2).coerceAtLeast(1)
         fun curva(x: Double) = (1 - cos(PI * x.coerceIn(0.0, 1.0))) / 2
         var q = 0
         for (p in pedacos) {

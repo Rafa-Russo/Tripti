@@ -433,6 +433,7 @@ fun main() {
             // som que acabou antes do slide já terminou sozinho
             val c = listOf(ShortArray(taxa * canais) { 10_000 }); Som.suavizar(c, canais, taxa, taxa * 4, Som.Pontas(false, true)); exige(c[0].all { it.toInt() == 10_000 }) { "som curto" }
         }
+        for (total in 0..3) Som.suavizar(listOf(ShortArray(4) { 10_000 }), 1, 48_000, total, Som.Pontas(true, true)) // não pode quebrar
         "0,1 s na entrada e 0,2 s na saída, sem degrau"
     }
 
