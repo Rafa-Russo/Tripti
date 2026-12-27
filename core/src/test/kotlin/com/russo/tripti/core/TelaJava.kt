@@ -4,6 +4,8 @@ import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Font
 import java.awt.Graphics2D
+import java.awt.LinearGradientPaint
+import java.awt.RadialGradientPaint
 import java.awt.RenderingHints
 import java.awt.TexturePaint
 import java.awt.geom.Path2D
@@ -40,6 +42,20 @@ class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false, la
         g.color = Color(cor, true)
         g.stroke = BasicStroke(espessura, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
         g.draw(c)
+    }
+    override fun poligono(xy: FloatArray, cor: Int) {
+        val c = Path2D.Float(); c.moveTo(xy[0], xy[1]); for (i in 2 until xy.size step 2) c.lineTo(xy[i], xy[i + 1]); c.closePath()
+        g.color = Color(cor, true); g.fill(c)
+    }
+    override fun sombra(x: Float, y: Float, w: Float, h: Float, raio: Float) {
+        val e = 2 * raio; val x0 = x + raio; val y0 = y + raio; val x1 = x + w - raio; val y1 = y + h - raio
+        val p = FloatArray(Acabamento.SOMBRA.size) { it / (Acabamento.SOMBRA.size - 1f) }; val l = Array(p.size) { Color(Acabamento.SOMBRA[it], true) }
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF)
+        fun lado(ax: Float, ay: Float, bx: Float, by: Float, r: Rectangle2D.Float) { g.paint = LinearGradientPaint(ax, ay, bx, by, p, l); g.fill(r) }
+        lado(x1, 0f, x1 + e, 0f, Rectangle2D.Float(x1, y0, e, y1 - y0)); lado(x0, 0f, x0 - e, 0f, Rectangle2D.Float(x0 - e, y0, e, y1 - y0))
+        lado(0f, y1, 0f, y1 + e, Rectangle2D.Float(x0, y1, x1 - x0, e)); lado(0f, y0, 0f, y0 - e, Rectangle2D.Float(x0, y0 - e, x1 - x0, e))
+        for (cx in listOf(x0, x1)) for (cy in listOf(y0, y1)) { g.paint = RadialGradientPaint(cx, cy, e, p, l); g.fill(Rectangle2D.Float(if (cx == x0) cx - e else cx, if (cy == y0) cy - e else cy, e, e)) }
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
     }
     override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {
         val tex = estampas.getOrPut(pixels) {

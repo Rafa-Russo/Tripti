@@ -197,8 +197,10 @@ def soltas():
     adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True)
     tocar("^Novo$"); tocar("^Slide vazio"); esperar("^Slide vazio 1, 3 slides$")
     tocar("^Adicionar$"); time.sleep(1); captura("s0-menu"); tocar("^Foto ou vídeo por cima"); escolher_no_seletor(2)
-    esperar("^Aba Borda$"); captura("s1-soltas")
-    tocar("^Aba Borda$"); tocar("^Branca$"); captura("s2-borda")
+    esperar("^Aba Acabamento$"); captura("s1-soltas")
+    tocar("^Aba Acabamento$"); tocar("^Branca$"); captura("s2-borda")
+    antes = mesa(); tocar("^Sombra$"); time.sleep(1); captura("s2c-sombra"); assert mesa() != antes, "a sombra não apareceu"
+    antes = mesa(); tocar("^Fita$"); time.sleep(1); captura("s2d-fita"); assert mesa() != antes, "a fita não apareceu"
     tocar("^Exportar$"); esperar("^3 slides na galeria$"); tocar("(?i)^fechar$")
     adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "soltas"))
     l = sorted((SAIDA / "soltas").rglob("*.jpg"))
@@ -215,10 +217,10 @@ def soltas():
     assert mesa() != antes, "a foto não andou"
     tocar("^Desfazer$")
     # escolher a foto a traz para o meio da tela, com a lixeira no canto
-    tocar("^Slide vazio 1"); adb("shell", "input", "tap", "702", "883"); esperar("^Aba Borda$"); time.sleep(1); captura("s3b-escolhida")
+    tocar("^Slide vazio 1"); adb("shell", "input", "tap", "702", "883"); esperar("^Aba Acabamento$"); time.sleep(1); captura("s3b-escolhida")
     assert cor(480, 800) != (255, 255, 255), "a foto por cima não está no meio da tela"
     adb("shell", "input", "tap", "743", "515"); time.sleep(1.5); captura("s4-apagada")
-    assert cor(480, 800) == (255, 255, 255) and achar("^Aba Borda$") is None, "a lixeira da foto por cima não apagou"
+    assert cor(480, 800) == (255, 255, 255) and achar("^Aba Acabamento$") is None, "a lixeira da foto por cima não apagou"
     tocar("^Desfazer$"); time.sleep(1)
     assert cor(480, 800) != (255, 255, 255), "desfazer não trouxe a foto por cima de volta"
     antes = mesa(); arrastar(150, 340, 400, 340, 700)
@@ -434,7 +436,7 @@ def videos():
     m = re.search(r"de 0:(\d+),(\d) a 0:05,0", esperar("^Corte do vídeo").get("content-desc")); assert m and 0.5 < int(m[1]) + int(m[2]) / 10 < 2.5, "o corte não mudou o começo"
     antes = mesa(); tocar("^Tocar$"); captura("v3-tocando"); assert mesa() != antes, "o vídeo não tocou"
     tocar("^Pausar$"); time.sleep(1); antes = mesa(); time.sleep(1); assert mesa() == antes, "o vídeo não pausou"
-    tocar("^Aba Borda$"); tocar("^Branca$")
+    tocar("^Aba Acabamento$"); tocar("^Branca$")
     assert exportar_slides(3, "video-por-cima") == ["01.jpg", "02.mp4", "03.jpg"]
     # slide de vídeo com uma foto entrando pelo corte
     tocar("^Slide vazio 1"); tocar("^Adicionar$"); tocar("^Slide com foto ou vídeo"); escolher_video(0)

@@ -171,6 +171,8 @@ data class Solta(
     val espaco: Espaco? = null,
     /** Preenchido quando é um texto, e não uma foto. Ver [Letreiro]. */
     val texto: Texto? = null,
+    /** Acabamentos de colagem. Ver [Acabamento]. */
+    val sombra: Boolean = false, val fita: Boolean = false,
 ) {
     val vaga get() = uri.isEmpty() && texto == null
     val temFoto get() = uri.isNotEmpty()

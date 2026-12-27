@@ -5,13 +5,17 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.util.LruCache
+import com.russo.tripti.core.Acabamento
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Cartoes
 import com.russo.tripti.core.Desenho
@@ -63,6 +67,35 @@ open class PincelAndroid(assets: AssetManager) : Pincel {
         if (fechado) caminho.close()
         linha.color = cor; linha.strokeWidth = espessura
         canvas.drawPath(caminho, linha)
+    }
+
+    override fun poligono(xy: FloatArray, cor: Int) {
+        caminho.reset(); caminho.moveTo(xy[0], xy[1])
+        for (i in 2 until xy.size step 2) caminho.lineTo(xy[i], xy[i + 1])
+        caminho.close(); forma.color = cor
+        canvas.drawPath(caminho, forma)
+    }
+
+    // sem suavizar: os pedaços encostam um no outro, e a suavização deixaria uma linha clara entre eles
+    private val esfumado = Paint()
+    private val reto by lazy { LinearGradient(0f, 0f, 1f, 0f, Acabamento.SOMBRA, null, Shader.TileMode.CLAMP) }
+    private val redondo by lazy { RadialGradient(0f, 0f, 1f, Acabamento.SOMBRA, null, Shader.TileMode.CLAMP) }
+    private val lugarDoEsfumado = Matrix()
+
+    override fun sombra(x: Float, y: Float, w: Float, h: Float, raio: Float) {
+        val e = 2 * raio; val x0 = x + raio; val y0 = y + raio; val x1 = x + w - raio; val y1 = y + h - raio
+        esfumado.shader = reto
+        for (lado in 0..3) {
+            // cada lado é o mesmo degradê, girado para fora
+            val (px, py) = when (lado) { 0 -> x1 to y0; 1 -> x0 to y1; 2 -> x0 to y0; else -> x0 to y0 }
+            lugarDoEsfumado.setScale(e, e); lugarDoEsfumado.postRotate(90f * lado); lugarDoEsfumado.postTranslate(px, py); reto.setLocalMatrix(lugarDoEsfumado)
+            when (lado) { 0 -> canvas.drawRect(x1, y0, x1 + e, y1, esfumado); 1 -> canvas.drawRect(x0, y1, x1, y1 + e, esfumado); 2 -> canvas.drawRect(x0 - e, y0, x0, y1, esfumado); else -> canvas.drawRect(x0, y0 - e, x1, y0, esfumado) }
+        }
+        esfumado.shader = redondo
+        for ((px, dx) in arrayOf(x0 to -e, x1 to e)) for ((py, dy) in arrayOf(y0 to -e, y1 to e)) {
+            lugarDoEsfumado.setScale(e, e); lugarDoEsfumado.postTranslate(px, py); redondo.setLocalMatrix(lugarDoEsfumado)
+            canvas.drawRect(minOf(px, px + dx), minOf(py, py + dy), maxOf(px, px + dx), maxOf(py, py + dy), esfumado)
+        }
     }
 
     override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {
@@ -174,11 +207,12 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         c.clipRect(0f, 0f, p.larguraTotal.toFloat(), p.formato.altura.toFloat())
         pincel.canvas = c
         for (s in p.soltas) {
-            val q = Layout.quadro(p, s); val m = Layout.borda(s)
+            val q = Layout.quadro(p, s); val m = Layout.borda(s) + Acabamento.sobra(s, q)
             if (x + (q.x + q.w + m) * escala < 0 || x + (q.x - m) * escala > largura) continue
             if (s.texto != null) { Letreiro.desenhar(pincel, s, q); continue }
-            Cartoes.borda(pincel, s, q)
+            Acabamento.atras(pincel, s, q)
             if (s.vaga) espaco(c, q, s.espaco?.video == true, escala) else foto(c, s.id, s.uri, s.video, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve, escala)
+            Acabamento.naFrente(pincel, s, q)
         }
         c.restore()
     }

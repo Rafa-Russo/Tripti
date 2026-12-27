@@ -32,8 +32,9 @@ object Montador {
 
     fun temVideo(p: Projeto, n: Int) = p.noSlide(n).first.video != null || p.soltas.any { it.video != null && cobre(p, it, n) }
 
-    private fun cobre(p: Projeto, s: Solta, n: Int): Boolean {
-        val q = Layout.quadro(p, s); val m = Layout.borda(s)
+    /** A foto por cima, com a borda e mais [folga], aparece no slide [n]? */
+    private fun cobre(p: Projeto, s: Solta, n: Int, folga: Int = 0): Boolean {
+        val q = Layout.quadro(p, s); val m = Layout.borda(s) + folga
         return q.x - m < (n + 1) * LARGURA && q.x + q.w + m > n * LARGURA && q.y - m < p.formato.altura && q.y + q.h + m > 0
     }
 
@@ -63,19 +64,20 @@ object Montador {
         } else abrir(b.uri).let { slide(b, parte, altura, it.fonte, it.orientacao, tela) }
         origem(n * LARGURA)
         for (s in p.soltas) {
-            if (!cobre(p, s, n)) continue
             val q = Layout.quadro(p, s)
+            if (!cobre(p, s, n, Acabamento.sobra(s, q))) continue // a sombra e a fita podem entrar em um slide em que a foto não está
             if (s.texto != null) { Letreiro.desenhar(tela, s, q); continue }
-            Cartoes.borda(tela, s, q)
+            Acabamento.atras(tela, s, q)
             val x0 = maxOf(q.x, n * LARGURA); val x1 = minOf(q.x + q.w, (n + 1) * LARGURA)
             val y0 = maxOf(q.y, 0); val y1 = minOf(q.y + q.h, altura)
-            if (x1 <= x0 || y1 <= y0) continue
+            if (x1 <= x0 || y1 <= y0) { Acabamento.naFrente(tela, s, q); continue }
             val c = Layout.recorte(s, q)
-            if (s.video != null) { aoVideo(lugar(s.uri, s.video, s.fotoW, s.fotoH, c, q, n * LARGURA, altura)); origem(n * LARGURA); continue }
+            if (s.video != null) { aoVideo(lugar(s.uri, s.video, s.fotoW, s.fotoH, c, q, n * LARGURA, altura)); origem(n * LARGURA); Acabamento.naFrente(tela, s, q); continue }
             val sx = c.w / q.w; val sy = c.h / q.h
             val f = abrir(s.uri)
             val r = Recorte(c.x + (x0 - q.x) * sx, c.y + (y0 - q.y) * sy, (x1 - x0) * sx, (y1 - y0) * sy)
             tela.foto(Redutor.reduzir(f.fonte, f.orientacao, r, x1 - x0, y1 - y0), x0, y0, x1 - x0, y1 - y0)
+            Acabamento.naFrente(tela, s, q)
         }
     }
 }
