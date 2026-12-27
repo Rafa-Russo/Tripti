@@ -380,6 +380,31 @@ fun main() {
         exige(tons.first() in 150..215 && tons.last() == 255 && tons.zipWithNext().all { (a, b) -> b >= a && b - a < 9 }) { "degrau na sombra: $tons" }
         "emenda igual ao desenho inteiro"
     }
+    teste("projeto próprio vira modelo vazio") {
+        fun visual(p: Projeto) = p.copy(blocos = p.blocos.map { it.copy(uri = "", fotoW = 3, fotoH = 4, espaco = null, ficha = Ficha(), legenda = null, video = null) },
+            soltas = p.soltas.map { it.copy(uri = if (it.texto != null) "" else "x", fotoW = 1, fotoH = 1, espaco = null, proporcao = null, video = null) })
+        // os modelos prontos, preenchidos e virados modelo de novo, voltam com os mesmos espaços
+        for (f in Formato.entries) for (m in Modelos.todos) {
+            val l = List(m.lugares) { k -> if (k in m.videos) FotoDoModelo("v$k", 1080, 1920, video = Video(9_000)) else FotoDoModelo("f$k", if (k % 2 == 0) 4000 else 3000, 3000, Ficha("c$k"), listOf(-1, 1, 2)) }
+            val cheio = m.montar(l, f); val p = cheio.comoModelo()
+            exige(p.vagos().size == cheio.blocos.count { it.temFoto } + cheio.soltas.size && p.vagos().map { it.espaco.n }.distinct().sorted() == (0 until m.lugares).toList() && !p.temFoto()) { "${m.nome}: espaços ${p.vagos().map { it.espaco.n }}" }
+            exige(p.vagos().filter { it.espaco.video }.distinctBy { it.espaco.n }.size == m.videos.size) { "${m.nome}: espaços de vídeo" }
+            exige(p.soltas.zip(cheio.soltas).all { (a, b) -> Layout.quadro(p, a) == Layout.quadro(cheio, b) }) { "${m.nome}: um quadro mudou de lugar" }
+            exige(p.blocos.map { it.fundo to it.papel } == cheio.blocos.map { it.fundo to it.papel } && p.blocos.all { it.ficha.vazia() }) { "${m.nome}: fundo ou ficha" }
+            val (q, sobra) = p.preencher(l.map { it.copy(uri = "novo-" + it.uri) })
+            exige(sobra.isEmpty() && q.vagos().isEmpty() && q.fotos().size == m.fotos) { "${m.nome}: não preencheu de novo" }
+            exige(visual(q).soltas.map { it.copy(x = 0.0, y = 0.0) } == visual(cheio).soltas.map { it.copy(x = 0.0, y = 0.0) }) { "${m.nome}: visual das fotos por cima" }
+        }
+        // montado à mão: texto, sombra e fita ficam; o zoom era da foto que saiu, a não ser que ela se repita como detalhe
+        val texto = Letreiro.por(TelaJava(10, 0), Solta(9, "", 1, 1, 1, 540.0, 300.0, 1.0), Texto("Diário"))
+        val p = Projeto(blocos = listOf(Bloco.liso(1, 2, Papel.KRAFT), Bloco(2, "a", 4000, 3000, 2, zoom = 2.0, ficha = Ficha("c"), legenda = Legenda("x", "y"), estilo = Estilo.POLAROID)),
+            soltas = listOf(texto, Solta(3, "b", 3000, 4000, 1, 1600.0, 900.0, 500.0, Borda.BRANCA, zoom = 3.0, proporcao = 1.0, sombra = true, fita = true), Solta(4, "c", 3000, 4000, 1, 500.0, 900.0, 400.0), Solta(5, "c", 3000, 4000, 1, 500.0, 300.0, 200.0, zoom = 4.0, proporcao = 1.0)))
+        val m = p.comoModelo()
+        exige(m.soltas[0] == texto && m.soltas[1].let { it.sombra && it.fita && it.zoom == 1.0 && it.borda == Borda.BRANCA } && m.soltas[3].zoom == 4.0 && m.blocos[1].let { it.zoom == 1.0 && it.slides == 2 && it.legenda == null }) { "acabamentos: $m" }
+        exige(m.soltas.drop(1).map { it.espaco!!.n } == listOf(1, 0, 0) && m.blocos[1].espaco!!.n == 2) { "ordem dos espaços: ${m.vagos().map { it.id to it.espaco.n }}" }
+        exige(m.comoModelo() == m) { "modelo de um modelo" }
+        "${Modelos.todos.size} modelos e um projeto montado à mão"
+    }
     teste("vídeo fica inteiro em um slide só") {
         val rnd = Random(21); val v = Video(20_000)
         val p0 = Projeto(blocos = listOf(Bloco.liso(1, 2), Bloco(2, "a", 1800, 1200), Bloco(3, "v", 1080, 1920, video = v)))

@@ -24,7 +24,7 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Prévia deslizando**, um slide por vez, como no feed, com os vídeos tocando.
 - **3:4 e 4:5**, sempre com 1080 px de largura.
 - **Exporta em ordem** para a galeria e abre o Instagram com os slides. Na Prévia, **Só este slide** salva apenas o que está na tela.
-- **Projetos:** cada post fica salvo sozinho, e dá para alternar entre eles, renomear, duplicar e apagar.
+- **Projetos:** cada post fica salvo sozinho, e dá para alternar entre eles, renomear, duplicar e apagar. **Usar como modelo**, no menu de cada um, começa outro post com o mesmo visual e os espaços vazios.
 - **Atualização pelo app**, que só instala um APK com hash e assinatura conferidos.
 - **Sem anúncio, conta ou rastreio.** A internet serve só para procurar versão nova no GitHub, e as fotos e os vídeos não saem do celular pelo app.
 

@@ -238,6 +238,14 @@ def soltas():
     tocar("^Desfazer$"); tocar("^Desfazer$"); time.sleep(1)
     tocar("^Prévia$"); captura("s5-previa"); tocar("^Voltar a editar$")
     tocar("^Voltar aos projetos$"); time.sleep(2); captura("s6-lista")
+    # o mesmo visual vira modelo; só olhar não cria projeto
+    def menu():
+        n = [x for x in tela() if (x.get("content-desc") or "").startswith("Opções de ")][0]; adb("shell", "input", "tap", *map(str, centro(n))); time.sleep(1)
+    antes = len([x for x in tela() if (x.get("content-desc") or "").startswith("Abrir ")])
+    menu(); captura("s7-menu"); tocar("^Usar como modelo$"); esperar("^Faltam 2 espaços"); captura("s8-modelo"); tocar("^Voltar aos projetos$"); esperar("^Projetos$"); time.sleep(1)
+    assert len([x for x in tela() if (x.get("content-desc") or "").startswith("Abrir ")]) == antes, "só olhar o modelo criou um projeto"
+    menu(); tocar("^Usar como modelo$"); tocar("^Escolher várias$"); escolher_no_seletor(2); captura("s9-preenchido")
+    assert achar("^Faltam? \\d espaço") is None, "sobrou espaço"; tocar("^Voltar aos projetos$"); esperar("^Projetos$")
     print("fotos soltas: ok")
 
 

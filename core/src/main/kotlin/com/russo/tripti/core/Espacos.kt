@@ -53,6 +53,30 @@ fun Projeto.esvaziar(id: Long) = copy(
     soltas = soltas.map { if (it.id == id && it.espaco != null) it.copy(uri = "", fotoW = 1000, fotoH = 1000, proporcao = it.formaDoQuadro, zoom = 1.0, centroX = 0.5, centroY = 0.5, video = null) else it },
 )
 
+/**
+ * O mesmo visual, à espera de outras fotos: cada foto ou vídeo vira um espaço no mesmo lugar e tamanho. Fundos, estilos, acabamentos e textos ficam.
+ * Saem os dados da câmera e as legendas, que eram daquelas fotos. Uma foto repetida, como um detalhe ampliado, vira espaços que se preenchem juntos.
+ */
+fun Projeto.comoModelo(): Projeto {
+    // os espaços são numerados da esquerda para a direita e de cima para baixo, que é a ordem em que as fotos escolhidas entram
+    fun chave(uri: String, e: Espaco?) = uri.ifEmpty { "espaço ${e?.n}" }
+    val lugares = blocos.mapIndexedNotNull { i, b -> if (b.temFoto || b.vago) Triple(chave(b.uri, b.espaco), inicio(i), 0.0) else null } +
+        soltas.filter { it.temFoto || it.vaga }.map { Triple(chave(it.uri, it.espaco), slideDo(it), it.y) }
+    val ordem = lugares.sortedWith(compareBy({ it.second }, { it.third })).map { it.first }.distinct()
+    val vezes = lugares.groupingBy { it.first }.eachCount()
+    fun espaco(uri: String, e: Espaco?, v: Video?) = Espaco(ordem.indexOf(chave(uri, e)), v != null || uri.isEmpty() && e?.video == true)
+    return copy(
+        blocos = blocos.map { b ->
+            if (!b.temFoto && !b.vago) b
+            else b.copy(uri = "", espaco = espaco(b.uri, b.espaco, b.video), ficha = Ficha(), legenda = null, video = null).let { if (b.vago || vezes.getValue(chave(b.uri, b.espaco)) > 1) it else it.copy(zoom = 1.0, centroX = 0.5, centroY = 0.5) }
+        },
+        soltas = soltas.map { s ->
+            if (!s.temFoto && !s.vaga) s
+            else s.copy(uri = "", espaco = espaco(s.uri, s.espaco, s.video), proporcao = s.formaDoQuadro, video = null).let { if (s.vaga || vezes.getValue(chave(s.uri, s.espaco)) > 1) it else it.copy(zoom = 1.0, centroX = 0.5, centroY = 0.5) }
+        },
+    )
+}
+
 /** Como vai ficar no post: os espaços vazios somem e deixam só o fundo. */
 fun Projeto.semVagos() = copy(blocos = blocos.map { if (it.vago) Bloco.liso(it.id, it.slides, it.papel).copy(cor = it.cor) else it }, soltas = soltas.filter { !it.vaga })
 

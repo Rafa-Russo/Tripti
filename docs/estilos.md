@@ -57,6 +57,8 @@ O modelo abre vazio (`Modelo.vazio`), e as regras dos espaços ficam em `Espacos
 Um modelo pode reservar espaços para vídeo (`videos`). Neles nenhuma foto entra pela esquerda no slide do vídeo, por causa do [pulo no Instagram](video.md#o-que-o-instagram-faz).
 O teste "modelo abre vazio e é preenchido um a um" confere tudo isso em todos os modelos.
 
+Um projeto da pessoa também vira modelo (`Projeto.comoModelo`), pelo menu dele na tela inicial. Cada foto deixa um espaço no lugar, e o resto do visual fica.
+
 ## Cores da foto
 
 `Cores.daFoto` agrupa os pixels de uma miniatura em OKLab, um espaço de cor em que distância acompanha o que o olho vê, e devolve até seis fundos.
