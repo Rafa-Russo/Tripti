@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 enum class Novidade(val titulo: String, val explicacao: String) {
     SLIDE_COM_FOTO("Slide com foto ou vídeo", "A foto ocupa um slide ou vários; o vídeo, um só"),
     FOTO_POR_CIMA("Foto ou vídeo por cima", "Menor e em qualquer lugar. Foto cabe até entre dois slides"),
+    TEXTO("Texto", "Título, data ou lugar, com letra e cor à escolha"),
     SLIDE_VAZIO("Slide vazio", "Só a cor de fundo, para montar com fotos por cima"),
     MODELO("Modelo pronto", "Um layout com espaços para você preencher um a um"),
 }
@@ -40,6 +41,11 @@ private class Ilustracao(ctx: Context, private val n: Novidade) : View(ctx) {
                 foto(c, 14f, 14f, 27f, 36f, 4f); foto(c, 46f, 14f, 30f, 20f, 4f); foto(c, 46f, 38f, 20f, 20f, 4f); foto(c, 71f, 38f, 20f, 20f, 4f)
             }
             Novidade.FOTO_POR_CIMA -> { slide(c, 9f); slide(c, 54f); foto(c, 29f, 21f, 48f, 32f, 6f) }
+            Novidade.TEXTO -> {
+                slide(c, 9f); slide(c, 54f)
+                t.color = COR_FILME; c.drawRoundRect(15f, 23f, 45f, 49f, 4f, 4f, t)
+                t.color = 0xFF1C1C1C.toInt(); t.textSize = 20f; t.textAlign = Paint.Align.CENTER; t.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); c.drawText("Aa", 30f, 43f, t)
+            }
             Novidade.SLIDE_VAZIO -> {
                 slide(c, 4f)
                 t.color = COR_FILME; t.style = Paint.Style.STROKE; t.strokeWidth = 2.6f; t.strokeCap = Paint.Cap.ROUND

@@ -28,7 +28,7 @@ object Montador {
 
     /** Fotos de que o slide [n] precisa. */
     fun fotosDoSlide(p: Projeto, n: Int): Set<String> =
-        (listOfNotNull(p.noSlide(n).first.takeIf { !it.liso && it.video == null }?.uri) + p.soltas.filter { it.video == null && cobre(p, it, n) }.map { it.uri }).toSet()
+        (listOfNotNull(p.noSlide(n).first.takeIf { !it.liso && it.video == null }?.uri) + p.soltas.filter { it.video == null && it.texto == null && cobre(p, it, n) }.map { it.uri }).toSet()
 
     fun temVideo(p: Projeto, n: Int) = p.noSlide(n).first.video != null || p.soltas.any { it.video != null && cobre(p, it, n) }
 
@@ -65,6 +65,7 @@ object Montador {
         for (s in p.soltas) {
             if (!cobre(p, s, n)) continue
             val q = Layout.quadro(p, s)
+            if (s.texto != null) { Letreiro.desenhar(tela, s, q); continue }
             Cartoes.borda(tela, s, q)
             val x0 = maxOf(q.x, n * LARGURA); val x1 = minOf(q.x + q.w, (n + 1) * LARGURA)
             val y0 = maxOf(q.y, 0); val y1 = minOf(q.y + q.h, altura)

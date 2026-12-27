@@ -18,6 +18,7 @@ import com.russo.tripti.core.Desenho
 import com.russo.tripti.core.Fonte
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
+import com.russo.tripti.core.Letreiro
 import com.russo.tripti.core.Montador
 import com.russo.tripti.core.Papeis
 import com.russo.tripti.core.Papel
@@ -175,6 +176,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         for (s in p.soltas) {
             val q = Layout.quadro(p, s); val m = Layout.borda(s)
             if (x + (q.x + q.w + m) * escala < 0 || x + (q.x - m) * escala > largura) continue
+            if (s.texto != null) { Letreiro.desenhar(pincel, s, q); continue }
             Cartoes.borda(pincel, s, q)
             if (s.vaga) espaco(c, q, s.espaco?.video == true, escala) else foto(c, s.id, s.uri, s.video, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve, escala)
         }

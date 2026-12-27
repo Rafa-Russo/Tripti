@@ -49,6 +49,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     var aoApagarSolta: (Long) -> Unit = {}
     /** Tocaram em um espaço vazio de um modelo, já escolhido. */
     var aoPreencher: (Long) -> Unit = {}
+    /** Tocaram de novo em um texto já escolhido. */
+    var aoEscrever: (Long) -> Unit = {}
     /** Toca ou pausa o vídeo escolhido. */
     var aoTocar: () -> Unit = {}
     /** Ligado, os gestos na foto solta mexem na foto dentro do quadro, e não no quadro. */
@@ -226,8 +228,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     private fun soltaDoToque(x: Float, y: Float): Solta? {
         val l = projeto.soltas.filter { naTela(it).contains(x, y) }.asReversed()
         val i = l.indexOfFirst { it.id == solta }
-        // na da frente, um segundo toque já serve para tocar o vídeo ou preencher o espaço
-        return if (i < 0 || i == 0 && (l[0].video != null || l[0].vaga)) l.firstOrNull() else l[(i + 1) % l.size]
+        // na da frente, um segundo toque já serve para tocar o vídeo, preencher o espaço ou escrever o texto
+        return if (i < 0 || i == 0 && (l[0].video != null || l[0].vaga || l[0].texto != null)) l.firstOrNull() else l[(i + 1) % l.size]
     }
 
     private fun em(x: Float, y: Float): Int {
@@ -303,8 +305,9 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             soltaDoToque(e.x, e.y)?.let {
                 tocouFoto = true
                 val video = pedeVideo(it.id, it.uri, it.video, Layout.quadro(projeto, it), 0f, e)
-                if (it.id != solta) aoEscolherSolta(it.id)
-                if (it.vaga) aoPreencher(it.id) else if (video) aoTocar()
+                val ja = it.id == solta
+                if (!ja) aoEscolherSolta(it.id)
+                if (it.vaga) aoPreencher(it.id) else if (video) aoTocar() else if (ja && it.texto != null) aoEscrever(it.id)
                 return true
             }
             val i = em(e.x, e.y)
