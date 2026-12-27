@@ -475,7 +475,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         // ícones de 44 dp (como na aba Fundo) deixam folga para nomes com fonte aumentada e botões de 42 dp embaixo
         fun item(res: Int, nome: String, marcado: Boolean, acao: () -> Unit) = p.coluna().apply {
             val cor = if (marcado) COR_FILME else Pecas.BRANCO
-            gravity = Gravity.CENTER; contentDescription = nome; isSelected = marcado; minWidth = p.dp(64); setPadding(p.dp(6), 0, p.dp(6), 0)
+            gravity = Gravity.CENTER; contentDescription = nome; isSelected = marcado; minimumWidth = p.dp(64); setPadding(p.dp(6), 0, p.dp(6), 0)
             addView(ImageView(context).apply {
                 setImageResource(res); setColorFilter(cor); background = p.fundo(CAIXA, 14); scaleType = ImageView.ScaleType.CENTER; isClickable = false
             }, LayoutParams(p.dp(44), p.dp(44)))
