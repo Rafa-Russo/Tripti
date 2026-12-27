@@ -15,6 +15,7 @@ enum class Estilo(val rotulo: String, val temFicha: Boolean) {
     VISOR("Visor", true),
     POLAROID("Polaroid", true),
     TIRA("Tira 35 mm", false),
+    NEGATIVO("Negativo 35 mm", false),
     MINIMA("Mínima", true),
 }
 
@@ -38,7 +39,7 @@ enum class Papel(val cor: Int, val tinta: Int, val tintaFraca: Int, val rotulo: 
 enum class Lado(val rotulo: String) { TOPO("Topo"), BAIXO("Baixo"), ESQUERDA("Esquerda"), DIREITA("Direita") }
 
 /** Desenho de fundo nos slides vazios. */
-enum class Desenho(val rotulo: String) { PASSEIO("Passeio"), MAPA("Mapa"), CADERNO("Caderno"), SIMPLES("Simples") }
+enum class Desenho(val rotulo: String) { PASSEIO("Passeio"), MAPA("Mapa"), CADERNO("Caderno"), SIMPLES("Simples"), FILME("Filme 35 mm") }
 
 /** As duas linhas escritas à mão na Polaroid. */
 data class Legenda(val cima: String, val baixo: String)
@@ -133,7 +134,7 @@ data class Bloco(
     val temFoto get() = uri.isNotEmpty()
 
     /** Falso quando a foto cobre o bloco inteiro e o fundo não aparece. */
-    val mostraFundo get() = liso || estilo != Estilo.CHEIA && estilo != Estilo.VISOR && estilo != Estilo.TIRA
+    val mostraFundo get() = liso || estilo != Estilo.CHEIA && estilo != Estilo.VISOR && estilo != Estilo.TIRA && estilo != Estilo.NEGATIVO
 
     /** Troca o material e mantém a cor. Nulo é fundo liso. */
     fun comMaterial(m: Papel?): Bloco = when {
@@ -299,7 +300,7 @@ object Layout {
             Estilo.MOLDURA -> Ret(72, 72, w - 144, altura - 144)
             Estilo.VISOR -> Ret(0, 0, w, altura - Cartoes.BARRA_VISOR)
             Estilo.POLAROID -> Ret(120, 120, w - 240, altura - 120 - 330)
-            Estilo.TIRA -> Ret(36, Cartoes.BORDA_TIRA, w - 72, altura - 2 * Cartoes.BORDA_TIRA)
+            Estilo.TIRA, Estilo.NEGATIVO -> Ret(36, Cartoes.BORDA_TIRA, w - 72, altura - 2 * Cartoes.BORDA_TIRA)
             Estilo.MINIMA -> when (b.lado) {
                 Lado.BAIXO -> Ret(72, 72, w - 144, altura - 72 - 250)
                 Lado.TOPO -> Ret(72, 250, w - 144, altura - 72 - 250)

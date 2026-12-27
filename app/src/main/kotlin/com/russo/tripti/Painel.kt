@@ -434,6 +434,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             Desenho.MAPA -> R.drawable.ic_mapa
             Desenho.CADERNO -> R.drawable.ic_caderno
             Desenho.SIMPLES -> R.drawable.ic_lapis
+            Desenho.FILME -> R.drawable.ic_camera
         }
         l.addView(p.azulejo(R.drawable.ic_sem, "Sem", marcado = b.desenho == null) { acoes.mudarBloco { it.copy(desenho = null) } })
         for (d in Desenho.entries) l.addView(p.azulejo(icone(d), d.rotulo, marcado = b.desenho == d) { acoes.mudarBloco { it.copy(desenho = d) } })

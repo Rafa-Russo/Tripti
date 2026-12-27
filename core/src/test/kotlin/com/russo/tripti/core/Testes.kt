@@ -509,7 +509,7 @@ fun main() {
             }
         }
         exige(mx <= 3) { "diferença $mx" }
-        "5 estilos, diferença máxima $mx"
+        "${Estilo.entries.size} estilos, diferença máxima $mx"
     }
 
     teste("cartela revela e desfaz a tabela de cor errada") {
@@ -659,8 +659,11 @@ fun main() {
         val fotos = listOf(FotoDoModelo("f0", foto.width, foto.height, cores = listOf(0xFFF3EDE4.toInt(), 0xFF1F2430.toInt())))
         for (m in Modelos.todos) {
             val p = m.montar(fotos, Formato.F34)
-            if (m.id == "passeio") exige(p.blocos.all { it.desenho == Desenho.PASSEIO }) { "Passeio sem desenho" }
-            else exige(p.blocos.all { it.desenho == null }) { "${m.id} não devia ter desenho" }
+            when (m.id) {
+                "passeio" -> exige(p.blocos.all { it.desenho == Desenho.PASSEIO }) { "Passeio sem desenho" }
+                "contato" -> exige(p.blocos.all { it.desenho == Desenho.FILME }) { "Folha de contato sem desenho de filme" }
+                else -> exige(p.blocos.all { it.desenho == null }) { "${m.id} não devia ter desenho" }
+            }
         }
         var mx = 0
         val fundos = listOf(Papel.BRANCO to null, Papel.PRETO to null, Papel.BRANCO to 0xFFF3EDE4.toInt(), Papel.PRETO to 0xFF1F2430.toInt())
@@ -813,15 +816,15 @@ fun main() {
             Cartoes.fundo(Contador(), b1, Formato.F34.altura)
             exige(Doodles.calculos == antes + 3) { "$desenho recalculou para 1 slide" }
         }
-        "4 desenhos sem recálculo no 2º desenho; mapa 1º ${mapa1Ms} ms, 2º ${mapa2Ms} ms"
+        "${Desenho.entries.size} desenhos sem recálculo no 2º desenho; mapa 1º ${mapa1Ms} ms, 2º ${mapa2Ms} ms"
     }
 
-    teste("tira 35 mm encaixa nas emendas em 3:4 e 4:5") {
+    teste("tira 35 mm e negativo encaixam nas emendas em 3:4 e 4:5") {
         var mx = 0
-        for (n in listOf(1, 3)) for (f in Formato.entries) {
+        for (estilo in listOf(Estilo.TIRA, Estilo.NEGATIVO)) for (n in listOf(1, 3)) for (f in Formato.entries) {
             val h = f.altura
-            val b = Bloco(1, "f", foto.width, foto.height, n, Estilo.TIRA, Papel.KRAFT, ficha = Ficha("Marca X", "Lente Y"))
-            exige(!b.mostraFundo) { "tira 35 mm cobre o slide inteiro e não deve mostrar fundo/material" }
+            val b = Bloco(1, "f", foto.width, foto.height, n, estilo, Papel.KRAFT, ficha = Ficha("Marca X", "Lente Y"))
+            exige(!b.mostraFundo) { "$estilo cobre o slide inteiro e não deve mostrar fundo/material" }
             val textos = ArrayList<String>()
             val inteiro = TelaJava(h, 0, largura = n * LARGURA).also { t ->
                 Cartoes.fundo(t, b, h)
@@ -836,17 +839,25 @@ fun main() {
             // material ou cor de fundo não vazam para a película nem para as perfurações
             val outroPapel = TelaJava(h, 0, largura = n * LARGURA).also { Cartoes.fundo(it, b.copy(papel = Papel.PRETO, cor = 0xFF6C2638.toInt()), h) }.img
             val mesmoFundo = TelaJava(h, 0, largura = n * LARGURA).also { Cartoes.fundo(it, b, h) }.img
-            exige(pixels(outroPapel).contentEquals(pixels(mesmoFundo))) { "material ou cor vazou para a tira 35 mm" }
-            exige(textos.contains("01A") && (n == 1 || textos.contains("03A"))) { "numeração faltando: $textos" }
-            exige(textos.none { "Marca" in it || "Lente" in it }) { "vazou marca na tira: $textos" }
+            exige(pixels(outroPapel).contentEquals(pixels(mesmoFundo))) { "material ou cor vazou para $estilo" }
+            exige(textos.contains("01A") && (n == 1 || textos.contains("03A"))) { "numeração faltando em $estilo: $textos" }
+            exige(textos.none { "Marca" in it || "Lente" in it }) { "vazou marca em $estilo: $textos" }
             for (k in 0 until n) {
                 val s = TelaJava(h, k * LARGURA).also { Montador.slide(b, k, h, fonte, 1, it) }.img
                 for (y in 0 until h) for (x in 0 until LARGURA) for (d in intArrayOf(0, 8, 16))
                     mx = maxOf(mx, abs((inteiro.getRGB(k * LARGURA + x, y) shr d and 255) - (s.getRGB(x, y) shr d and 255)))
             }
         }
-        exige(mx <= 1) { "emenda da tira 35 mm com diferença $mx" }
-        "1 e 3 slides, 3:4 e 4:5, sem material nos furos, diferença máxima $mx"
+        // modelo Tira 35 mm numera os 3 slides em sequência (01A, 02A, 03A)
+        val modeloTira = Modelos.todos.first { it.id == "tira" }.montar(List(3) { FotoDoModelo("f$it", foto.width, foto.height) }, Formato.F34)
+        val nums = modeloTira.blocos.flatMap { b ->
+            val l = ArrayList<String>(); val t = TelaJava(Formato.F34.altura, 0)
+            Cartoes.frente(object : Pincel by t { override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) { l += s } }, b, Formato.F34.altura)
+            l
+        }
+        exige(listOf("01A", "02A", "03A").all { it in nums }) { "modelo Tira 35 mm sem sequência: $nums" }
+        exige(mx <= 1) { "emenda da tira/negativo 35 mm com diferença $mx" }
+        "Tira e Negativo 35 mm, 1 e 3 slides, 3:4 e 4:5, diferença máxima $mx"
     }
 
     teste("tempo de um slide a partir de 24 MP") {

@@ -43,7 +43,7 @@ object Cartoes {
             b.desenho?.let { Doodles.desenhar(p, it, b, altura) }
             return
         }
-        val cheio = b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA || b.estilo == Estilo.TIRA
+        val cheio = b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA || b.estilo == Estilo.TIRA || b.estilo == Estilo.NEGATIVO
         p.retangulo(0f, 0f, w, h, if (cheio) PRETO else b.fundo)
         if (!cheio && b.papel.textura) Papeis.desenhar(p, b.papel, b.tingida, b.slides, altura)
         if (b.estilo == Estilo.POLAROID) {
@@ -58,8 +58,8 @@ object Cartoes {
             }
             p.retangulo(q.x - m - 2, q.y - m - 2, q.w + 2 * m + 4, q.h + m + 262 + 4, borda)
             p.retangulo(q.x - m, q.y - m, q.w + 2 * m, q.h + m + 262, BRANCO)
-        } else if (b.estilo == Estilo.TIRA) {
-            tiraFundo(p, b, altura)
+        } else if (b.estilo == Estilo.TIRA || b.estilo == Estilo.NEGATIVO) {
+            tiraFundo(p, b, altura, negativo = b.estilo == Estilo.NEGATIVO)
         }
     }
 
@@ -69,7 +69,8 @@ object Cartoes {
         when (b.estilo) {
             Estilo.VISOR -> visor(p, b, altura)
             Estilo.POLAROID -> polaroid(p, b, altura)
-            Estilo.TIRA -> tiraFrente(p, b, altura)
+            Estilo.TIRA -> tiraFrente(p, b, altura, negativo = false)
+            Estilo.NEGATIVO -> tiraFrente(p, b, altura, negativo = true)
             Estilo.MINIMA -> minima(p, b, altura)
             else -> Unit
         }
@@ -133,19 +134,57 @@ object Cartoes {
         if (c.isNotEmpty()) cabe(p, c, q.x.toFloat(), y + (if (a.isEmpty()) 150f else 202f), Fonte.MAO, 70f, larg, 0xFF4A4C52.toInt())
     }
 
-    /** Base escura da tira 35 mm cobrindo o slide inteiro, com 8 perfurações brancas limpas por slide (passo exato de 135 px). */
-    private fun tiraFundo(p: Pincel, b: Bloco, altura: Int) {
+    /**
+     * Base da tira 35 mm cobrindo o slide inteiro, com 8 perfurações brancas limpas por slide (passo exato de 135 px).
+     * Em [negativo], simula a base marrom/âmbar translúcida do filme negativo colorido contra mesa de luz.
+     */
+    private fun tiraFundo(p: Pincel, b: Bloco, altura: Int, negativo: Boolean) {
         val w = (b.slides * LARGURA).toFloat()
         val h = altura.toFloat()
-        p.retangulo(0f, 0f, w, h, 0xFF161618.toInt())
+        if (negativo) {
+            // película marrom/âmbar translúcida com luz suave vazando pelas trilhas das perfurações
+            val base = 0xFF64391B.toInt()
+            val borda = 0xFF4B2811.toInt()
+            val luz = 0xFF88552C.toInt()
+            p.retangulo(0f, 0f, w, h, base)
+            // sombra suave nas bordas superior e inferior da película
+            for (i in 0 until 12) {
+                val t = (1.0 - i / 12.0).let { it * it }
+                val c = Cores.misturar(base, borda, t)
+                val y = i * 2f
+                p.retangulo(0f, y, w, 2.5f, c)
+                p.retangulo(0f, h - y - 2.5f, w, 2.5f, c)
+            }
+            // halo translúcido suave ao longo das duas trilhas de perfurações
+            val centro = 108f
+            val raio = 58f
+            val passoFaixa = 3f
+            var dy = centro - raio
+            while (dy < centro + raio) {
+                val d = kotlin.math.abs(dy + passoFaixa / 2f - centro) / raio
+                val t = ((1.0 - d * d).coerceAtLeast(0.0)).let { it * it }
+                val c = Cores.misturar(base, luz, t)
+                p.retangulo(0f, dy, w, passoFaixa + 0.5f, c)
+                p.retangulo(0f, h - dy - passoFaixa - 0.5f, w, passoFaixa + 0.5f, c)
+                dy += passoFaixa
+            }
+        } else {
+            p.retangulo(0f, 0f, w, h, 0xFF161618.toInt())
+        }
 
         // perfurações: 8 por slide (1080 / 8 = 135 px), afastadas 40,5 px das emendas para não partir nenhum furo
-        val furo = 0xFFF2F2F2.toInt()
-        val sombra = 0xFF0B0B0D.toInt()
+        val furo = if (negativo) 0xFFF5F3EE.toInt() else 0xFFF2F2F2.toInt()
+        val sombra = if (negativo) 0xFF3E1F0C.toInt() else 0xFF0B0B0D.toInt()
+        val brilho = 0xFF935E33.toInt()
         val fw = 54f; val fh = 76f; val passo = 135f
         val yCima = 70f
         val yBaixo = altura - 70f - fh
         fun perfuracao(x: Float, y: Float) {
+            if (negativo) {
+                // brilho quente na borda cortada da película translúcida
+                p.retangulo(x + 7f, y - 3f, fw - 14f, fh + 6f, brilho)
+                p.retangulo(x - 3f, y + 7f, fw + 6f, fh - 14f, brilho)
+            }
             // cantos suavizados com degraus simétricos de 3 e 8 px, idênticos em Android e Java2D
             p.retangulo(x + 8f, y - 1f, fw - 16f, fh + 2f, sombra)
             p.retangulo(x - 1f, y + 8f, fw + 2f, fh - 16f, sombra)
@@ -162,20 +201,27 @@ object Cartoes {
         }
         // respiro fino em volta da janela do fotograma
         val q = Layout.quadro(b, altura)
-        p.retangulo(q.x - 2f, q.y - 2f, q.w + 4f, q.h + 4f, 0xFF26262A.toInt())
+        if (negativo) {
+            p.retangulo(q.x - 10f, q.y - 10f, q.w + 20f, q.h + 20f, 0xFF4C2A12.toInt())
+            p.retangulo(q.x - 2f, q.y - 2f, q.w + 4f, q.h + 4f, 0xFF351B0A.toInt())
+        } else {
+            p.retangulo(q.x - 2f, q.y - 2f, q.w + 4f, q.h + 4f, 0xFF26262A.toInt())
+        }
     }
 
     /** Numeração sequencial neutra (01A, 02A...) e marcações técnicas discretas, sem marcas de filme ou câmera. */
-    private fun tiraFrente(p: Pincel, b: Bloco, altura: Int) {
-        val marca = 0xFFB4B4B8.toInt()
-        val fraca = 0xFF7E7E84.toInt()
+    private fun tiraFrente(p: Pincel, b: Bloco, altura: Int, negativo: Boolean) {
+        // texto pequeno sempre neutro (cinza/branco) para não borrar na compressão do Instagram
+        val marca = if (negativo) 0xFFEAEAEA.toInt() else 0xFFB4B4B8.toInt()
+        val fraca = if (negativo) 0xFFC6C6C6.toInt() else 0xFF7E7E84.toInt()
         val tam = 22f
         val baseCima = 50f
         val baseBaixo = altura - 28f
         val tracoY = baseBaixo - 9f
+        val inicio = b.espaco?.n ?: 0
         for (s in 0 until b.slides) {
             val ox = s * LARGURA.toFloat()
-            val num = "%02d".format(s + 1)
+            val num = "%02d".format(inicio + s + 1)
             val letra = "${num}A"
             // faixa superior: 35MM à esquerda, triângulo + 01A no centro, 01 à direita
             p.texto("35MM", ox + 48f, baseCima, Fonte.VISOR, tam, fraca)

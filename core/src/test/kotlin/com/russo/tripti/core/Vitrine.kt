@@ -70,15 +70,27 @@ fun main(a: Array<String>) {
         val op = passeio.montar(fotosModelo, Formato.F34).let { it.copy(blocos = listOf(it.blocos[0].copy(papel = papel, cor = null, desenho = desenho))) }
         tira((0 until op.slides).map { n -> TelaJava(Formato.F34.altura, 0).also { t -> Montador.slide(op, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }, 16, "papel-$nome.jpg", Formato.F34.altura, 540)
     }
-    // estilo Tira 35 mm: 1 slide (3 fotos) e 3 slides contínuos em 3:4 e 4:5
-    val tiras1 = (0..2).map { i ->
-        val b = Bloco(i.toLong(), "$i", foto(i).largura, foto(i).altura, 1, Estilo.TIRA)
-        TelaJava(h, 0).also { Montador.slide(b, 0, h, foto(i), 1, it) }.img
+    // estilos Tira 35 mm e Negativo 35 mm: 1 slide e 3 slides contínuos em 3:4 e 4:5
+    for ((prefixo, estilo) in listOf("tira-35mm" to Estilo.TIRA, "negativo-35mm" to Estilo.NEGATIVO)) {
+        val tiras1 = (0..2).map { i ->
+            val b = Bloco(i.toLong(), "$i", foto(i).largura, foto(i).altura, 1, estilo)
+            TelaJava(h, 0).also { Montador.slide(b, 0, h, foto(i), 1, it) }.img
+        }
+        tira(tiras1, 16, "$prefixo-1slide.jpg", h, 540)
+        for (f in Formato.entries) {
+            val b = Bloco(0, "0", foto(0).largura, foto(0).altura, 3, estilo)
+            val ss = (0 until 3).map { k -> TelaJava(f.altura, k * LARGURA).also { Montador.slide(b, k, f.altura, foto(0), 1, it) }.img }
+            tira(ss, 16, "$prefixo-3slides-${f.rotulo.replace(":", "")}.jpg", f.altura, 540)
+        }
     }
-    tira(tiras1, 16, "tira-35mm-1slide.jpg", h, 540)
-    for (f in Formato.entries) {
-        val b = Bloco(0, "0", foto(0).largura, foto(0).altura, 3, Estilo.TIRA)
-        val ss = (0 until 3).map { k -> TelaJava(f.altura, k * LARGURA).also { Montador.slide(b, k, f.altura, foto(0), 1, it) }.img }
-        tira(ss, 16, "tira-35mm-3slides-${f.rotulo.replace(":", "")}.jpg", f.altura, 540)
+    // modelos com 35 mm: Folha de contato (3 fitas) e Tira 35 mm (3 slides numerados)
+    for (id in listOf("contato", "tira")) {
+        val m = Modelos.todos.first { it.id == id }
+        val fm = List(m.lugares) { i -> val f = foto(i % 3); FotoDoModelo("${i % 3}", f.largura, f.altura) }
+        for (f in Formato.entries) {
+            val p = m.montar(fm, f)
+            val ss = (0 until p.slides).map { n -> TelaJava(f.altura, 0).also { t -> Montador.slide(p, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }
+            tira(ss, 16, "modelo-$id-35mm-${f.rotulo.replace(":", "")}.jpg", f.altura, 540)
+        }
     }
 }

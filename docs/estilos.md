@@ -8,7 +8,7 @@ Um estilo é dividido em três partes, todas em `core/`:
 
 O mesmo código desenha a prévia, o arquivo final e as imagens dos testes.
 
-O estilo **Tira 35 mm** (`Estilo.TIRA`) cobre o slide inteiro com uma película escura contínua, 8 perfurações brancas limpas por slide (passo exato de 135 px, sem textura/material nos furos) e numeração sequencial neutra (`01A`, `02A`, ...), sem nomes ou marcas de filme ou câmera. O teste "tira 35 mm encaixa nas emendas em 3:4 e 4:5" confere o alinhamento em 1 e 3 slides nos dois formatos.
+Os estilos **Tira 35 mm** (`Estilo.TIRA`, película escura) e **Negativo 35 mm** (`Estilo.NEGATIVO`, película marrom translúcida) cobrem o slide inteiro com 8 perfurações brancas limpas por slide (passo exato de 135 px, sem textura/material nos furos) e numeração sequencial neutra (`01A`, `02A`, ...), sem nomes ou marcas de filme ou câmera. O desenho de fundo **Filme 35 mm** (`Desenho.FILME`) aplica três tiras horizontais na **Folha de contato**, e o modelo **Tira 35 mm** monta três slides numerados em sequência. O teste "tira 35 mm e negativo encaixam nas emendas em 3:4 e 4:5" confere o alinhamento nos dois formatos.
 
 ## Fotos por cima
 

@@ -13,13 +13,12 @@ object Doodles {
     private data class Chave(val qual: Desenho, val altura: Int, val slides: Int)
     private class Traco(val xy: FloatArray, val espessura: Float, val tom: Int, val fechado: Boolean)
     private class Quadro(val x: Float, val y: Float, val w: Float, val h: Float, val tom: Int)
-    private class Cena(val tracos: List<Traco>, val quadros: List<Quadro>, val tons: DoubleArray)
+    private class Cena(val itens: List<Any>, val tons: DoubleArray)
 
     private class Gravador : Pincel {
-        val tracos = ArrayList<Traco>()
-        val quadros = ArrayList<Quadro>()
-        override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) { quadros += Quadro(x, y, w, h, cor) }
-        override fun traco(xy: FloatArray, espessura: Float, cor: Int, fechado: Boolean) { tracos += Traco(xy, espessura, cor, fechado) }
+        val itens = ArrayList<Any>()
+        override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) { itens += Quadro(x, y, w, h, cor) }
+        override fun traco(xy: FloatArray, espessura: Float, cor: Int, fechado: Boolean) { itens += Traco(xy, espessura, cor, fechado) }
         override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {}
         override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) {}
         override fun largura(s: String, fonte: Fonte, tamanho: Float) = 0f
@@ -43,16 +42,108 @@ object Doodles {
             Desenho.MAPA -> { PapelDeParede.mapa(g, slides, altura); doubleArrayOf(0.16, 0.25, 0.42) }
             Desenho.CADERNO -> { caderno(g, slides, altura); doubleArrayOf(0.36, 0.25) }
             Desenho.SIMPLES -> { simples(g, slides, altura); doubleArrayOf(0.30, 0.23) }
+            Desenho.FILME -> { filme(g, slides, altura); doubleArrayOf(0.24, 0.36, 0.92, 0.66) }
         }
         calculos++
-        Cena(g.tracos, g.quadros, tons).also { cache[chave] = it }
+        Cena(g.itens, tons).also { cache[chave] = it }
     }
 
     fun desenhar(p: Pincel, qual: Desenho, b: Bloco, altura: Int) {
         val c = cena(qual, b.slides, altura)
         val cores = IntArray(c.tons.size) { Cores.misturar(b.fundo, b.tinta, c.tons[it]) }
-        for (t in c.tracos) p.traco(t.xy, t.espessura, cores[t.tom], t.fechado)
-        for (q in c.quadros) p.retangulo(q.x, q.y, q.w, q.h, cores[q.tom])
+        for (it in c.itens) when (it) {
+            is Traco -> p.traco(it.xy, it.espessura, cores[it.tom], it.fechado)
+            is Quadro -> p.retangulo(it.x, it.y, it.w, it.h, cores[it.tom])
+        }
+    }
+
+    /**
+     * Três tiras horizontais de filme 35 mm para a Folha de contato (ou qualquer fundo vazio),
+     * com 16 perfurações por slide (passo exato de 67,5 px, sem corte nas emendas) e numeração neutra em traço.
+     */
+    private fun filme(p: Pincel, slides: Int, altura: Int) {
+        val s = altura / Formato.F34.altura.toFloat()
+        val w = (slides * LARGURA).toFloat()
+        val stripH = 0.314f * altura
+        val passo = LARGURA / 16f // 67,5 px exatos: nenhum furo parte na emenda
+        val fw = 26f
+        val fh = 30f * s
+        val espTrilho = 2f * s
+        val espLetra = 1.8f * s
+        val cw = 7.4f * s
+        val ch = 10.6f * s
+        val avanco = 10.5f * s
+
+        fun perfuracao(x: Float, y: Float) {
+            p.retangulo(x + 4f, y, fw - 8f, fh, 2)
+            p.retangulo(x, y + 4f * s, fw, fh - 8f * s, 2)
+            p.retangulo(x + 2f, y + 2f * s, fw - 4f, fh - 4f * s, 2)
+        }
+
+        fun palavra(texto: String, x0: Float, y0: Float) {
+            var x = x0
+            for (chAtual in texto) {
+                fun l(vararg pts: Float) {
+                    val out = FloatArray(pts.size)
+                    for (i in pts.indices step 2) { out[i] = x + pts[i] * cw; out[i + 1] = y0 + pts[i + 1] * ch }
+                    p.traco(out, espLetra, 3, false)
+                }
+                when (chAtual) {
+                    '0' -> p.traco(floatArrayOf(x + 0.15f * cw, y0, x + 0.85f * cw, y0, x + cw, y0 + 0.2f * ch, x + cw, y0 + 0.8f * ch, x + 0.85f * cw, y0 + ch, x + 0.15f * cw, y0 + ch, x, y0 + 0.8f * ch, x, y0 + 0.2f * ch), espLetra, 3, true)
+                    '1' -> { l(0.2f, 0.2f, 0.55f, 0f, 0.55f, 1f); l(0.15f, 1f, 0.9f, 1f) }
+                    '2' -> l(0.05f, 0.2f, 0.25f, 0f, 0.8f, 0f, 1f, 0.2f, 1f, 0.4f, 0f, 1f, 1f, 1f)
+                    '3' -> { l(0.05f, 0.15f, 0.25f, 0f, 0.8f, 0f, 1f, 0.2f, 0.8f, 0.48f, 0.35f, 0.48f); l(0.8f, 0.48f, 1f, 0.72f, 0.8f, 1f, 0.2f, 1f, 0.05f, 0.82f) }
+                    '4' -> { l(0.8f, 1f, 0.8f, 0f, 0f, 0.68f, 1f, 0.68f) }
+                    '5' -> l(0.95f, 0f, 0.1f, 0f, 0.05f, 0.45f, 0.8f, 0.45f, 1f, 0.68f, 0.8f, 1f, 0.2f, 1f, 0.05f, 0.84f)
+                    '6' -> l(0.85f, 0.12f, 0.7f, 0f, 0.25f, 0f, 0.05f, 0.25f, 0.05f, 0.8f, 0.25f, 1f, 0.8f, 1f, 1f, 0.78f, 1f, 0.56f, 0.8f, 0.44f, 0.1f, 0.44f)
+                    '7' -> l(0f, 0f, 1f, 0f, 0.35f, 1f)
+                    '8' -> { p.traco(floatArrayOf(x + 0.15f * cw, y0, x + 0.85f * cw, y0, x + 0.95f * cw, y0 + 0.25f * ch, x + 0.85f * cw, y0 + 0.48f * ch, x + 0.15f * cw, y0 + 0.48f * ch, x + 0.05f * cw, y0 + 0.25f * ch), espLetra, 3, true); p.traco(floatArrayOf(x + 0.15f * cw, y0 + 0.48f * ch, x + 0.85f * cw, y0 + 0.48f * ch, x + cw, y0 + 0.74f * ch, x + 0.85f * cw, y0 + ch, x + 0.15f * cw, y0 + ch, x, y0 + 0.74f * ch), espLetra, 3, true) }
+                    '9' -> l(0.95f, 0.54f, 0.2f, 0.54f, 0f, 0.38f, 0f, 0.18f, 0.2f, 0f, 0.8f, 0f, 0.95f, 0.2f, 0.95f, 0.78f, 0.75f, 1f, 0.2f, 1f)
+                    'A' -> { l(0f, 1f, 0.5f, 0f, 1f, 1f); l(0.22f, 0.64f, 0.78f, 0.64f) }
+                    'M' -> l(0f, 1f, 0f, 0f, 0.5f, 0.58f, 1f, 0f, 1f, 1f)
+                    '>' -> p.traco(floatArrayOf(x + 0.1f * cw, y0 + 0.15f * ch, x + 0.9f * cw, y0 + 0.5f * ch, x + 0.1f * cw, y0 + 0.85f * ch), espLetra, 3, true)
+                }
+                x += avanco
+            }
+        }
+
+        for (l in 0..2) {
+            val cy = (0.172f + l * 0.328f) * altura
+            val y0 = cy - stripH / 2f
+            val y1 = cy + stripH / 2f
+            // corpo da tira e fios discretos nas bordas superior e inferior
+            p.retangulo(0f, y0, w, stripH, 0)
+            p.traco(floatArrayOf(0f, y0 + 1f, w, y0 + 1f), espTrilho, 1, false)
+            p.traco(floatArrayOf(0f, y1 - 1f, w, y1 - 1f), espTrilho, 1, false)
+
+            // 16 perfurações por slide, em cima e embaixo da tira
+            val yCima = y0 + 27f * s
+            val yBaixo = y1 - 27f * s - fh
+            for (k in 0 until slides * 16) {
+                val fx = k * passo + (passo - fw) / 2f
+                perfuracao(fx, yCima)
+                perfuracao(fx, yBaixo)
+            }
+
+            // marcações técnicas neutras dentro de cada slide (nunca cortadas nas emendas)
+            val tyCima = y0 + 9f * s
+            val tyBaixo = y1 - 19.6f * s
+            val dxY = tyBaixo + 5.5f * s
+            for (sl in 0 until slides) {
+                val ox = sl * LARGURA.toFloat()
+                val num = "%02d".format(l * 5 + sl * 2 + 1)
+                palavra("35MM", ox + 52f, tyCima)
+                palavra(">${num}A", ox + LARGURA / 2f - 2f * avanco, tyCima)
+                palavra(num, ox + LARGURA - 52f - 2f * avanco, tyCima)
+
+                palavra(num, ox + 52f, tyBaixo)
+                val bx = ox + LARGURA / 2f - 34f
+                for ((dx, bw) in listOf(0f to 14f, 20f to 5f, 32f to 18f, 56f to 5f, 66f to 8f)) {
+                    p.retangulo(bx + dx, dxY, bw, 2.5f * s, 3)
+                }
+                palavra("${num}A", ox + LARGURA - 52f - 3f * avanco, tyBaixo)
+            }
+        }
     }
 
     /** Versão de caderno de viagem: ilustrações maiores e com hachuras nos espaços livres. */
