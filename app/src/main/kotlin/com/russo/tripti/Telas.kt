@@ -332,7 +332,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             postInvalidateOnAnimation()
             return true
         }
-    })
+    }).apply { setIsLongpressEnabled(false) } // sem isto, quem segura um instante antes de arrastar não move nada
 
     private val pinca: ScaleGestureDetector = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         private var fx = 0f; private var fy = 0f
