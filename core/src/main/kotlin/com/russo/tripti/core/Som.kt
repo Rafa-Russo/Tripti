@@ -143,18 +143,19 @@ object Som {
 
     /**
      * Sobe em um décimo de segundo e desce em dois, mexendo nos próprios [pedacos]. A subida é curta para não comer a primeira sílaba.
+     * Antes de subir ela espera 50 ms, porque o arquivo só começa no primeiro quadro depois do corte e o que vem antes se perde.
      * [total] é o tamanho do slide em quadros: um som que acaba antes dele já terminou sozinho.
      */
     fun suavizar(pedacos: List<ShortArray>, canais: Int, taxa: Int, total: Int, onde: Pontas) {
-        val sobe = min(taxa / 10, total / 2); val desce = min(taxa / 5, total / 2)
+        val espera = taxa / 20; val sobe = min(taxa / 10, total / 2); val desce = min(taxa / 5, total / 2)
         fun curva(x: Double) = (1 - cos(PI * x.coerceIn(0.0, 1.0))) / 2
         var q = 0
         for (p in pedacos) {
             val n = p.size / canais
             for (i in 0 until n) {
                 val a = q + i; val b = total - 1 - a
-                if (!(onde.comeco && a < sobe || onde.fim && b < desce)) continue
-                val g = (if (onde.comeco) curva(a.toDouble() / sobe) else 1.0) * (if (onde.fim) curva(b.toDouble() / desce) else 1.0)
+                if (!(onde.comeco && a < espera + sobe || onde.fim && b < desce)) continue
+                val g = (if (onde.comeco) curva((a - espera).toDouble() / sobe) else 1.0) * (if (onde.fim) curva(b.toDouble() / desce) else 1.0)
                 for (k in 0 until canais) p[i * canais + k] = (p[i * canais + k] * g).roundToInt().toShort()
             }
             q += n

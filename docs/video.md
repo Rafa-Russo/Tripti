@@ -39,7 +39,7 @@ Entra qualquer formato que o celular abra, como AAC, MP3, Opus, Vorbis e FLAC, e
 O som sem compressão das câmeras, que o Android nem sempre reconhece no MP4 e no MOV, é lido pelo próprio app.
 Tudo sai em AAC, com até dois canais e 48 kHz. Se nem o celular nem o app abrirem o som, o vídeo entra mudo e o app avisa.
 
-**Pontas suaves:** quando o vídeo é cortado, o som sobe em 0,1 s no começo e desce em 0,2 s no fim, só do lado que foi cortado. Para isso ele é aberto e gravado de novo, em 192 kbps. O som de um vídeo inteiro passa intocado. A suavização vale para o arquivo; no editor e na Prévia o corte ainda toca seco.
+**Pontas suaves:** quando o vídeo é cortado, o som espera 0,05 s e sobe em 0,1 s no começo e desce em 0,2 s no fim, só do lado que foi cortado. Para isso ele é aberto e gravado de novo, em 192 kbps. O som de um vídeo inteiro passa intocado. A suavização vale para o arquivo; no editor e na Prévia o corte ainda toca seco.
 
 ## O que o Instagram faz
 

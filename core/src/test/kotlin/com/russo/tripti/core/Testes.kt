@@ -427,9 +427,9 @@ fun main() {
             // em pedaços de tamanho estranho, como o decodificador entrega
             val l = x.toList().chunked(1021 * canais).map { it.toShortArray() }
             Som.suavizar(l, canais, taxa, taxa * 4, Som.Pontas(true, true)); val o = l.flatMap { it.toList() }.map { it.toInt() }
-            exige(o.size == x.size && o.take(canais).all { it == 0 } && o.takeLast(canais).all { it == 0 }) { "pontas em silêncio" }
+            exige(o.size == x.size && o.take(taxa / 20 * canais).all { it == 0 } && o.takeLast(canais).all { it == 0 }) { "pontas em silêncio" }
             exige((canais until o.size).maxOf { abs(o[it] - o[it - canais]) } <= 4) { "degrau" }
-            exige(o.subList(taxa / 10 * canais, (taxa * 4 - taxa / 5) * canais).all { it == 10_000 }) { "o meio mudou" }
+            exige(o.subList(taxa * 3 / 20 * canais, (taxa * 4 - taxa / 5) * canais).all { it == 10_000 }) { "o meio mudou" }
             // som que acabou antes do slide já terminou sozinho
             val c = listOf(ShortArray(taxa * canais) { 10_000 }); Som.suavizar(c, canais, taxa, taxa * 4, Som.Pontas(false, true)); exige(c[0].all { it.toInt() == 10_000 }) { "som curto" }
         }
