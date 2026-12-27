@@ -40,6 +40,7 @@ import com.russo.tripti.core.Solta
 import com.russo.tripti.core.Texto
 import com.russo.tripti.core.Video
 import com.russo.tripti.core.VideoNoSlide
+import com.russo.tripti.core.comoModelo
 import com.russo.tripti.core.esvaziar
 import com.russo.tripti.core.idsDoSlide
 import com.russo.tripti.core.por
@@ -75,6 +76,8 @@ class MainActivity : Activity() {
     private var alvo = 0L
     /** Modelo recém-aberto, do jeito que veio. Se a pessoa sair sem mudar nada, não vira projeto. */
     private var intacto: Projeto? = null
+    /** O modelo veio da galeria, e não de um projeto da pessoa. */
+    private var daGaleria = false
     private val desfazer = ArrayDeque<Projeto>()
     /** O que o Desfazer tirou, do mais antigo para o mais novo. Some na primeira mudança nova. */
     private val refazer = ArrayDeque<Projeto>()
@@ -160,7 +163,7 @@ class MainActivity : Activity() {
     }
 
     private fun irParaInicio() {
-        // só olhou o modelo: volta para a galeria, e nenhum projeto fica para trás
+        // só olhou o modelo: volta para onde estava, e nenhum projeto fica para trás
         val soOlhou = intacto != null && projeto == intacto
         if (soOlhou) aberto?.let { projetos.apagar(it.id); aberto = null }
         if (!guardar()) { avisar("Não consegui salvar o projeto. Libere espaço no celular e tente de novo."); return }
@@ -168,7 +171,7 @@ class MainActivity : Activity() {
         aberto = null; projeto = Projeto(); escolhido = -1; desfazer.clear(); refazer.clear()
         editor.visibility = View.GONE; inicio.visibility = View.VISIBLE
         inicio.mostrar(projetos.listar())
-        if (soOlhou) galeria.visibility = View.VISIBLE
+        if (soOlhou && daGaleria) galeria.visibility = View.VISIBLE
     }
 
     private fun comecar() { abrir(projetos.novo(projetos.listar().map { it.nome })) }
@@ -182,6 +185,7 @@ class MainActivity : Activity() {
         override fun novoLiso() { comecar(); porLiso(3) }
         override fun abrir(s: Salvo) = this@MainActivity.abrir(s)
         override fun duplicar(s: Salvo) { projetos.duplicar(s, projetos.listar().map { it.nome }); inicio.mostrar(projetos.listar()) }
+        override fun usarComoModelo(s: Salvo) = comecarCom(s.projeto.comoModelo())
         override fun renomear(s: Salvo) {
             val campo = EditText(this@MainActivity).apply { setText(s.nome); setSingleLine(); selectAll(); contentDescription = "Nome do projeto" }
             val moldura = FrameLayout(this@MainActivity).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(campo) }
@@ -201,9 +205,11 @@ class MainActivity : Activity() {
     // ---------- fotos ----------
 
     /** Abre o modelo vazio. Cada espaço é preenchido com um toque nele. */
-    private fun usarModelo(m: Modelo) {
+    private fun usarModelo(m: Modelo) { comecarCom(m.vazio(Formato.F34)); daGaleria = true }
+
+    private fun comecarCom(p: Projeto) {
         comecar()
-        projeto = m.vazio(projeto.formato, proximoId); intacto = projeto
+        projeto = p; intacto = p; daGaleria = false
         proximoId = (projeto.blocos.map { it.id } + projeto.soltas.map { it.id }).max() + 1
         escolhido = 0
         painel.irParaEspacos(); atualizar()

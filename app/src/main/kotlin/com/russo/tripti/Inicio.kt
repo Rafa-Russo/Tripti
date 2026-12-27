@@ -21,6 +21,8 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
         fun abrir(s: Salvo)
         fun renomear(s: Salvo)
         fun duplicar(s: Salvo)
+        /** Começa outro post com o mesmo visual e os espaços vazios. */
+        fun usarComoModelo(s: Salvo)
         fun apagar(s: Salvo)
         fun configurar()
     }
@@ -83,6 +85,7 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
                     PopupMenu(tela, v).apply {
                         menu.add("Renomear").setOnMenuItemClickListener { acoes.renomear(s); true }
                         menu.add("Duplicar").setOnMenuItemClickListener { acoes.duplicar(s); true }
+                        if (n > 0) menu.add("Usar como modelo").setOnMenuItemClickListener { acoes.usarComoModelo(s); true }
                         menu.add("Apagar").setOnMenuItemClickListener { acoes.apagar(s); true }
                     }.show()
                 })
