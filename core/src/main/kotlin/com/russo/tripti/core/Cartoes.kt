@@ -12,7 +12,7 @@ interface Pincel {
     fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int)
     fun traco(xy: FloatArray, espessura: Float, cor: Int, fechado: Boolean = false)
     fun poligono(xy: FloatArray, cor: Int) {}
-    /** Contorno esfumado de um retângulo: vai de [raio] para dentro a [raio] para fora dele, com os tons de [Acabamento.SOMBRA]. O miolo fica vazio, porque a foto o cobre. */
+    /** Contorno esfumado de um retângulo: vai de [raio] para dentro a [raio] para fora dele, com a imagem de [Acabamento.SOMBRA]. O miolo fica vazio, porque a foto o cobre. */
     fun sombra(x: Float, y: Float, w: Float, h: Float, raio: Float) {}
     fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float)
     fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int)
