@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.util.LruCache
+import com.russo.tripti.core.Acabamento
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Cartoes
 import com.russo.tripti.core.Desenho
@@ -63,6 +64,26 @@ open class PincelAndroid(assets: AssetManager) : Pincel {
         if (fechado) caminho.close()
         linha.color = cor; linha.strokeWidth = espessura
         canvas.drawPath(caminho, linha)
+    }
+
+    override fun poligono(xy: FloatArray, cor: Int) {
+        caminho.reset(); caminho.moveTo(xy[0], xy[1])
+        for (i in 2 until xy.size step 2) caminho.lineTo(xy[i], xy[i + 1])
+        caminho.close(); forma.color = cor
+        canvas.drawPath(caminho, forma)
+    }
+
+    // sem suavizar as bordas: os pedaços encostam um no outro, e a suavização deixaria uma linha clara entre eles
+    private val esfumado = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val imagemDaSombra by lazy { Bitmap.createBitmap(Acabamento.SOMBRA, Acabamento.LADO, Acabamento.LADO, Bitmap.Config.ARGB_8888) }
+    private val deOnde = Rect()
+    private val paraOnde = RectF()
+
+    override fun sombra(x: Float, y: Float, w: Float, h: Float, raio: Float) {
+        for ((o, d) in Acabamento.pedacos(x, y, w, h, raio)) {
+            deOnde.set(o[0], o[1], o[2], o[3]); paraOnde.set(d[0], d[1], d[2], d[3])
+            canvas.drawBitmap(imagemDaSombra, deOnde, paraOnde, esfumado)
+        }
     }
 
     override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {
@@ -174,11 +195,12 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         c.clipRect(0f, 0f, p.larguraTotal.toFloat(), p.formato.altura.toFloat())
         pincel.canvas = c
         for (s in p.soltas) {
-            val q = Layout.quadro(p, s); val m = Layout.borda(s)
+            val q = Layout.quadro(p, s); val m = Layout.borda(s) + Acabamento.sobra(s, q)
             if (x + (q.x + q.w + m) * escala < 0 || x + (q.x - m) * escala > largura) continue
             if (s.texto != null) { Letreiro.desenhar(pincel, s, q); continue }
-            Cartoes.borda(pincel, s, q)
+            Acabamento.atras(pincel, s, q)
             if (s.vaga) espaco(c, q, s.espaco?.video == true, escala) else foto(c, s.id, s.uri, s.video, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve, escala)
+            Acabamento.naFrente(pincel, s, q)
         }
         c.restore()
     }

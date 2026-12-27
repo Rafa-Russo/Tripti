@@ -97,7 +97,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
     private enum class Aba(val rotulo: String, val icone: Int) {
         ESPACO("Espaços", R.drawable.ic_adicionar),
         ESTILO("Estilo", R.drawable.ic_estilo), FUNDO("Fundo", R.drawable.ic_fundo), DESENHO("Desenho", R.drawable.ic_lapis), DADOS("Dados", R.drawable.ic_camera),
-        TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Borda", R.drawable.ic_estilo), FOTO("Foto", R.drawable.ic_foto), FORMA("Formato", R.drawable.ic_forma),
+        TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Acabamento", R.drawable.ic_estilo), FOTO("Foto", R.drawable.ic_foto), FORMA("Formato", R.drawable.ic_forma),
         VIDEO("Vídeo", R.drawable.ic_video), QUADRO("Quadro", R.drawable.ic_enquadrar),
         LETRA("Letra", R.drawable.ic_texto), COR("Cor", R.drawable.ic_fundo),
     }
@@ -171,7 +171,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             atual == Aba.ESPACO -> espacos(projeto, s?.vaga == true || s == null && b!!.vago)
             atual == Aba.VIDEO -> video(s?.id ?: b!!.id, s?.uri ?: b!!.uri, (s?.video ?: b!!.video)!!)
             s?.texto != null -> when (atual) { Aba.LETRA -> letras(s.texto!!); Aba.COR -> cores(projeto, projeto.blocos.first { it.id == s.ancora }, s.texto!!.cor) { c -> acoes.mudarTexto { it.copy(cor = c!!) } }; else -> textoSolto(projeto, s, s.texto!!) }
-            s != null -> when (atual) { Aba.FOTO, Aba.QUADRO -> fotoSolta(projeto, s); Aba.FORMA -> formas(s); else -> bordas(s) }
+            s != null -> when (atual) { Aba.FOTO, Aba.QUADRO -> fotoSolta(projeto, s); Aba.FORMA -> formas(s); else -> acabamento(s) }
             else -> when (atual) {
                 Aba.ESTILO -> estilos(projeto, b!!)
                 Aba.FUNDO -> fundos(projeto, b!!)
@@ -473,9 +473,14 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         return faixa(l, "desenhos")
     }
 
-    private fun bordas(s: Solta) = centro(*Borda.entries.map { b ->
-        p.cor(if (b == Borda.SEM) null else b.cor, b.rotulo, b == s.borda) { acoes.mudarSolta { it.copy(borda = b) } }
-    }.toTypedArray())
+    /** Borda, que é uma só, e sombra e fita, que ligam e desligam em separado. As larguras cabem em 360 dp, sem rolar. */
+    private fun acabamento(s: Solta) = p.linha().apply {
+        gravity = Gravity.CENTER
+        for (b in Borda.entries) addView(p.cor(if (b == Borda.SEM) null else b.cor, b.rotulo, b == s.borda) { acoes.mudarSolta { it.copy(borda = b) } }, LayoutParams(p.dp(64), -2))
+        addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(44)).apply { setMargins(p.dp(4), 0, p.dp(4), p.dp(18)) })
+        addView(p.azulejo(R.drawable.ic_sombra, "Sombra", marcado = s.sombra) { acoes.mudarSolta { it.copy(sombra = !it.sombra) } }, LayoutParams(p.dp(70), -2))
+        addView(p.azulejo(R.drawable.ic_fita, "Fita", marcado = s.fita) { acoes.mudarSolta { it.copy(fita = !it.fita) } }, LayoutParams(p.dp(70), -2))
+    }
 
     private fun recado(s: String) = p.texto(s, 14f, Pecas.FRACO).apply { gravity = Gravity.CENTER; setPadding(p.dp(28), 0, p.dp(28), 0) }
 

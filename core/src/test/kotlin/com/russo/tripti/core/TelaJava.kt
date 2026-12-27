@@ -41,6 +41,17 @@ class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false, la
         g.stroke = BasicStroke(espessura, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
         g.draw(c)
     }
+    override fun poligono(xy: FloatArray, cor: Int) {
+        val c = Path2D.Float(); c.moveTo(xy[0], xy[1]); for (i in 2 until xy.size step 2) c.lineTo(xy[i], xy[i + 1]); c.closePath()
+        g.color = Color(cor, true); g.fill(c)
+    }
+    override fun sombra(x: Float, y: Float, w: Float, h: Float, raio: Float) {
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR); g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF)
+        for ((o, d) in Acabamento.pedacos(x, y, w, h, raio)) {
+            val r = d.map { Math.round(it) }; g.drawImage(sombra, r[0], r[1], r[2], r[3], o[0], o[1], o[2], o[3], null)
+        }
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+    }
     override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {
         val tex = estampas.getOrPut(pixels) {
             BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, w, h, pixels, 0, w) }
@@ -56,6 +67,7 @@ class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false, la
     override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = img.setRGB(x - desl, y, w, h, pixels, 0, w)
 
     companion object {
+        private val sombra by lazy { BufferedImage(Acabamento.LADO, Acabamento.LADO, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, width, height, Acabamento.SOMBRA, 0, width) } }
         private val fontes = Fonte.entries.associateWith { Font.createFont(Font.TRUETYPE_FONT, File(raiz, "app/src/main/assets/fontes/${it.arquivo}")) }
         private val estampas = IdentityHashMap<IntArray, BufferedImage>()
         private fun fonte(f: Fonte, t: Float) = fontes.getValue(f).deriveFont(t)

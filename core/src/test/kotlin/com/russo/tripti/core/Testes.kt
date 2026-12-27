@@ -360,6 +360,26 @@ fun main() {
         exige(Letreiro.borra(com(Texto("a", cor = vermelho), .4)) && !Letreiro.borra(com(Texto("a", cor = vermelho), 1.0)) && !Letreiro.borra(com(Texto("a", cor = vermelho, etiqueta = true), .4)) && !Letreiro.borra(com(Texto("a"), .4))) { "aviso de letra que borra" }
         "4 letras, até ${Texto.MAX_LINHAS} linhas, com e sem etiqueta"
     }
+    teste("sombra e fita continuam no slide vizinho") {
+        val f = FonteMemoria(IntArray(600 * 800) { 0xFF3262A8.toInt() }, 600, 800)
+        val p0 = Projeto(blocos = listOf(Bloco.liso(1, 2)))
+        fun slides(s: Solta) = p0.copy(soltas = listOf(s)).let { p -> (0..1).map { n -> TelaJava(1440, 0).also { t -> Montador.slide(p, n, { Montador.Aberta(f, 1) }, t, t::origem) }.img } }
+        fun desenho(s: Solta) = TelaJava(1440, 0, largura = 2160).also { t -> val q = Layout.quadro(p0, s); Cartoes.fundo(t, p0.blocos[0], 1440); Acabamento.atras(t, s, q); t.retangulo(q.x.toFloat(), q.y.toFloat(), q.w.toFloat(), q.h.toFloat(), 0xFF3262A8.toInt()); Acabamento.naFrente(t, s, q) }.img
+        val lisa = Solta(12, "f", 600, 800, 1, 0.0, 700.0, 500.0, Borda.BRANCA)
+        // sobre o corte, encostada nele e longe dele; a foto encostada só joga sombra e fita para o outro lado
+        for (x in listOf(1080.0, 1080.0 - 250 - 17 - 2, 400.0)) for ((sombra, fita) in listOf(true to false, false to true, true to true)) {
+            val s = lisa.copy(x = x, sombra = sombra, fita = fita); val l = slides(s); val todo = desenho(s)
+            for (n in 0..1) { val (e, m) = erro(pixels(l[n]), todo.getRGB(n * 1080, 0, 1080, 1440, null, 0, 1080)); exige(m <= 1) { "x $x, slide $n: erro $e, máximo $m" } }
+            exige(l.any { !pixels(it).contentEquals(pixels(slides(lisa.copy(x = x))[l.indexOf(it)])) }) { "nada mudou" }
+        }
+        val s = lisa.copy(x = 1080.0 - 250 - 17 - 2, sombra = true); exige(pixels(slides(s)[1]).any { it != -1 }) { "a sombra parou no corte" }
+        // só a sombra de um vídeo não faz o vizinho virar vídeo
+        val v = p0.copy(soltas = listOf(s.copy(video = Video(5_000), fita = true))); exige(Montador.temVideo(v, 0) && !Montador.temVideo(v, 1) && Montador.fotosDoSlide(p0.copy(soltas = listOf(s)), 1).isEmpty()) { "slide vizinho" }
+        // sai da borda da foto para o nada, sem degrau
+        val i = slides(lisa.copy(x = 540.0, sombra = true))[0]; val base = 700 + 333 + 17; val tons = (base + 1..base + 60).map { i.getRGB(540, it) and 255 }
+        exige(tons.first() in 150..215 && tons.last() == 255 && tons.zipWithNext().all { (a, b) -> b >= a && b - a < 9 }) { "degrau na sombra: $tons" }
+        "emenda igual ao desenho inteiro"
+    }
     teste("vídeo fica inteiro em um slide só") {
         val rnd = Random(21); val v = Video(20_000)
         val p0 = Projeto(blocos = listOf(Bloco.liso(1, 2), Bloco(2, "a", 1800, 1200), Bloco(3, "v", 1080, 1920, video = v)))

@@ -11,7 +11,7 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Cores da foto:** o fundo sugere tons claros, escuros e marcantes tirados da própria imagem.
 - **Papéis e desenhos de fundo:** escolha o material (liso, cartolina, algodão, linho, pontos, grade ou kraft) e a cor em separado, e os dois combinam. **Em todos** repete a escolha no carrossel inteiro. Em slides vazios há também quatro desenhos feitos à mão (Passeio, Mapa, Caderno e Simples), contínuos nas emendas.
 - **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
-- **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro. Dá para mudar o formato do quadro, enquadrar por dentro, trocar a foto e escolher qual fica na frente.
+- **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro. Dá para mudar o formato do quadro, enquadrar por dentro, trocar a foto, escolher qual fica na frente e dar acabamento com borda, sombra leve e fita adesiva.
 - **Texto e etiquetas:** título, data ou lugar por cima de qualquer slide, com quatro letras, cor à escolha e uma etiqueta atrás se quiser. O texto fica sempre inteiro em um slide.
 - **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
 - **Vídeo na colagem:** em um slide inteiro ou como um quadro por cima, com corte de início e fim, som ligado ou mudo e os mesmos estilos das fotos. Cabem até quatro vídeos no mesmo slide, tocando juntos. O slide com vídeo sai em MP4 e os outros continuam em JPEG.
