@@ -552,13 +552,15 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         }
     }
 
-    /** Borda, que é uma só, e sombra e fita, que ligam e desligam em separado. As larguras cabem em 360 dp, sem rolar. */
-    private fun acabamento(s: Solta) = p.linha().apply {
-        gravity = Gravity.CENTER
-        for (b in Borda.entries) addView(p.cor(if (b == Borda.SEM) null else b.cor, b.rotulo, b == s.borda) { acoes.mudarSolta { it.copy(borda = b) } }, LayoutParams(p.dp(64), -2))
-        addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(44)).apply { setMargins(p.dp(4), 0, p.dp(4), p.dp(18)) })
-        addView(p.azulejo(R.drawable.ic_sombra, "Sombra", marcado = s.sombra) { acoes.mudarSolta { it.copy(sombra = !it.sombra) } }, LayoutParams(p.dp(70), -2))
-        addView(p.azulejo(R.drawable.ic_fita, "Fita", marcado = s.fita) { acoes.mudarSolta { it.copy(fita = !it.fita) } }, LayoutParams(p.dp(70), -2))
+    /** Em volta da foto, uma borda ou o papel rasgado; depois, sombra e fita, que ligam e desligam em separado. */
+    private fun acabamento(s: Solta): View {
+        val l = p.linha().apply { gravity = Gravity.CENTER }
+        for (b in Borda.entries) l.addView(p.cor(if (b == Borda.SEM) null else b.cor, b.rotulo, b == s.borda && !s.comRasgo) { acoes.mudarSolta { it.copy(borda = b, rasgado = false) } }, LayoutParams(p.dp(60), -2))
+        if (s.soFoto) l.addView(p.azulejo(R.drawable.ic_rasgado, "Rasgado", marcado = s.rasgado) { acoes.mudarSolta { it.copy(rasgado = !it.rasgado) } }, LayoutParams(p.dp(62), -2))
+        l.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(44)).apply { setMargins(p.dp(4), 0, p.dp(4), p.dp(18)) })
+        l.addView(p.azulejo(R.drawable.ic_sombra, "Sombra", marcado = s.sombra) { acoes.mudarSolta { it.copy(sombra = !it.sombra) } }, LayoutParams(p.dp(62), -2))
+        l.addView(p.azulejo(R.drawable.ic_fita, "Fita", marcado = s.fita) { acoes.mudarSolta { it.copy(fita = !it.fita) } }, LayoutParams(p.dp(62), -2))
+        return faixa(l, "acabamentos").apply { isFillViewport = true }
     }
 
     private fun recado(s: String) = p.texto(s, 14f, Pecas.FRACO).apply { gravity = Gravity.CENTER; setPadding(p.dp(28), 0, p.dp(28), 0) }

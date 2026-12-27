@@ -40,8 +40,9 @@ object Acabamento {
     /** Quanto o acabamento passa da borda da foto, para cada lado. */
     fun sobra(s: Solta, q: Ret): Int = maxOf(if (s.sombra) Math.ceil(raio(q) * 1.6).toInt() else 0, if (s.fita) Math.ceil(comprimento(q) * 0.24).toInt() else 0)
 
-    /** Antes da foto: sombra e borda. */
+    /** Antes da foto: sombra e borda, ou o papel rasgado. */
     fun atras(p: Pincel, s: Solta, q: Ret) {
+        if (s.comRasgo) return Rasgo.desenhar(p, s, q, raio(q))
         val m = Layout.borda(s)
         if (s.sombra) { val r = raio(q); p.sombra((q.x - m).toFloat(), q.y - m + r * 0.55f, (q.w + 2 * m).toFloat(), (q.h + 2 * m).toFloat(), r) }
         Cartoes.borda(p, s, q)

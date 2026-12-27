@@ -43,6 +43,11 @@ fun main(a: Array<String>) {
     for (papel in listOf(Papel.KRAFT, Papel.PRETO)) { val t = p.copy(blocos = listOf(Bloco.liso(1, 3, papel)), soltas = tortas)
         val l = (0..2).map { n -> TelaJava(h, 0).also { t0 -> Montador.slide(t, n, { Montador.Aberta(foto(it.toInt()), 1) }, t0, t0::origem) }.img }
         tira(l, 0, "giro-${papel.name.lowercase()}.jpg"); File(saida, "giro-${papel.name.lowercase()}-slide.jpg").writeBytes(jpeg(pixels(l[0]), LARGURA, h)) }
+    // papel rasgado, com e sem sombra, em papel claro e escuro
+    val rasgadas = tortas.mapIndexed { i, s -> s.copy(rasgado = true, sombra = i != 1, fita = i == 2, giro = if (i == 0) 0.0 else s.giro / 2) }
+    for (papel in listOf(Papel.KRAFT, Papel.PRETO, Papel.BRANCO)) { val t = p.copy(blocos = listOf(Bloco.liso(1, 3, papel)), soltas = rasgadas)
+        val l = (0..2).map { n -> TelaJava(h, 0).also { t0 -> Montador.slide(t, n, { Montador.Aberta(foto(it.toInt()), 1) }, t0, t0::origem) }.img }
+        tira(l, 0, "rasgado-${papel.name.lowercase()}.jpg"); File(saida, "rasgado-${papel.name.lowercase()}-slide.jpg").writeBytes(jpeg(pixels(l[0]), LARGURA, h)) }
     // modelo Passeio nos dois formatos e em fundo claro e escuro
     val passeio = Modelos.todos.first { it.id == "passeio" }
     val cores = fotos.map { f -> Cores.daFoto(Redutor.reduzir(f, 1, Recorte(0.0, 0.0, f.largura.toDouble(), f.altura.toDouble()), 64, 64)) }

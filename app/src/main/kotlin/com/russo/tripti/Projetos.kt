@@ -84,7 +84,7 @@ class Projetos(ctx: Context) {
     private fun gravar(s: Solta) = JSONObject()
         .put("id", s.id).put("uri", s.uri).put("w", s.fotoW).put("h", s.fotoH).put("ancora", s.ancora)
         .put("x", s.x).put("y", s.y).put("largura", s.largura).put("borda", s.borda.name)
-        .put("proporcao", s.proporcao).put("cx", s.centroX).put("cy", s.centroY).put("zoom", s.zoom).put("video", gravar(s.video)).put("espaco", gravar(s.espaco)).put("texto", gravar(s.texto)).put("sombra", s.sombra).put("fita", s.fita).put("giro", s.giro)
+        .put("proporcao", s.proporcao).put("cx", s.centroX).put("cy", s.centroY).put("zoom", s.zoom).put("video", gravar(s.video)).put("espaco", gravar(s.espaco)).put("texto", gravar(s.texto)).put("sombra", s.sombra).put("fita", s.fita).put("giro", s.giro).put("rasgado", s.rasgado)
 
     private fun gravar(t: Texto?) = t?.let { JSONObject().put("letras", it.letras).put("fonte", it.fonte.name).put("cor", it.cor).put("etiqueta", it.etiqueta) }
 
@@ -101,7 +101,7 @@ class Projetos(ctx: Context) {
     private fun lerSolta(j: JSONObject) = Solta(
         j.getLong("id"), j.getString("uri"), j.getInt("w"), j.getInt("h"), j.getLong("ancora"),
         j.getDouble("x"), j.getDouble("y"), j.getDouble("largura"), Borda.valueOf(j.getString("borda")),
-        if (j.has("proporcao")) j.getDouble("proporcao") else null, j.optDouble("cx", 0.5), j.optDouble("cy", 0.5), j.optDouble("zoom", 1.0), lerVideo(j), lerEspaco(j), lerTexto(j), j.optBoolean("sombra"), j.optBoolean("fita"), j.optDouble("giro", 0.0),
+        if (j.has("proporcao")) j.getDouble("proporcao") else null, j.optDouble("cx", 0.5), j.optDouble("cy", 0.5), j.optDouble("zoom", 1.0), lerVideo(j), lerEspaco(j), lerTexto(j), j.optBoolean("sombra"), j.optBoolean("fita"), j.optDouble("giro", 0.0), j.optBoolean("rasgado"),
     )
 
     private fun gravar(b: Bloco) = JSONObject()

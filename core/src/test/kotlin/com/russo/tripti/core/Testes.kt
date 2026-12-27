@@ -493,6 +493,38 @@ fun main() {
         exige(p0.copy(soltas = listOf(lisa.copy(giro = 6.0))).comoModelo().soltas[0].let { it.giro == 6.0 && it.vaga }) { "o modelo perdeu o giro" }
         "emenda igual ao desenho inteiro"
     }
+    teste("papel rasgado: foto intacta, sempre o mesmo rasgo e emenda exata") {
+        // o contorno fica todo entre a beira da foto e a margem, em qualquer tamanho e forma
+        for ((w, h) in listOf(160 to 160, 500 to 667, 1500 to 420, 90 to 900, 3240 to 2160)) for (id in listOf(1L, 7L, 123456789012L)) {
+            val c = Rasgo.contorno(id, w, h); val m = Rasgo.margem(w.toDouble(), h.toDouble())
+            for (l in listOf(c.beira, c.papel)) for (i in l.indices step 2) { val x = abs(l[i]) - w / 2f; val y = abs(l[i + 1]) - h / 2f; exige(maxOf(x, y) > 0.5f && x <= m + 0.01f && y <= m + 0.01f) { "$w x $h, foto $id: ponto em ${l[i]}, ${l[i + 1]}" } }
+        }
+        val um = Rasgo.contorno(5, 500, 667); repeat(60) { Rasgo.contorno(100L + it, 500, 667) }; val outro = Rasgo.contorno(5, 500, 667)
+        exige(um !== outro && um.beira.contentEquals(outro.beira) && um.papel.contentEquals(outro.papel)) { "o rasgo mudou ao ser refeito" }
+        exige(Rasgo.contorno(5, 500, 667) === outro) { "refez o contorno sem precisar" }
+        exige(!um.beira.contentEquals(Rasgo.contorno(6, 500, 667).beira)) { "duas fotos com o mesmo rasgo" }
+        exige((0 until 400).all { k -> abs(Rasgo.contorno(5, 1000, 1334).papel[k] / 2 - um.papel[k]) < 0.6f }) { "o rasgo mudou de desenho com o tamanho" }
+
+        val p0 = Projeto(blocos = listOf(Bloco.liso(1, 2, Papel.KRAFT)))
+        fun slides(s: Solta) = p0.copy(soltas = listOf(s)).let { p -> (0..1).map { n -> TelaJava(1440, 0).also { t -> Montador.slide(p, n, { Montador.Aberta(fonte, 1) }, t, t::origem) }.img } }
+        val nua = Solta(12, "a", foto.width, foto.height, 1, 540.0, 700.0, 620.0); val q = Layout.quadro(p0, nua)
+        fun miolo(s: Solta) = slides(s)[0].getRGB(q.x, q.y, q.w, q.h, null, 0, q.w)
+        exige(miolo(nua).contentEquals(miolo(nua.copy(rasgado = true, sombra = true)))) { "o papel mudou pixels da foto" }
+        exige(pixels(slides(nua.copy(rasgado = true, borda = Borda.PRETA))[0]).contentEquals(pixels(slides(nua.copy(rasgado = true))[0]))) { "a borda apareceu junto com o rasgo" }
+        for (g in listOf(0.0, -9.0)) for (x in listOf(1080.0, 1080.0 - q.w / 2 - 20)) {
+            val s = nua.copy(x = x, giro = g, rasgado = true, sombra = true, fita = true); val l = slides(s); val k = Layout.quadro(p0, s); val c = Layout.caixa(s, k)
+            val todo = TelaJava(1440, 0, largura = 2160).also { t ->
+                Cartoes.fundo(t, p0.blocos[0], 1440); t.girado(g, k.x + k.w / 2f, k.y + k.h / 2f) { Acabamento.atras(t, s, k) }
+                if (g == 0.0) t.foto(Redutor.reduzir(fonte, 1, Layout.recorte(s, k), k.w, k.h), k.x, k.y, k.w, k.h) else t.colar(Redutor.girado(fonte, 1, Layout.recorte(s, k), k, g, c), c.x, c.y, c.w, c.h)
+                t.girado(g, k.x + k.w / 2f, k.y + k.h / 2f) { Acabamento.naFrente(t, s, k) }
+            }.img
+            for (n in 0..1) { val (e, m) = erro(pixels(l[n]), todo.getRGB(n * 1080, 0, 1080, 1440, null, 0, 1080)); exige(m <= 2) { "$g°, x $x, slide $n: erro $e, máximo $m" } }
+        }
+        // só foto rasga; ligar e desligar devolve a borda, e o modelo mantém o rasgo
+        val v = nua.copy(rasgado = true, borda = Borda.BRANCA, video = Video(5_000)); exige(!v.comRasgo && Layout.borda(v) == Layout.borda(v.copy(rasgado = false)) && !nua.copy(rasgado = true, texto = Texto("a")).comRasgo) { "quem não rasga" }
+        exige(p0.copy(soltas = listOf(nua.copy(rasgado = true))).comoModelo().soltas[0].let { it.comRasgo && it.vaga }) { "o modelo perdeu o rasgo" }
+        "5 formas, reta e girada, com sombra e fita"
+    }
     teste("projeto próprio vira modelo vazio") {
         fun visual(p: Projeto) = p.copy(blocos = p.blocos.map { it.copy(uri = "", fotoW = 3, fotoH = 4, espaco = null, ficha = Ficha(), legenda = null, video = null) },
             soltas = p.soltas.map { it.copy(uri = if (it.texto != null) "" else "x", fotoW = 1, fotoH = 1, espaco = null, proporcao = null, video = null) })
