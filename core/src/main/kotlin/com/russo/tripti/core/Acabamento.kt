@@ -2,12 +2,33 @@ package com.russo.tripti.core
 
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /** Sombra e fita adesiva de uma foto ou vídeo por cima. As duas passam um pouco da área da foto, inclusive para o slide vizinho. */
 object Acabamento {
-    /** Escuro da sombra, de dentro para fora, em passos iguais. A curva é suave nas duas pontas, para não aparecer onde ela começa. */
-    val SOMBRA = IntArray(9) { i -> val t = 1 - i / 8.0; Math.round(0.40 * t * t * (3 - 2 * t) * 255).toInt() shl 24 }
+    /** Pixels do canto da sombra, em [SOMBRA]. */
+    const val CANTO = 64
+    const val LADO = 2 * CANTO + 4
+
+    /**
+     * A sombra inteira em uma imagem pequena: quatro cantos de [CANTO] pixels e, no meio, uma faixa que se repete e pode ser esticada.
+     * Vai como imagem, e não como degradê, porque o degradê de vários tons derrubou a placa de vídeo do Android emulado (27/12/2026).
+     */
+    val SOMBRA: IntArray by lazy {
+        fun fora(i: Int) = maxOf(CANTO - i - 0.5, i + 0.5 - (LADO - CANTO), 0.0)
+        IntArray(LADO * LADO) { n ->
+            val t = (1 - hypot(fora(n % LADO), fora(n / LADO)) / CANTO).coerceAtLeast(0.0)
+            Math.round(0.40 * t * t * (3 - 2 * t) * 255).toInt() shl 24
+        }
+    }
+
+    /** Pedaços de [SOMBRA] e onde cada um vai: quatro números de origem e quatro de destino. O miolo fica de fora, porque a foto o cobre. */
+    fun pedacos(x: Float, y: Float, w: Float, h: Float, raio: Float): List<Pair<IntArray, FloatArray>> {
+        val a = intArrayOf(0, CANTO, LADO - CANTO, LADO)
+        val xs = floatArrayOf(x - raio, x + raio, x + w - raio, x + w + raio); val ys = floatArrayOf(y - raio, y + raio, y + h - raio, y + h + raio)
+        return (0..8).filter { it != 4 }.map { n -> val c = n % 3; val l = n / 3; intArrayOf(a[c], a[l], a[c + 1], a[l + 1]) to floatArrayOf(xs[c], ys[l], xs[c + 1], ys[l + 1]) }
+    }
 
     private const val FITA = 0xD9EADBA9.toInt()
     private const val FITA_CLARA = 0x40FFFFFF
