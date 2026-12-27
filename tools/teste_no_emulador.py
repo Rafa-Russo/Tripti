@@ -260,7 +260,7 @@ def textos():
     antes = mesa(); arrastar(540, 970, 600, 700, 900); assert mesa() != antes, "o texto não andou"; tocar("^Desfazer$")
     assert exportar_slides(3, "texto", limpar=False) == ["01.jpg", "02.jpg", "03.jpg"]
     l = [p.stat().st_size for p in sorted((SAIDA / "texto").rglob("*.jpg"))]; assert l[1] > l[0] and l[0] == l[2], f"o texto não saiu só no slide do meio: {l}"
-    limpar_exportados(); tocar("^Voltar aos projetos$"); tocar("^Abrir Post de"); time.sleep(2); adb("shell", "input", "tap", "540", "970"); esperar("^Escrever$"); captura("t7-reaberto")
+    limpar_exportados(); tocar("^Voltar aos projetos$"); tocar("^Abrir Post de"); time.sleep(2); adb("shell", "input", "tap", "540", "970"); esperar("^Aba Letra$"); captura("t7-reaberto")
     tocar("^Voltar aos projetos$"); print("texto por cima: ok")
 
 
