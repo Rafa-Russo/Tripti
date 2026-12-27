@@ -8,6 +8,8 @@ Um estilo é dividido em três partes, todas em `core/`:
 
 O mesmo código desenha a prévia, o arquivo final e as imagens dos testes.
 
+O estilo **Tira 35 mm** (`Estilo.TIRA`) desenha uma película escura contínua com 8 perfurações por slide (passo exato de 135 px) e numeração sequencial neutra (`01A`, `02A`, ...), sem nomes ou marcas de filme ou câmera. O teste "tira 35 mm encaixa nas emendas em 3:4 e 4:5" confere o alinhamento em 1 e 3 slides nos dois formatos.
+
 ## Fotos por cima
 
 No código elas se chamam `Solta`. Cada uma fica por cima do carrossel, com a foto inteira. O centro é contado a partir de um bloco, a âncora, para ela acompanhar esse bloco quando a ordem muda.

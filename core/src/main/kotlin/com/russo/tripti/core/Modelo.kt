@@ -14,6 +14,7 @@ enum class Estilo(val rotulo: String, val temFicha: Boolean) {
     MOLDURA("Moldura", false),
     VISOR("Visor", true),
     POLAROID("Polaroid", true),
+    TIRA("Tira 35 mm", false),
     MINIMA("Mínima", true),
 }
 
@@ -298,6 +299,7 @@ object Layout {
             Estilo.MOLDURA -> Ret(72, 72, w - 144, altura - 144)
             Estilo.VISOR -> Ret(0, 0, w, altura - Cartoes.BARRA_VISOR)
             Estilo.POLAROID -> Ret(120, 120, w - 240, altura - 120 - 330)
+            Estilo.TIRA -> Ret(36, Cartoes.BORDA_TIRA, w - 72, altura - 2 * Cartoes.BORDA_TIRA)
             Estilo.MINIMA -> when (b.lado) {
                 Lado.BAIXO -> Ret(72, 72, w - 144, altura - 72 - 250)
                 Lado.TOPO -> Ret(72, 250, w - 144, altura - 72 - 250)

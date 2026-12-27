@@ -26,6 +26,9 @@ interface Pincel {
  */
 object Cartoes {
     const val BARRA_VISOR = 150
+    /** Altura reservada acima e abaixo da foto no estilo Tira 35 mm (margem externa + faixa de perfurações). */
+    const val BORDA_TIRA = 220
+    private const val MARGEM_TIRA = 72
     /** Largura das informações quando ficam ao lado da foto, no estilo Mínima. */
     const val COLUNA = 286
     private const val BRANCO = 0xFFFFFFFF.toInt()
@@ -56,6 +59,8 @@ object Cartoes {
             }
             p.retangulo(q.x - m - 2, q.y - m - 2, q.w + 2 * m + 4, q.h + m + 262 + 4, borda)
             p.retangulo(q.x - m, q.y - m, q.w + 2 * m, q.h + m + 262, BRANCO)
+        } else if (b.estilo == Estilo.TIRA) {
+            tiraFundo(p, b, altura)
         }
     }
 
@@ -65,6 +70,7 @@ object Cartoes {
         when (b.estilo) {
             Estilo.VISOR -> visor(p, b, altura)
             Estilo.POLAROID -> polaroid(p, b, altura)
+            Estilo.TIRA -> tiraFrente(p, b, altura)
             Estilo.MINIMA -> minima(p, b, altura)
             else -> Unit
         }
@@ -126,6 +132,76 @@ object Cartoes {
         val y = (q.y + q.h).toFloat()
         if (a.isNotEmpty()) cabe(p, a, q.x.toFloat(), y + (if (c.isEmpty()) 150f else 112f), Fonte.MAO, 96f, larg, tinta)
         if (c.isNotEmpty()) cabe(p, c, q.x.toFloat(), y + (if (a.isEmpty()) 150f else 202f), Fonte.MAO, 70f, larg, 0xFF4A4C52.toInt())
+    }
+
+    /** Base escura da tira 35 mm e suas 8 perfurações por slide (passo exato de 135 px, sem corte nas emendas). */
+    private fun tiraFundo(p: Pincel, b: Bloco, altura: Int) {
+        val w = (b.slides * LARGURA).toFloat()
+        val y0 = MARGEM_TIRA.toFloat()
+        val hTira = (altura - 2 * MARGEM_TIRA).toFloat()
+        val filme = 0xFF161618.toInt()
+        val escuro = (Cores.tintaSobre(b.fundo) and 0xFF) > 128
+        val fio = if (escuro) 0xFF2E2E33.toInt() else 0xFF0A0A0C.toInt()
+        // faixa escura da película com fio discreto nas bordas superior e inferior
+        p.retangulo(0f, y0 - 2f, w, hTira + 4f, fio)
+        p.retangulo(0f, y0, w, hTira, filme)
+
+        // perfurações: 8 por slide (1080 / 8 = 135 px), afastadas 40,5 px das emendas para não partir nenhum furo
+        val furo = if (escuro) 0xFF38383E.toInt() else b.fundo
+        val sombra = 0xFF0B0B0D.toInt()
+        val fw = 54f; val fh = 74f; val passo = 135f
+        val yCima = y0 + 50f
+        val yBaixo = altura - MARGEM_TIRA - 50f - fh
+        fun perfuracao(x: Float, y: Float) {
+            // cantos suavizados com degraus simétricos de 3 e 8 px, idênticos em Android e Java2D
+            p.retangulo(x + 8f, y - 1f, fw - 16f, fh + 2f, sombra)
+            p.retangulo(x - 1f, y + 8f, fw + 2f, fh - 16f, sombra)
+            p.retangulo(x + 3f, y + 2f, fw - 6f, fh - 4f, sombra)
+            p.retangulo(x + 8f, y, fw - 16f, fh, furo)
+            p.retangulo(x, y + 8f, fw, fh - 16f, furo)
+            p.retangulo(x + 3f, y + 3f, fw - 6f, fh - 6f, furo)
+        }
+        val total = b.slides * 8
+        for (k in 0 until total) {
+            val fx = k * passo + (passo - fw) / 2f
+            perfuracao(fx, yCima)
+            perfuracao(fx, yBaixo)
+        }
+        // respiro fino em volta da janela do fotograma
+        val q = Layout.quadro(b, altura)
+        p.retangulo(q.x - 2f, q.y - 2f, q.w + 4f, q.h + 4f, 0xFF26262A.toInt())
+    }
+
+    /** Numeração sequencial neutra (01A, 02A...) e marcações técnicas discretas, sem marcas de filme ou câmera. */
+    private fun tiraFrente(p: Pincel, b: Bloco, altura: Int) {
+        val marca = 0xFFB4B4B8.toInt()
+        val fraca = 0xFF7E7E84.toInt()
+        val tam = 22f
+        val baseCima = MARGEM_TIRA + 34f
+        val baseBaixo = altura - MARGEM_TIRA - 14f
+        val tracoY = baseBaixo - 9f
+        for (s in 0 until b.slides) {
+            val ox = s * LARGURA.toFloat()
+            val num = "%02d".format(s + 1)
+            val letra = "${num}A"
+            // faixa superior: 35MM à esquerda, triângulo + 01A no centro, 01 à direita
+            p.texto("35MM", ox + 48f, baseCima, Fonte.VISOR, tam, fraca)
+            val wA = p.largura(letra, Fonte.VISOR, tam)
+            val cx = ox + LARGURA / 2f - wA / 2f
+            // setinha triangular desenhada em código à esquerda da numeração
+            for (k in 0 until 6) p.retangulo(cx - 22f + k * 2f, baseCima - 13f + k * 0.9f, 2f, 12f - k * 1.8f, marca)
+            p.texto(letra, cx, baseCima, Fonte.VISOR, tam, marca)
+            val wN = p.largura(num, Fonte.VISOR, tam)
+            p.texto(num, ox + LARGURA - 48f - wN, baseCima, Fonte.VISOR, tam, fraca)
+
+            // faixa inferior: número à esquerda, barrinhas de índice ao centro, 01A à direita
+            p.texto(num, ox + 48f, baseBaixo, Fonte.VISOR, tam, fraca)
+            val bx = ox + LARGURA / 2f - 42f
+            for ((dx, bw) in listOf(0f to 16f, 24f to 6f, 38f to 22f, 68f to 6f, 80f to 10f)) {
+                p.retangulo(bx + dx, tracoY, bw, 4f, fraca)
+            }
+            p.texto(letra, ox + LARGURA - 48f - wA, baseBaixo, Fonte.VISOR, tam, marca)
+        }
     }
 
     private class Linha(val texto: String, val fonte: Fonte, val tamanho: Float, val avanco: Float, val cor: Int)

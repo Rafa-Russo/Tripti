@@ -14,7 +14,7 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro. Dá para mudar o formato do quadro, enquadrar por dentro, trocar a foto e escolher qual fica na frente.
 - **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
 - **Vídeo na colagem:** em um slide inteiro ou como um quadro por cima, com corte de início e fim, som ligado ou mudo e os mesmos estilos das fotos. Cabem até quatro vídeos no mesmo slide, tocando juntos. O slide com vídeo sai em MP4 e os outros continuam em JPEG.
-- **Cinco estilos:** Cheia, Moldura, Visor, Polaroid e Mínima. Os três últimos levam a ficha da câmera.
+- **Seis estilos:** Cheia, Moldura, Visor, Polaroid, Tira 35 mm e Mínima. Visor, Polaroid e Mínima levam a ficha da câmera.
 - **Texto na Polaroid:** duas linhas livres, com local, configs e câmera prontos para usar e editar.
 - **Informações onde você quiser** no estilo Mínima: topo, baixo, esquerda ou direita.
 - **Ficha automática:** câmera, lente, distância focal, abertura, velocidade e ISO são lidos da foto, e tudo pode ser corrigido à mão.
