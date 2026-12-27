@@ -79,7 +79,7 @@ O teste "papéis de colagem atravessam os cortes sem emenda" confere todos os se
 
 ## Desenhos de fundo
 
-Slides vazios aceitam desenhos feitos à mão em código, escolhidos na aba **Desenho** (`Desenho` em `Modelo.kt`): Passeio, Mapa, Caderno e Simples. O modelo Passeio já começa com o desenho Passeio ligado, e tudo pode ser trocado ou desligado depois.
+Slides vazios aceitam desenhos feitos à mão em código, escolhidos na aba **Desenho** (`Desenho` em `Modelo.kt`): Passeio, Mapa, Fotografia, Cinema, Caderno, Simples e Filme 35 mm. Os modelos já começam com o desenho que combina com cada um (`Passeio`, `Horizonte` com Mapa, `Revista` com Simples, `Foto e ficha` e `Bastidores` com Fotografia, `Cinema` e `Quatro cenas` com Cinema, e `Folha de contato` com Filme 35 mm), mas todos podem ser trocados ou desligados na aba **Desenho**.
 
 O desenho fica em `Doodles.kt` e `PapelDeParede.kt`, sempre em coordenadas do bloco inteiro via `Pincel.traco`, com tons derivados de `b.fundo` e `b.tinta` para funcionar tanto em fundos claros quanto escuros. Os traços são calculados uma vez por desenho, altura e número de slides no `core/`. No editor (`PintorDePrevia`), o fundo pronto é guardado como imagem por slide em cache limitado por memória, em degraus de largura (270, 720 e 1080 px) para manter nitidez na Prévia sem refazer durante o zoom; a exportação continua desenhando direto na resolução final.
 

@@ -51,9 +51,18 @@ fun main(a: Array<String>) {
             tira(s, 16, "passeio-${f.rotulo.replace(":", "")}-$rotulo.jpg", f.altura, 540)
         }
     }
-    for (d in listOf(Desenho.MAPA, Desenho.CADERNO, Desenho.SIMPLES)) {
+    for (d in listOf(Desenho.MAPA, Desenho.FOTOGRAFIA, Desenho.CINEMA, Desenho.CADERNO, Desenho.SIMPLES)) {
         val op = passeio.montar(fotosModelo, Formato.F34).let { it.copy(blocos = listOf(it.blocos[0].copy(desenho = d))) }
         tira((0 until op.slides).map { n -> TelaJava(Formato.F34.altura, 0).also { t -> Montador.slide(op, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }, 16, "passeio-34-${d.name.lowercase()}.jpg", Formato.F34.altura, 540)
+    }
+    // todos os modelos prontos com o fundo padrão de cada um (3:4 e 4:5)
+    for (m in Modelos.todos) {
+        val fm = List(m.lugares) { k -> val i = k % fotos.size; FotoDoModelo("$i", fotos[i].largura, fotos[i].altura, f1, cores[i]) }
+        for (f in Formato.entries) {
+            val proj = m.montar(fm, f)
+            val ss = (0 until proj.slides).map { n -> TelaJava(f.altura, 0).also { t -> Montador.slide(proj, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }
+            tira(ss, 16, "modelo-${m.id}-${f.rotulo.replace(":", "")}.jpg", f.altura, 540)
+        }
     }
     val mapaEscuro = passeio.montar(fotosModelo, Formato.F34).let { it.copy(blocos = listOf(it.blocos[0].copy(papel = Papel.CARTOLINA, cor = null, desenho = Desenho.MAPA))) }
     tira((0 until mapaEscuro.slides).map { n -> TelaJava(Formato.F34.altura, 0).also { t -> Montador.slide(mapaEscuro, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }, 16, "passeio-34-mapa-escuro.jpg", Formato.F34.altura, 540)

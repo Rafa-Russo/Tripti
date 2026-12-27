@@ -96,7 +96,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
 
     private enum class Aba(val rotulo: String, val icone: Int) {
         ESPACO("Espaços", R.drawable.ic_adicionar),
-        ESTILO("Estilo", R.drawable.ic_estilo), FUNDO("Fundo", R.drawable.ic_fundo), DESENHO("Desenho", R.drawable.ic_lapis), DADOS("Dados", R.drawable.ic_camera),
+        ESTILO("Estilo", R.drawable.ic_estilo), FUNDO("Fundo", R.drawable.ic_fundo), DESENHO("Desenho", R.drawable.ic_desenho), DADOS("Dados", R.drawable.ic_camera),
         TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Acabamento", R.drawable.ic_estilo), FOTO("Foto", R.drawable.ic_foto), FORMA("Formato", R.drawable.ic_forma),
         VIDEO("Vídeo", R.drawable.ic_video), QUADRO("Quadro", R.drawable.ic_enquadrar),
         LETRA("Letra", R.drawable.ic_texto), COR("Cor", R.drawable.ic_fundo),
@@ -465,6 +465,8 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         fun icone(d: Desenho) = when (d) {
             Desenho.PASSEIO -> R.drawable.ic_passeio
             Desenho.MAPA -> R.drawable.ic_mapa
+            Desenho.FOTOGRAFIA -> R.drawable.ic_camera
+            Desenho.CINEMA -> R.drawable.ic_video
             Desenho.CADERNO -> R.drawable.ic_caderno
             Desenho.SIMPLES -> R.drawable.ic_lapis
             Desenho.FILME -> R.drawable.ic_camera

@@ -39,7 +39,15 @@ enum class Papel(val cor: Int, val tinta: Int, val tintaFraca: Int, val rotulo: 
 enum class Lado(val rotulo: String) { TOPO("Topo"), BAIXO("Baixo"), ESQUERDA("Esquerda"), DIREITA("Direita") }
 
 /** Desenho de fundo nos slides vazios. */
-enum class Desenho(val rotulo: String) { PASSEIO("Passeio"), MAPA("Mapa"), CADERNO("Caderno"), SIMPLES("Simples"), FILME("Filme 35 mm") }
+enum class Desenho(val rotulo: String) {
+    PASSEIO("Passeio"),
+    MAPA("Mapa"),
+    FOTOGRAFIA("Fotografia"),
+    CINEMA("Cinema"),
+    CADERNO("Caderno"),
+    SIMPLES("Simples"),
+    FILME("Filme 35 mm"),
+}
 
 /** As duas linhas escritas à mão na Polaroid. */
 data class Legenda(val cima: String, val baixo: String)

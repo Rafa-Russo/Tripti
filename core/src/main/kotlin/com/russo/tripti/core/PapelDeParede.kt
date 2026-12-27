@@ -10,6 +10,8 @@ import kotlin.math.sin
  * Fundos bem preenchidos em estilo papel de parede contínuo:
  * - [passeio]: empacotamento multi-escala sem grade (estilo wallpaper padrão do WhatsApp),
  *   com 24 doodles de viagem em tamanhos variados e centenas de preenchimentos miúdos nos vãos.
+ * - [fotografia]: empacotamento contínuo com câmera, lente, filme, diafragma e outros ícones de fotografia.
+ * - [cinema]: empacotamento contínuo com claquete, rolo de filme, ingresso, câmera de vídeo e ícones de cinema.
  * - [mapa]: mapa topográfico denso via Marching Squares (curvas de nível sem colisão + tracejadas + `+`).
  */
 internal object PapelDeParede {
@@ -19,19 +21,44 @@ internal object PapelDeParede {
     private const val TILE = 900f
 
     /**
-     * Empacotamento toroidal determinístico em 4 faixas de tamanho dentro de 900x900:
-     * grandes, médios, pequenos e preenchimentos miúdos (bolinhas, estrelinhas, gotinhas) até fechar cada vão.
-     * Calculado uma vez e reutilizado em todos os slides e formatos.
+     * Empacotamento toroidal determinístico em 5 faixas de tamanho dentro de 900x900:
+     * grandes, médios, pequenos e preenchimentos miúdos até fechar cada vão.
+     * Calculado uma vez por tema e reutilizado em todos os slides e formatos.
      */
-    private val pecas: List<Peca> by lazy { empacotar() }
+    private val pecas: List<Peca> by lazy {
+        empacotar(
+            grandes = intArrayOf(0, 1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 19, 23),
+            medios = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23),
+            pequenos = intArrayOf(0, 1, 2, 3, 4, 5, 6, 14, 15, 18, 20, 21, 22),
+            semente = 0x5EED1234L,
+        )
+    }
 
-    private fun empacotar(): List<Peca> {
+    private val pecasFoto: List<Peca> by lazy {
+        empacotar(
+            grandes = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 10, 14, 15),
+            medios = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+            pequenos = intArrayOf(1, 2, 3, 7, 8, 9, 10, 11, 12, 13, 15),
+            semente = 0xF0701234L,
+        )
+    }
+
+    private val pecasCinema: List<Peca> by lazy {
+        empacotar(
+            grandes = intArrayOf(0, 1, 2, 3, 4, 5, 6, 8, 10, 11, 13),
+            medios = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+            pequenos = intArrayOf(0, 1, 2, 5, 7, 9, 12, 13, 14, 15),
+            semente = 0xC1BE1234L,
+        )
+    }
+
+    private fun empacotar(grandes: IntArray, medios: IntArray, pequenos: IntArray, semente: Long): List<Peca> {
         val lista = ArrayList<Peca>(520)
         // grade espacial 18x18 (células de 50x50) para checar colisão toroidal em O(1)
         val gN = 18
         val cel = TILE / gN
         val grade = Array(gN * gN) { ArrayList<Peca>(8) }
-        var estado = 0x5EED1234L
+        var estado = semente
         fun rnd(): Float {
             estado = (estado * 6364136223846793005L + 1442695041L)
             return ((estado ushr 40) and 0xFFFFFFL).toFloat() / 16777216f
@@ -78,11 +105,6 @@ internal object PapelDeParede {
             return false
         }
 
-        // Ícones de viagem por faixa de tamanho (os 6 principais da issue #4 aparecem com destaque)
-        val grandes = intArrayOf(0, 1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 19, 23)
-        val medios = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23)
-        val pequenos = intArrayOf(0, 1, 2, 3, 4, 5, 6, 14, 15, 18, 20, 21, 22)
-
         // Faixa 1: doodles grandes (destaques do wallpaper)
         var k = 0
         repeat(1600) {
@@ -116,7 +138,7 @@ internal object PapelDeParede {
                 k++
             }
         }
-        // Faixa 4: estrelas de 5 pontas, estrelinhas, mini aviões e gotinhas nos vãos médios-miúdos
+        // Faixa 4: estrelas e detalhes temáticos nos vãos médios-miúdos
         repeat(6000) {
             val x = rnd() * TILE; val y = rnd() * TILE
             val r = 8.5f + rnd() * 5.5f
@@ -139,7 +161,14 @@ internal object PapelDeParede {
         return lista
     }
 
-    fun passeio(p: Pincel, slides: Int, altura: Int) {
+    private fun desenharEmpacotado(
+        p: Pincel,
+        slides: Int,
+        altura: Int,
+        lista: List<Peca>,
+        motivo: (Lapis, Lapis, Int, Float, Float, Float, Float, Float) -> Unit,
+        miudo: (Lapis, Int, Float, Float, Float, Float, Float) -> Unit,
+    ) {
         val s = altura / Formato.F34.altura.toFloat()
         val wTotal = slides * LARGURA.toFloat()
         val hTotal = altura.toFloat()
@@ -154,7 +183,7 @@ internal object PapelDeParede {
             for (tx in -1..maxTx) {
                 val ox = tx * tw
                 val oy = ty * tw
-                for (q in pecas) {
+                for (q in lista) {
                     val cx = ox + q.x * s
                     val cy = oy + q.y * s
                     if (cx < -margem || cx > wTotal + margem || cy < -margem || cy > hTotal + margem) continue
@@ -168,6 +197,12 @@ internal object PapelDeParede {
             }
         }
     }
+
+    fun passeio(p: Pincel, slides: Int, altura: Int) = desenharEmpacotado(p, slides, altura, pecas, ::motivo, ::miudo)
+
+    fun fotografia(p: Pincel, slides: Int, altura: Int) = desenharEmpacotado(p, slides, altura, pecasFoto, ::motivoFoto, ::miudoFoto)
+
+    fun cinema(p: Pincel, slides: Int, altura: Int) = desenharEmpacotado(p, slides, altura, pecasCinema, ::motivoCinema, ::miudoCinema)
 
     /**
      * Mapa topográfico denso via Marching Squares em campo contínuo com domain warping:
@@ -859,6 +894,696 @@ internal object PapelDeParede {
         val r1 = t(-19f, 16f); val r2 = t(19f, 16f)
         l.desenhar(circulo(r1.first, r1.second, 8f * k, 8f * k, 14), sem + 4f, amp = 0.3f, fechado = true)
         l.desenhar(circulo(r2.first, r2.second, 8f * k, 8f * k, 14), sem + 5f, amp = 0.3f, fechado = true)
+    }
+
+    // ---------- 16 doodles de fotografia + 6 preenchimentos miúdos ----------
+
+    private fun motivoFoto(l: Lapis, f: Lapis, tipo: Int, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        when (tipo) {
+            0 -> camera(l, f, cx, cy, ang * 0.70f, tam, sem)
+            1 -> diafragma(l, f, cx, cy, ang, tam, sem)
+            2 -> roloFilme35(l, f, cx, cy, ang * 0.65f, tam, sem)
+            3 -> lenteLateral(l, f, cx, cy, ang * 0.70f, tam, sem)
+            4 -> tiraNegativo(l, f, cx, cy, ang * 0.60f, tam, sem)
+            5 -> cameraInstantanea(l, f, cx, cy, ang * 0.65f, tam, sem)
+            6 -> tripe(l, f, cx, cy, ang * 0.45f, tam, sem)
+            7 -> flashExterno(l, f, cx, cy, ang * 0.65f, tam, sem)
+            8 -> cartaoSd(l, f, cx, cy, ang * 0.75f, tam, sem)
+            9 -> visorFoco(l, f, cx, cy, ang * 0.50f, tam, sem)
+            10 -> fotoImpressa(l, f, cx, cy, ang * 0.75f, tam, sem)
+            11 -> fotometro(l, f, cx, cy, ang * 0.65f, tam, sem)
+            12 -> lupa(l, f, cx, cy, ang * 0.70f, tam, sem)
+            13 -> soprador(l, f, cx, cy, ang * 0.70f, tam, sem)
+            14 -> guardaChuvaEstudio(l, f, cx, cy, ang * 0.55f, tam, sem)
+            else -> lenteFrontal(l, f, cx, cy, ang, tam, sem)
+        }
+    }
+
+    private fun miudoFoto(f: Lapis, tipo: Int, cx: Float, cy: Float, r: Float, ang: Float, sem: Float) {
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa)) to (cy + (x * sa + y * ca))
+        when (tipo) {
+            0 -> f.desenhar(circulo(cx, cy, r * 0.85f, r * 0.82f, 12), sem, amp = 0.25f, fechado = true)
+            1 -> { // brilho de flash de 4 pontas
+                val d = r * 0.98f
+                val pts = juntar(listOf(
+                    curva(cx, cy - d, cx + d * 0.14f, cy - d * 0.14f, cx + d * 0.14f, cy - d * 0.14f, cx + d, cy, 4),
+                    curva(cx + d, cy, cx + d * 0.14f, cy + d * 0.14f, cx + d * 0.14f, cy + d * 0.14f, cx, cy + d, 4),
+                    curva(cx, cy + d, cx - d * 0.14f, cy + d * 0.14f, cx - d * 0.14f, cy + d * 0.14f, cx - d, cy, 4),
+                    curva(cx - d, cy, cx - d * 0.14f, cy - d * 0.14f, cx - d * 0.14f, cy - d * 0.14f, cx, cy - d, 4),
+                )).dropLast(1)
+                f.desenhar(pts, sem, amp = 0.2f, fechado = true)
+            }
+            2 -> { // hexágono de bokeh / diafragma
+                val pts = List(6) { i -> val a = ang + (i * PI / 3.0).toFloat(); (cx + r * 0.88f * cos(a)) to (cy + r * 0.88f * sin(a)) }
+                f.desenhar(pts, sem, amp = 0.2f, fechado = true)
+            }
+            3 -> { // colchetes de foco [ ]
+                val w = r * 0.82f; val h = r * 0.68f; val b = r * 0.36f
+                f.desenhar(listOf(t(-w + b, -h), t(-w, -h), t(-w, h), t(-w + b, h)), sem, amp = 0.2f)
+                f.desenhar(listOf(t(w - b, -h), t(w, -h), t(w, h), t(w - b, h)), sem + 1f, amp = 0.2f)
+            }
+            4 -> { // mini fotograma
+                val w = r * 0.88f; val h = r * 0.64f
+                f.desenhar(listOf(t(-w, -h), t(w, -h), t(w, h), t(-w, h)), sem, amp = 0.2f, fechado = true)
+                f.linha(t(-w, -h * 0.45f).first, t(-w, -h * 0.45f).second, t(w, -h * 0.45f).first, t(w, -h * 0.45f).second, sem + 1f, amp = 0.12f)
+            }
+            else -> { // mira +
+                val d = r * 0.72f
+                f.linha(cx - d, cy, cx + d, cy, sem, amp = 0.2f)
+                f.linha(cx, cy - d, cx, cy + d, sem + 1f, amp = 0.2f)
+            }
+        }
+    }
+
+    /** Diafragma com 6 lâminas formando a abertura hexagonal. */
+    private fun diafragma(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val r = 32f * k
+        val rIn = 12.5f * k
+        l.desenhar(circulo(cx, cy, r, r, 28), sem, amp = 0.7f * tam, fechado = true)
+        f.desenhar(circulo(cx, cy, r * 0.88f, r * 0.88f, 24), sem + 1f, amp = 0.4f * tam, fechado = true)
+        for (i in 0 until 6) {
+            val a0 = ang + (i * PI / 3.0).toFloat()
+            val a1 = a0 + 0.92f
+            val x0 = cx + rIn * cos(a0); val y0 = cy + rIn * sin(a0)
+            val x1 = cx + r * 0.88f * cos(a1); val y1 = cy + r * 0.88f * sin(a1)
+            l.linha(x0, y0, x1, y1, sem + 2f + i * 0.5f, amp = 0.35f * tam, esp = l.espessura * 0.88f)
+        }
+    }
+
+    /** Rolo de filme 35 mm com lingueta saindo do cilindro. */
+    private fun roloFilme35(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // cilindro do filme
+        l.desenhar(listOf(t(-32f, -20f), t(-2f, -20f), t(-2f, 26f), t(-32f, 26f)), sem, amp = 0.6f * tam, fechado = true)
+        // tampas superior e inferior + pino
+        l.desenhar(listOf(t(-35f, -20f), t(1f, -20f), t(1f, -25f), t(-35f, -25f)), sem + 1f, amp = 0.35f * tam, fechado = true)
+        l.desenhar(listOf(t(-24f, -25f), t(-10f, -25f), t(-10f, -33f), t(-24f, -33f)), sem + 2f, amp = 0.3f * tam, fechado = true)
+        l.desenhar(listOf(t(-35f, 26f), t(1f, 26f), t(1f, 30f), t(-35f, 30f)), sem + 3f, amp = 0.35f * tam, fechado = true)
+        // faixa vertical no rótulo
+        f.desenhar(listOf(t(-25f, -12f), t(-9f, -12f), t(-9f, 18f), t(-25f, 18f)), sem + 4f, amp = 0.3f * tam, fechado = true)
+        // película saindo para a direita com recorte na ponta
+        l.desenhar(listOf(t(-2f, -14f), t(34f, -14f), t(34f, 4f), t(22f, 4f), t(18f, 18f), t(-2f, 18f)), sem + 5f, amp = 0.5f * tam, fechado = true)
+        // furinhos na película
+        for (px in listOf(5f, 14f, 23f)) {
+            f.desenhar(listOf(t(px, -11f), t(px + 4.5f, -11f), t(px + 4.5f, -7.5f), t(px, -7.5f)), sem + px, amp = 0.15f, fechado = true)
+            if (px < 18f) f.desenhar(listOf(t(px, 11.5f), t(px + 4.5f, 11.5f), t(px + 4.5f, 15f), t(px, 15f)), sem + px + 1f, amp = 0.15f, fechado = true)
+        }
+    }
+
+    /** Lente objetiva vista de lado, com anéis de foco e elemento frontal curvo. */
+    private fun lenteLateral(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // baioneta + corpo escalonado
+        l.desenhar(listOf(t(-34f, -16f), t(-24f, -16f), t(-24f, 16f), t(-34f, 16f)), sem, amp = 0.4f * tam, fechado = true)
+        l.desenhar(listOf(t(-24f, -21f), t(26f, -24f), t(26f, 24f), t(-24f, 21f)), sem + 1f, amp = 0.6f * tam, fechado = true)
+        // elemento de vidro frontal curvo
+        val v0 = t(26f, -22f); val v1 = t(36f, -12f); val v2 = t(36f, 12f); val v3 = t(26f, 22f)
+        l.desenhar(curva(v0.first, v0.second, v1.first, v1.second, v2.first, v2.second, v3.first, v3.second, 10), sem + 2f, amp = 0.4f * tam)
+        // divisões dos anéis de foco e zoom
+        for (ax in listOf(-12f, 2f, 14f)) {
+            val a = t(ax, -22f); val b = t(ax, 22f)
+            l.linha(a.first, a.second, b.first, b.second, sem + ax, amp = 0.25f * tam, esp = l.espessura * 0.85f)
+        }
+        // serrilhado do anel de foco
+        for (ry in listOf(-15f, -7f, 1f, 9f, 16f)) {
+            val a = t(-9f, ry); val b = t(-1f, ry)
+            f.linha(a.first, a.second, b.first, b.second, sem + ry, amp = 0.2f)
+        }
+    }
+
+    /** Tira curva de filme com 3 fotogramas e perfurações laterais. */
+    private fun tiraNegativo(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        l.desenhar(listOf(t(-36f, -20f), t(36f, -20f), t(36f, 20f), t(-36f, 20f)), sem, amp = 0.6f * tam, fechado = true)
+        // trilhas das perfurações
+        f.linha(t(-36f, -12f).first, t(-36f, -12f).second, t(36f, -12f).first, t(36f, -12f).second, sem + 1f, amp = 0.3f)
+        f.linha(t(-36f, 12f).first, t(-36f, 12f).second, t(36f, 12f).first, t(36f, 12f).second, sem + 2f, amp = 0.3f)
+        // 3 quadros internos
+        for (fx in listOf(-32f, -10f, 12f)) {
+            l.desenhar(listOf(t(fx, -9f), t(fx + 19f, -9f), t(fx + 19f, 9f), t(fx, 9f)), sem + fx, amp = 0.3f * tam, fechado = true, esp = l.espessura * 0.82f)
+        }
+        for (i in 0 until 6) {
+            val px = -31f + i * 11.5f
+            f.linha(t(px, -17f).first, t(px, -17f).second, t(px + 4f, -17f).first, t(px + 4f, -17f).second, sem + i, amp = 0.15f)
+            f.linha(t(px, 17f).first, t(px, 17f).second, t(px + 4f, 17f).first, t(px + 4f, 17f).second, sem + i + 6f, amp = 0.15f)
+        }
+    }
+
+    /** Câmera instantânea genérica com a foto saindo pela frente. */
+    private fun cameraInstantanea(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        l.desenhar(listOf(t(-30f, -26f), t(30f, -26f), t(33f, -20f), t(33f, 14f), t(28f, 18f), t(-28f, 18f), t(-33f, 14f), t(-33f, -20f)), sem, amp = 0.6f * tam, fechado = true)
+        val cl = t(0f, -5f)
+        l.desenhar(circulo(cl.first, cl.second, 12.5f * k, 12.5f * k, 20), sem + 1f, amp = 0.45f * tam, fechado = true)
+        f.desenhar(circulo(cl.first, cl.second, 6.5f * k, 6.5f * k, 14), sem + 2f, amp = 0.25f * tam, fechado = true)
+        // flash e visor no canto
+        l.desenhar(listOf(t(15f, -21f), t(26f, -21f), t(26f, -13f), t(15f, -13f)), sem + 3f, amp = 0.25f * tam, fechado = true)
+        val bt = t(-21f, -16f)
+        l.desenhar(circulo(bt.first, bt.second, 3.8f * k, 3.8f * k, 10), sem + 4f, amp = 0.2f, fechado = true)
+        // foto saindo por baixo
+        l.desenhar(listOf(t(-22f, 18f), t(22f, 18f), t(20f, 34f), t(-20f, 34f)), sem + 5f, amp = 0.4f * tam, fechado = true)
+        f.linha(t(-15f, 25f).first, t(-15f, 25f).second, t(15f, 25f).first, t(15f, 25f).second, sem + 6f, amp = 0.2f)
+    }
+
+    /** Tripé fotográfico com cabeça e três pernas telescópicas. */
+    private fun tripe(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // prato + cabeça
+        l.desenhar(listOf(t(-14f, -33f), t(14f, -33f), t(14f, -26f), t(-14f, -26f)), sem, amp = 0.4f * tam, fechado = true)
+        l.desenhar(listOf(t(-9f, -26f), t(9f, -26f), t(7f, -14f), t(-7f, -14f)), sem + 1f, amp = 0.4f * tam, fechado = true)
+        // alavanca lateral
+        l.linha(t(9f, -22f).first, t(9f, -22f).second, t(26f, -28f).first, t(26f, -28f).second, sem + 2f, amp = 0.3f * tam)
+        // três pernas
+        l.linha(t(-4f, -14f).first, t(-4f, -14f).second, t(-28f, 34f).first, t(-28f, 34f).second, sem + 3f, amp = 0.5f * tam)
+        l.linha(t(0f, -14f).first, t(0f, -14f).second, t(0f, 36f).first, t(0f, 36f).second, sem + 4f, amp = 0.5f * tam)
+        l.linha(t(4f, -14f).first, t(4f, -14f).second, t(28f, 34f).first, t(28f, 34f).second, sem + 5f, amp = 0.5f * tam)
+        // travas no meio das pernas
+        f.linha(t(-18f, 10f).first, t(-18f, 10f).second, t(18f, 10f).first, t(18f, 10f).second, sem + 6f, amp = 0.3f)
+    }
+
+    /** Flash externo articulado com difusor e sapata. */
+    private fun flashExterno(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // cabeça do flash
+        l.desenhar(listOf(t(-24f, -28f), t(24f, -28f), t(24f, -8f), t(-24f, -8f)), sem, amp = 0.5f * tam, fechado = true)
+        // grade fresnel interna
+        for (gx in listOf(-12f, 0f, 12f)) f.linha(t(gx, -26f).first, t(gx, -26f).second, t(gx, -10f).first, t(gx, -10f).second, sem + gx, amp = 0.2f)
+        f.linha(t(-22f, -18f).first, t(-22f, -18f).second, t(22f, -18f).first, t(22f, -18f).second, sem + 2f, amp = 0.2f)
+        // pescoço e sapata
+        l.desenhar(listOf(t(-11f, -8f), t(11f, -8f), t(9f, 22f), t(-9f, 22f)), sem + 3f, amp = 0.5f * tam, fechado = true)
+        l.desenhar(listOf(t(-15f, 22f), t(15f, 22f), t(15f, 30f), t(-15f, 30f)), sem + 4f, amp = 0.35f * tam, fechado = true)
+        // raiozinho de luz em cima
+        f.linha(t(0f, -32f).first, t(0f, -32f).second, t(0f, -38f).first, t(0f, -38f).second, sem + 5f, amp = 0.2f)
+        f.linha(t(-14f, -32f).first, t(-14f, -32f).second, t(-20f, -37f).first, t(-20f, -37f).second, sem + 6f, amp = 0.2f)
+        f.linha(t(14f, -32f).first, t(14f, -32f).second, t(20f, -37f).first, t(20f, -37f).second, sem + 7f, amp = 0.2f)
+    }
+
+    /** Cartão de memória SD com chanfro no canto e contatos. */
+    private fun cartaoSd(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        l.desenhar(listOf(t(-24f, -32f), t(12f, -32f), t(24f, -20f), t(24f, 32f), t(-24f, 32f)), sem, amp = 0.55f * tam, fechado = true)
+        // contatos no topo
+        for (i in 0 until 5) {
+            val px = -17f + i * 7.5f
+            f.linha(t(px, -27f).first, t(px, -27f).second, t(px, -17f).first, t(px, -17f).second, sem + i, amp = 0.2f)
+        }
+        // etiqueta
+        l.desenhar(listOf(t(-17f, -8f), t(17f, -8f), t(17f, 24f), t(-17f, 24f)), sem + 6f, amp = 0.4f * tam, fechado = true, esp = l.espessura * 0.85f)
+        f.linha(t(-11f, 3f).first, t(-11f, 3f).second, t(11f, 3f).first, t(11f, 3f).second, sem + 7f, amp = 0.25f)
+        f.linha(t(-11f, 12f).first, t(-11f, 12f).second, t(4f, 12f).first, t(4f, 12f).second, sem + 8f, amp = 0.25f)
+    }
+
+    /** Visor de foco com cantos em L, círculo central e régua de exposição. */
+    private fun visorFoco(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        val w = 34f; val h = 24f; val c = 11f
+        l.desenhar(listOf(t(-w, -h + c), t(-w, -h), t(-w + c, -h)), sem, amp = 0.4f * tam)
+        l.desenhar(listOf(t(w - c, -h), t(w, -h), t(w, -h + c)), sem + 1f, amp = 0.4f * tam)
+        l.desenhar(listOf(t(w, h - c), t(w, h), t(w - c, h)), sem + 2f, amp = 0.4f * tam)
+        l.desenhar(listOf(t(-w + c, h), t(-w, h), t(-w, h - c)), sem + 3f, amp = 0.4f * tam)
+        l.desenhar(circulo(cx, cy, 11f * k, 11f * k, 18), sem + 4f, amp = 0.4f * tam, fechado = true)
+        f.linha(t(-6f, 0f).first, t(-6f, 0f).second, t(6f, 0f).first, t(6f, 0f).second, sem + 5f, amp = 0.2f)
+        f.linha(t(0f, -6f).first, t(0f, -6f).second, t(0f, 6f).first, t(0f, 6f).second, sem + 6f, amp = 0.2f)
+        // régua de exposição embaixo
+        for (i in -3..3) {
+            val rx = i * 7.5f; val rh = if (i == 0) 5f else 3f
+            f.linha(t(rx, 31f - rh).first, t(rx, 31f - rh).second, t(rx, 31f).first, t(rx, 31f).second, sem + i + 10f, amp = 0.15f)
+        }
+    }
+
+    /** Foto impressa com moldura larga embaixo e montanha dentro. */
+    private fun fotoImpressa(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        l.desenhar(listOf(t(-27f, -33f), t(27f, -33f), t(27f, 33f), t(-27f, 33f)), sem, amp = 0.6f * tam, fechado = true)
+        l.desenhar(listOf(t(-21f, -27f), t(21f, -27f), t(21f, 15f), t(-21f, 15f)), sem + 1f, amp = 0.45f * tam, fechado = true, esp = l.espessura * 0.85f)
+        // paisagem simples dentro
+        l.desenhar(listOf(t(-19f, 13f), t(-6f, -5f), t(4f, 6f), t(12f, -2f), t(19f, 13f)), sem + 2f, amp = 0.35f * tam, esp = l.espessura * 0.8f)
+        val sc = t(10f, -15f)
+        f.desenhar(circulo(sc.first, sc.second, 4.5f * k, 4.5f * k, 12), sem + 3f, amp = 0.2f, fechado = true)
+        // rabisco de legenda embaixo
+        f.linha(t(-14f, 24f).first, t(-14f, 24f).second, t(14f, 24f).first, t(14f, 24f).second, sem + 4f, amp = 0.3f)
+    }
+
+    /** Fotômetro portátil com cúpula difusora no topo e mostrador analógico. */
+    private fun fotometro(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        l.desenhar(listOf(t(-20f, -20f), t(20f, -20f), t(22f, 30f), t(-22f, 30f)), sem, amp = 0.55f * tam, fechado = true)
+        // cúpula branca de medição no topo
+        val dome = List(13) { i -> val a = (-PI + PI * i / 12.0).toFloat(); t(12f * cos(a), -20f + 12f * sin(a)) }
+        l.desenhar(dome, sem + 1f, amp = 0.4f * tam)
+        // mostrador circular
+        val mc = t(0f, 4f)
+        l.desenhar(circulo(mc.first, mc.second, 13f * k, 13f * k, 20), sem + 2f, amp = 0.4f * tam, fechado = true)
+        f.linha(mc.first, mc.second, t(7f, -4f).first, t(7f, -4f).second, sem + 3f, amp = 0.2f)
+        // risquinhos embaixo
+        f.linha(t(-12f, 23f).first, t(-12f, 23f).second, t(12f, 23f).first, t(12f, 23f).second, sem + 4f, amp = 0.2f)
+    }
+
+    /** Lupa de mesa de luz / inspeção de negativos. */
+    private fun lupa(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        val cc = t(-8f, -8f)
+        l.desenhar(circulo(cc.first, cc.second, 20f * k, 20f * k, 24), sem, amp = 0.6f * tam, fechado = true)
+        f.desenhar(circulo(cc.first, cc.second, 14.5f * k, 14.5f * k, 18), sem + 1f, amp = 0.35f * tam, fechado = true)
+        // reflexo na lente
+        f.desenhar(arco(cc.first, cc.second, 10f * k, 10f * k, ang - 2.4f, ang - 1.3f, 8), sem + 2f, amp = 0.25f * tam)
+        // cabo
+        l.desenhar(listOf(t(5f, 9f), t(11f, 3f), t(33f, 25f), t(27f, 31f)), sem + 3f, amp = 0.5f * tam, fechado = true)
+    }
+
+    /** Pera sopradora de limpeza de lente com jato de ar. */
+    private fun soprador(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // bulbo oval
+        val bulbo = List(22) { i ->
+            val a = (2.0 * PI * i / 22.0).toFloat()
+            t(-8f + 22f * cos(a), 4f + 17f * sin(a))
+        }
+        l.desenhar(bulbo, sem, amp = 0.6f * tam, fechado = true)
+        // bico fino apontando para a direita
+        l.desenhar(listOf(t(13f, -1f), t(34f, -4f), t(34f, 4f), t(13f, 7f)), sem + 1f, amp = 0.4f * tam, fechado = true)
+        // jatos de ar
+        f.linha(t(38f, -5f).first, t(38f, -5f).second, t(44f, -9f).first, t(44f, -9f).second, sem + 2f, amp = 0.2f)
+        f.linha(t(38f, 0f).first, t(38f, 0f).second, t(45f, 0f).first, t(45f, 0f).second, sem + 3f, amp = 0.2f)
+        f.linha(t(38f, 5f).first, t(38f, 5f).second, t(44f, 9f).first, t(44f, 9f).second, sem + 4f, amp = 0.2f)
+    }
+
+    /** Guarda-chuva / refletor de estúdio no suporte. */
+    private fun guardaChuvaEstudio(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // copa curva do guarda-chuva
+        val p0 = t(-32f, -4f); val p1 = t(-18f, -34f); val p2 = t(18f, -34f); val p3 = t(32f, -4f)
+        l.desenhar(curva(p0.first, p0.second, p1.first, p1.second, p2.first, p2.second, p3.first, p3.second, 14), sem, amp = 0.6f * tam)
+        l.linha(p0.first, p0.second, p3.first, p3.second, sem + 1f, amp = 0.4f * tam)
+        // gomos internos
+        f.desenhar(curva(t(0f, -26f).first, t(0f, -26f).second, t(-10f, -18f).first, t(-10f, -18f).second, t(-12f, -10f).first, t(-12f, -10f).second, t(-12f, -4f).first, t(-12f, -4f).second, 8), sem + 2f, amp = 0.3f * tam)
+        f.desenhar(curva(t(0f, -26f).first, t(0f, -26f).second, t(10f, -18f).first, t(10f, -18f).second, t(12f, -10f).first, t(12f, -10f).second, t(12f, -4f).first, t(12f, -4f).second, 8), sem + 3f, amp = 0.3f * tam)
+        // haste + base
+        l.linha(t(0f, -30f).first, t(0f, -30f).second, t(0f, 32f).first, t(0f, 32f).second, sem + 4f, amp = 0.4f * tam)
+        l.linha(t(-16f, 32f).first, t(-16f, 32f).second, t(16f, 32f).first, t(16f, 32f).second, sem + 5f, amp = 0.3f * tam)
+    }
+
+    /** Lente grande-angular vista de frente, com anéis concêntricos e brilho no vidro. */
+    private fun lenteFrontal(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        l.desenhar(circulo(cx, cy, 32f * k, 32f * k, 28), sem, amp = 0.7f * tam, fechado = true)
+        f.desenhar(circulo(cx, cy, 24f * k, 24f * k, 22), sem + 1f, amp = 0.45f * tam, fechado = true)
+        l.desenhar(circulo(cx, cy, 16f * k, 16f * k, 20), sem + 2f, amp = 0.45f * tam, fechado = true)
+        f.desenhar(circulo(cx, cy, 7f * k, 7f * k, 14), sem + 3f, amp = 0.25f * tam, fechado = true)
+        // arco de reflexo no vidro
+        f.desenhar(arco(cx, cy, 11.5f * k, 11.5f * k, ang - 2.3f, ang - 1.1f, 8), sem + 4f, amp = 0.25f * tam)
+        // marquinhas no anel externo
+        for (i in 0 until 8) {
+            val a = ang + (i * PI / 4.0).toFloat()
+            f.linha(cx + 26f * k * cos(a), cy + 26f * k * sin(a), cx + 30.5f * k * cos(a), cy + 30.5f * k * sin(a), sem + 5f + i, amp = 0.15f)
+        }
+    }
+
+    // ---------- 16 doodles de cinema + 6 preenchimentos miúdos ----------
+
+    private fun motivoCinema(l: Lapis, f: Lapis, tipo: Int, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        when (tipo) {
+            0 -> claquete(l, f, cx, cy, ang * 0.65f, tam, sem)
+            1 -> bobinaCinema(l, f, cx, cy, ang, tam, sem)
+            2 -> ingresso(l, f, cx, cy, ang * 0.75f, tam, sem)
+            3 -> filmadora(l, f, cx, cy, ang * 0.55f, tam, sem)
+            4 -> projetor(l, f, cx, cy, ang * 0.50f, tam, sem)
+            5 -> pipoca(l, f, cx, cy, ang * 0.55f, tam, sem)
+            6 -> cadeiraDiretor(l, f, cx, cy, ang * 0.45f, tam, sem)
+            7 -> megafone(l, f, cx, cy, ang * 0.65f, tam, sem)
+            8 -> holofote(l, f, cx, cy, ang * 0.60f, tam, sem)
+            9 -> microfoneBoom(l, f, cx, cy, ang * 0.65f, tam, sem)
+            10 -> peliculaOndulada(l, f, cx, cy, ang * 0.55f, tam, sem)
+            11 -> telaCortinas(l, f, cx, cy, ang * 0.50f, tam, sem)
+            12 -> oculos3d(l, f, cx, cy, ang * 0.70f, tam, sem)
+            13 -> fitaVhs(l, f, cx, cy, ang * 0.70f, tam, sem)
+            14 -> botaoPlay(l, f, cx, cy, ang * 0.60f, tam, sem)
+            else -> estrelaFestival(l, f, cx, cy, ang * 0.70f, tam, sem)
+        }
+    }
+
+    private fun miudoCinema(f: Lapis, tipo: Int, cx: Float, cy: Float, r: Float, ang: Float, sem: Float) {
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa)) to (cy + (x * sa + y * ca))
+        when (tipo) {
+            0 -> f.desenhar(circulo(cx, cy, r * 0.85f, r * 0.82f, 12), sem, amp = 0.25f, fechado = true)
+            1 -> { // estrelinha de 5 pontas
+                val pts = List(10) { i ->
+                    val a = ang + (i * PI / 5.0).toFloat()
+                    val rad = if (i % 2 == 0) r * 0.95f else r * 0.42f
+                    (cx + rad * cos(a)) to (cy + rad * sin(a))
+                }
+                f.desenhar(pts, sem, amp = 0.25f, fechado = true)
+            }
+            2 -> { // brilho de 4 pontas (holofote)
+                val d = r * 0.96f
+                val pts = juntar(listOf(
+                    curva(cx, cy - d, cx + d * 0.14f, cy - d * 0.14f, cx + d * 0.14f, cy - d * 0.14f, cx + d, cy, 4),
+                    curva(cx + d, cy, cx + d * 0.14f, cy + d * 0.14f, cx + d * 0.14f, cy + d * 0.14f, cx, cy + d, 4),
+                    curva(cx, cy + d, cx - d * 0.14f, cy + d * 0.14f, cx - d * 0.14f, cy + d * 0.14f, cx - d, cy, 4),
+                    curva(cx - d, cy, cx - d * 0.14f, cy - d * 0.14f, cx - d * 0.14f, cy - d * 0.14f, cx, cy - d, 4),
+                )).dropLast(1)
+                f.desenhar(pts, sem, amp = 0.2f, fechado = true)
+            }
+            3 -> { // mini triângulo play
+                f.desenhar(listOf(t(-r * 0.55f, -r * 0.72f), t(r * 0.85f, 0f), t(-r * 0.55f, r * 0.72f)), sem, amp = 0.2f, fechado = true)
+            }
+            4 -> { // mini quadradinho de filme
+                val w = r * 0.84f; val h = r * 0.64f
+                f.desenhar(listOf(t(-w, -h), t(w, -h), t(w, h), t(-w, h)), sem, amp = 0.2f, fechado = true)
+            }
+            else -> { // mini arco de onda sonora
+                f.desenhar(arco(cx, cy, r * 0.75f, r * 0.75f, ang - 0.8f, ang + 0.8f, 6), sem, amp = 0.2f)
+            }
+        }
+    }
+
+    /** Claquete aberta com listras diagonais no topo e linhas de cena embaixo. */
+    private fun claquete(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // corpo retangular
+        l.desenhar(listOf(t(-32f, -6f), t(32f, -6f), t(32f, 30f), t(-32f, 30f)), sem, amp = 0.65f * tam, fechado = true)
+        // barra fixa listrada no topo do corpo
+        f.linha(t(-32f, 3f).first, t(-32f, 3f).second, t(32f, 3f).first, t(32f, 3f).second, sem + 1f, amp = 0.3f)
+        for (sx in listOf(-22f, -8f, 6f, 20f)) {
+            f.linha(t(sx, -6f).first, t(sx, -6f).second, t(sx + 6f, 3f).first, t(sx + 6f, 3f).second, sem + sx, amp = 0.2f)
+        }
+        // barra superior articulada levemente levantada
+        val bAng = -0.26f; val bc = cos(bAng); val bs = sin(bAng)
+        fun tb(x: Float, y: Float) = t(-32f + x * bc - y * bs, -6f + x * bs + y * bc)
+        l.desenhar(listOf(tb(0f, -10f), tb(64f, -10f), tb(64f, 0f), tb(0f, 0f)), sem + 2f, amp = 0.5f * tam, fechado = true)
+        for (sx in listOf(10f, 24f, 38f, 52f)) {
+            f.linha(tb(sx, -10f).first, tb(sx, -10f).second, tb(sx - 5f, 0f).first, tb(sx - 5f, 0f).second, sem + sx + 10f, amp = 0.2f)
+        }
+        // linhas de texto na lousa
+        f.linha(t(-24f, 13f).first, t(-24f, 13f).second, t(24f, 13f).first, t(24f, 13f).second, sem + 3f, amp = 0.25f)
+        f.linha(t(-24f, 22f).first, t(-24f, 22f).second, t(24f, 22f).first, t(24f, 22f).second, sem + 4f, amp = 0.25f)
+        f.linha(t(-4f, 13f).first, t(-4f, 13f).second, t(-4f, 22f).first, t(-4f, 22f).second, sem + 5f, amp = 0.2f)
+    }
+
+    /** Bobina / rolo de filme de cinema com 5 furos e ponta solta da película. */
+    private fun bobinaCinema(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val r = 30f * k
+        l.desenhar(circulo(cx, cy, r, r, 28), sem, amp = 0.7f * tam, fechado = true)
+        f.desenhar(circulo(cx, cy, r * 0.86f, r * 0.86f, 24), sem + 1f, amp = 0.4f * tam, fechado = true)
+        l.desenhar(circulo(cx, cy, 6.5f * k, 6.5f * k, 14), sem + 2f, amp = 0.3f * tam, fechado = true)
+        // 5 círculos recortados na bobina
+        for (i in 0 until 5) {
+            val a = ang + (i * 2.0 * PI / 5.0).toFloat()
+            val hx = cx + 17f * k * cos(a); val hy = cy + 17f * k * sin(a)
+            l.desenhar(circulo(hx, hy, 5.8f * k, 5.8f * k, 12), sem + 3f + i, amp = 0.25f * tam, fechado = true, esp = l.espessura * 0.85f)
+        }
+        // pontinha da fita saindo por baixo
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        val p0 = t(8f, 29f); val p1 = t(22f, 34f); val p2 = t(30f, 26f); val p3 = t(38f, 31f)
+        l.desenhar(curva(p0.first, p0.second, p1.first, p1.second, p2.first, p2.second, p3.first, p3.second, 10), sem + 9f, amp = 0.4f * tam)
+    }
+
+    /** Ingresso de cinema com recortes laterais, linha picotada e estrelinha. */
+    private fun ingresso(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // contorno com reentrâncias nas duas pontas
+        val cont = listOf(
+            t(-36f, -20f), t(36f, -20f), t(36f, -7f), t(30f, -4f), t(30f, 4f), t(36f, 7f), t(36f, 20f),
+            t(-36f, 20f), t(-36f, 7f), t(-30f, 4f), t(-30f, -4f), t(-36f, -7f),
+        )
+        l.desenhar(cont, sem, amp = 0.6f * tam, fechado = true)
+        // linha picotada do canhoto
+        f.tracejado(listOf(t(14f, -18f), t(14f, 18f)), 4.5f * k, 4.5f * k, sem + 1f)
+        // moldurinha interna
+        f.desenhar(listOf(t(-24f, -13f), t(8f, -13f), t(8f, 13f), t(-24f, 13f)), sem + 2f, amp = 0.3f * tam, fechado = true)
+        // estrelinha no meio
+        val sc = t(-8f, 0f)
+        val est = List(10) { i ->
+            val a = ang + (i * PI / 5.0 - PI / 2.0).toFloat()
+            val rad = (if (i % 2 == 0) 8.5f else 3.8f) * k
+            (sc.first + rad * cos(a)) to (sc.second + rad * sin(a))
+        }
+        l.desenhar(est, sem + 3f, amp = 0.2f * tam, fechado = true, esp = l.espessura * 0.8f)
+    }
+
+    /** Câmera de vídeo / filmadora de cinema com duas bobinas em cima e para-sol. */
+    private fun filmadora(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // duas bobinas no topo
+        val b1 = t(-16f, -20f); val b2 = t(6f, -22f)
+        l.desenhar(circulo(b1.first, b1.second, 11.5f * k, 11.5f * k, 18), sem, amp = 0.45f * tam, fechado = true)
+        l.desenhar(circulo(b2.first, b2.second, 13.5f * k, 13.5f * k, 20), sem + 1f, amp = 0.45f * tam, fechado = true)
+        f.desenhar(circulo(b1.first, b1.second, 3.8f * k, 3.8f * k, 10), sem + 2f, amp = 0.2f, fechado = true)
+        f.desenhar(circulo(b2.first, b2.second, 4.2f * k, 4.2f * k, 10), sem + 3f, amp = 0.2f, fechado = true)
+        // corpo da filmadora
+        l.desenhar(listOf(t(-26f, -8f), t(18f, -8f), t(18f, 22f), t(-26f, 22f)), sem + 4f, amp = 0.6f * tam, fechado = true)
+        // lente / matte box à direita
+        l.desenhar(listOf(t(18f, 0f), t(37f, -9f), t(37f, 21f), t(18f, 12f)), sem + 5f, amp = 0.45f * tam, fechado = true)
+        // visor ocular à esquerda e detalhe lateral
+        l.desenhar(listOf(t(-26f, 2f), t(-35f, -1f), t(-35f, 11f), t(-26f, 8f)), sem + 6f, amp = 0.35f * tam, fechado = true)
+        f.desenhar(listOf(t(-18f, 0f), t(8f, 0f), t(8f, 14f), t(-18f, 14f)), sem + 7f, amp = 0.3f * tam, fechado = true)
+    }
+
+    /** Projetor de cinema com feixe de luz tracejado. */
+    private fun projetor(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        val r1 = t(-22f, -18f); val r2 = t(-2f, -20f)
+        l.desenhar(circulo(r1.first, r1.second, 10f * k, 10f * k, 16), sem, amp = 0.4f * tam, fechado = true)
+        l.desenhar(circulo(r2.first, r2.second, 11.5f * k, 11.5f * k, 16), sem + 1f, amp = 0.4f * tam, fechado = true)
+        l.desenhar(listOf(t(-28f, -7f), t(8f, -7f), t(8f, 17f), t(-28f, 17f)), sem + 2f, amp = 0.55f * tam, fechado = true)
+        l.desenhar(listOf(t(8f, -1f), t(16f, -4f), t(16f, 14f), t(8f, 11f)), sem + 3f, amp = 0.35f * tam, fechado = true)
+        // pé
+        l.linha(t(-22f, 17f).first, t(-22f, 17f).second, t(-28f, 29f).first, t(-28f, 29f).second, sem + 4f, amp = 0.3f * tam)
+        l.linha(t(2f, 17f).first, t(2f, 17f).second, t(8f, 29f).first, t(8f, 29f).second, sem + 5f, amp = 0.3f * tam)
+        // feixe de luz
+        f.tracejado(listOf(t(19f, -3f), t(40f, -18f)), 5.5f * k, 4.5f * k, sem + 6f)
+        f.tracejado(listOf(t(19f, 5f), t(42f, 5f)), 5.5f * k, 4.5f * k, sem + 7f)
+        f.tracejado(listOf(t(19f, 13f), t(40f, 28f)), 5.5f * k, 4.5f * k, sem + 8f)
+    }
+
+    /** Balde listrado de pipoca transbordando no topo. */
+    private fun pipoca(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // balde cônico
+        l.desenhar(listOf(t(-26f, -8f), t(26f, -8f), t(19f, 32f), t(-19f, 32f)), sem, amp = 0.6f * tam, fechado = true)
+        // listras verticais
+        for (i in -1..1) {
+            val xt = i * 11f; val xb = i * 8.5f
+            f.linha(t(xt, -8f).first, t(xt, -8f).second, t(xb, 32f).first, t(xb, 32f).second, sem + i + 5f, amp = 0.3f)
+        }
+        // nuvenzinhas de pipoca no topo
+        for ((px, py, rad) in listOf(Triple(-16f, -14f, 8.5f), Triple(-4f, -21f, 9.5f), Triple(9f, -20f, 9f), Triple(18f, -13f, 8f), Triple(2f, -12f, 7.5f))) {
+            val c = t(px, py)
+            l.desenhar(circulo(c.first, c.second, rad * k, rad * 0.88f * k, 14), sem + px, amp = 0.4f * tam, fechado = true, esp = l.espessura * 0.88f)
+        }
+    }
+
+    /** Cadeira de diretor com pernas cruzadas em X e encosto de lona. */
+    private fun cadeiraDiretor(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // encosto
+        l.desenhar(listOf(t(-24f, -32f), t(24f, -32f), t(24f, -14f), t(-24f, -14f)), sem, amp = 0.5f * tam, fechado = true)
+        // montantes do encosto até o assento
+        l.linha(t(-24f, -34f).first, t(-24f, -34f).second, t(-24f, 4f).first, t(-24f, 4f).second, sem + 1f, amp = 0.4f * tam)
+        l.linha(t(24f, -34f).first, t(24f, -34f).second, t(24f, 4f).first, t(24f, 4f).second, sem + 2f, amp = 0.4f * tam)
+        // braços e assento
+        l.linha(t(-29f, -6f).first, t(-29f, -6f).second, t(-16f, -6f).first, t(-16f, -6f).second, sem + 3f, amp = 0.3f)
+        l.linha(t(16f, -6f).first, t(16f, -6f).second, t(29f, -6f).first, t(29f, -6f).second, sem + 4f, amp = 0.3f)
+        l.desenhar(listOf(t(-26f, 4f), t(26f, 4f), t(26f, 11f), t(-26f, 11f)), sem + 5f, amp = 0.45f * tam, fechado = true)
+        // pernas cruzadas em X
+        l.linha(t(-23f, 11f).first, t(-23f, 11f).second, t(23f, 35f).first, t(23f, 35f).second, sem + 6f, amp = 0.5f * tam)
+        l.linha(t(23f, 11f).first, t(23f, 11f).second, t(-23f, 35f).first, t(-23f, 35f).second, sem + 7f, amp = 0.5f * tam)
+        f.linha(t(-16f, 26f).first, t(-16f, 26f).second, t(16f, 26f).first, t(16f, 26f).second, sem + 8f, amp = 0.25f)
+    }
+
+    /** Megafone de diretor com ondas sonoras saindo pela boca. */
+    private fun megafone(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // cone
+        l.desenhar(listOf(t(-32f, -8f), t(22f, -26f), t(22f, 22f), t(-32f, 6f)), sem, amp = 0.6f * tam, fechado = true)
+        // alça de segurar
+        l.desenhar(listOf(t(-22f, 7f), t(-12f, 9f), t(-16f, 28f), t(-26f, 26f)), sem + 1f, amp = 0.4f * tam, fechado = true)
+        // anel interno
+        f.linha(t(-16f, -12f).first, t(-16f, -12f).second, t(-16f, 10f).first, t(-16f, 10f).second, sem + 2f, amp = 0.25f)
+        // ondas sonoras
+        val oc = t(22f, -2f)
+        f.desenhar(arco(oc.first, oc.second, 11f * k, 13f * k, ang - 0.7f, ang + 0.7f, 8), sem + 3f, amp = 0.25f * tam)
+        f.desenhar(arco(oc.first, oc.second, 19f * k, 21f * k, ang - 0.75f, ang + 0.75f, 10), sem + 4f, amp = 0.25f * tam)
+    }
+
+    /** Holofote de estúdio com abas (bandeiras) e feixe de luz. */
+    private fun holofote(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // corpo cilíndrico
+        l.desenhar(listOf(t(-26f, -16f), t(10f, -16f), t(10f, 16f), t(-26f, 16f)), sem, amp = 0.55f * tam, fechado = true)
+        // abas abertas na frente
+        l.desenhar(listOf(t(10f, -16f), t(26f, -28f), t(29f, -18f), t(10f, -10f)), sem + 1f, amp = 0.4f * tam, fechado = true)
+        l.desenhar(listOf(t(10f, 16f), t(26f, 28f), t(29f, 18f), t(10f, 10f)), sem + 2f, amp = 0.4f * tam, fechado = true)
+        // suporte em U + haste
+        l.desenhar(listOf(t(-8f, 16f), t(-8f, 27f), t(-18f, 34f), t(2f, 34f), t(-8f, 27f)), sem + 3f, amp = 0.35f * tam)
+        // ranhuras de ventilação e raios
+        for (vy in listOf(-8f, 0f, 8f)) f.linha(t(-20f, vy).first, t(-20f, vy).second, t(-6f, vy).first, t(-6f, vy).second, sem + vy, amp = 0.2f)
+        f.linha(t(22f, -6f).first, t(22f, -6f).second, t(38f, -12f).first, t(38f, -12f).second, sem + 5f, amp = 0.2f)
+        f.linha(t(22f, 0f).first, t(22f, 0f).second, t(40f, 0f).first, t(40f, 0f).second, sem + 6f, amp = 0.2f)
+        f.linha(t(22f, 6f).first, t(22f, 6f).second, t(38f, 12f).first, t(38f, 12f).second, sem + 7f, amp = 0.2f)
+    }
+
+    /** Microfone clássico de estúdio / som direto. */
+    private fun microfoneBoom(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // cápsula arredondada
+        val cap = juntar(listOf(
+            List(10) { i -> val a = (-PI + PI * i / 9.0).toFloat(); t(13f * cos(a), -16f + 13f * sin(a)) },
+            List(10) { i -> val a = (PI * i / 9.0).toFloat(); t(13f * cos(a), 6f + 13f * sin(a)) },
+        )).dropLast(1)
+        l.desenhar(cap, sem, amp = 0.5f * tam, fechado = true)
+        for (gy in listOf(-14f, -6f, 2f)) f.linha(t(-11f, gy).first, t(-11f, gy).second, t(11f, gy).first, t(11f, gy).second, sem + gy, amp = 0.2f)
+        // garfo e base
+        val garfo = List(13) { i -> val a = (PI * i / 12.0).toFloat(); t(19f * cos(a), 6f + 18f * sin(a)) }
+        l.desenhar(garfo, sem + 3f, amp = 0.4f * tam)
+        l.linha(t(0f, 24f).first, t(0f, 24f).second, t(0f, 34f).first, t(0f, 34f).second, sem + 4f, amp = 0.3f)
+        l.linha(t(-14f, 34f).first, t(-14f, 34f).second, t(14f, 34f).first, t(14f, 34f).second, sem + 5f, amp = 0.3f)
+    }
+
+    /** Fita de película de cinema ondulada com 3 fotogramas. */
+    private fun peliculaOndulada(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        fun onda(dy: Float) = List(15) { i -> val x = -36f + 72f * i / 14f; t(x, dy + 6f * sin(x * 0.085f)) }
+        val topo = onda(-17f); val baixo = onda(17f)
+        l.desenhar(topo, sem, amp = 0.45f * tam)
+        l.desenhar(baixo, sem + 1f, amp = 0.45f * tam)
+        l.linha(topo.first().first, topo.first().second, baixo.first().first, baixo.first().second, sem + 2f, amp = 0.3f)
+        l.linha(topo.last().first, topo.last().second, baixo.last().first, baixo.last().second, sem + 3f, amp = 0.3f)
+        // divisórias dos quadros
+        for (dx in listOf(-12f, 12f)) {
+            val y = 6f * sin(dx * 0.085f)
+            l.linha(t(dx, y - 16f).first, t(dx, y - 16f).second, t(dx, y + 16f).first, t(dx, y + 16f).second, sem + dx, amp = 0.25f)
+        }
+        // linhas internas de perfuração
+        f.desenhar(onda(-10f), sem + 4f, amp = 0.25f * tam)
+        f.desenhar(onda(10f), sem + 5f, amp = 0.25f * tam)
+    }
+
+    /** Tela larga de cinema com cortinas abertas nos lados e símbolo Play. */
+    private fun telaCortinas(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        l.desenhar(listOf(t(-36f, -22f), t(36f, -22f), t(36f, 22f), t(-36f, 22f)), sem, amp = 0.6f * tam, fechado = true)
+        // cortinas laterais
+        l.desenhar(curva(t(-24f, -22f).first, t(-24f, -22f).second, t(-22f, -4f).first, t(-22f, -4f).second, t(-28f, 10f).first, t(-28f, 10f).second, t(-35f, 16f).first, t(-35f, 16f).second, 10), sem + 1f, amp = 0.4f * tam)
+        l.desenhar(curva(t(24f, -22f).first, t(24f, -22f).second, t(22f, -4f).first, t(22f, -4f).second, t(28f, 10f).first, t(28f, 10f).second, t(35f, 16f).first, t(35f, 16f).second, 10), sem + 2f, amp = 0.4f * tam)
+        // play no centro da tela
+        f.desenhar(listOf(t(-6f, -9f), t(10f, 0f), t(-6f, 9f)), sem + 3f, amp = 0.3f * tam, fechado = true)
+    }
+
+    /** Óculos 3D retrô de papel com hachura nas lentes. */
+    private fun oculos3d(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        // armação externa recortada no nariz
+        l.desenhar(listOf(t(-36f, -14f), t(36f, -14f), t(36f, 14f), t(8f, 14f), t(0f, 3f), t(-8f, 14f), t(-36f, 14f)), sem, amp = 0.55f * tam, fechado = true)
+        // lentes retangulares
+        l.desenhar(listOf(t(-30f, -8f), t(-6f, -8f), t(-6f, 8f), t(-30f, 8f)), sem + 1f, amp = 0.35f * tam, fechado = true, esp = l.espessura * 0.85f)
+        l.desenhar(listOf(t(6f, -8f), t(30f, -8f), t(30f, 8f), t(6f, 8f)), sem + 2f, amp = 0.35f * tam, fechado = true, esp = l.espessura * 0.85f)
+        // hachura diagonal oposta em cada lente
+        f.linha(t(-24f, -6f).first, t(-24f, -6f).second, t(-16f, 6f).first, t(-16f, 6f).second, sem + 3f, amp = 0.2f)
+        f.linha(t(-16f, -6f).first, t(-16f, -6f).second, t(-9f, 4f).first, t(-9f, 4f).second, sem + 4f, amp = 0.2f)
+        f.linha(t(16f, -6f).first, t(16f, -6f).second, t(10f, 6f).first, t(10f, 6f).second, sem + 5f, amp = 0.2f)
+        f.linha(t(24f, -6f).first, t(24f, -6f).second, t(18f, 6f).first, t(18f, 6f).second, sem + 6f, amp = 0.2f)
+    }
+
+    /** Fita cassete / VHS com duas janelinhas de bobina. */
+    private fun fitaVhs(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        l.desenhar(listOf(t(-36f, -21f), t(36f, -21f), t(36f, 21f), t(-36f, 21f)), sem, amp = 0.6f * tam, fechado = true)
+        f.linha(t(-36f, -12f).first, t(-36f, -12f).second, t(36f, -12f).first, t(36f, -12f).second, sem + 1f, amp = 0.25f)
+        // janelas dos carretéis e etiqueta central
+        val c1 = t(-19f, 5f); val c2 = t(19f, 5f)
+        l.desenhar(circulo(c1.first, c1.second, 9f * k, 9f * k, 16), sem + 2f, amp = 0.35f * tam, fechado = true)
+        l.desenhar(circulo(c2.first, c2.second, 9f * k, 9f * k, 16), sem + 3f, amp = 0.35f * tam, fechado = true)
+        f.desenhar(circulo(c1.first, c1.second, 3.5f * k, 3.5f * k, 10), sem + 4f, amp = 0.2f, fechado = true)
+        f.desenhar(circulo(c2.first, c2.second, 3.5f * k, 3.5f * k, 10), sem + 5f, amp = 0.2f, fechado = true)
+        f.desenhar(listOf(t(-7f, -4f), t(7f, -4f), t(7f, 14f), t(-7f, 14f)), sem + 6f, amp = 0.25f * tam, fechado = true)
+    }
+
+    /** Quadro com botão Play e barra de tempo embaixo. */
+    private fun botaoPlay(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ca = cos(ang); val sa = sin(ang)
+        fun t(x: Float, y: Float) = (cx + (x * ca - y * sa) * k) to (cy + (x * sa + y * ca) * k)
+        l.desenhar(listOf(t(-32f, -24f), t(32f, -24f), t(32f, 14f), t(-32f, 14f)), sem, amp = 0.6f * tam, fechado = true)
+        l.desenhar(listOf(t(-8f, -14f), t(13f, -5f), t(-8f, 4f)), sem + 1f, amp = 0.4f * tam, fechado = true)
+        // barra de progresso
+        f.linha(t(-30f, 24f).first, t(-30f, 24f).second, t(30f, 24f).first, t(30f, 24f).second, sem + 2f, amp = 0.3f)
+        val ag = t(-6f, 24f)
+        l.desenhar(circulo(ag.first, ag.second, 4f * k, 4f * k, 10), sem + 3f, amp = 0.2f, fechado = true)
+    }
+
+    /** Estrela de cinema emoldurada. */
+    private fun estrelaFestival(l: Lapis, f: Lapis, cx: Float, cy: Float, ang: Float, tam: Float, sem: Float) {
+        val k = l.s * tam
+        val ext = List(10) { i ->
+            val a = ang + (i * PI / 5.0 - PI / 2.0).toFloat()
+            val rad = (if (i % 2 == 0) 31f else 13f) * k
+            (cx + rad * cos(a)) to (cy + rad * sin(a))
+        }
+        l.desenhar(ext, sem, amp = 0.6f * tam, fechado = true)
+        val int = List(10) { i ->
+            val a = ang + (i * PI / 5.0 - PI / 2.0).toFloat()
+            val rad = (if (i % 2 == 0) 19f else 8f) * k
+            (cx + rad * cos(a)) to (cy + rad * sin(a))
+        }
+        f.desenhar(int, sem + 1f, amp = 0.35f * tam, fechado = true)
     }
 
     // ---------- utilitários locais ----------

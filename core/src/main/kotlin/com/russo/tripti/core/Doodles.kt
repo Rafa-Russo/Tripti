@@ -40,6 +40,8 @@ object Doodles {
         val tons = when (qual) {
             Desenho.PASSEIO -> { PapelDeParede.passeio(g, slides, altura); doubleArrayOf(0.25, 0.20) }
             Desenho.MAPA -> { PapelDeParede.mapa(g, slides, altura); doubleArrayOf(0.16, 0.25, 0.42) }
+            Desenho.FOTOGRAFIA -> { PapelDeParede.fotografia(g, slides, altura); doubleArrayOf(0.25, 0.20) }
+            Desenho.CINEMA -> { PapelDeParede.cinema(g, slides, altura); doubleArrayOf(0.25, 0.20) }
             Desenho.CADERNO -> { caderno(g, slides, altura); doubleArrayOf(0.36, 0.25) }
             Desenho.SIMPLES -> { simples(g, slides, altura); doubleArrayOf(0.30, 0.23) }
             Desenho.FILME -> { filme(g, slides, altura); doubleArrayOf(0.24, 0.36, 0.92, 0.66) }
