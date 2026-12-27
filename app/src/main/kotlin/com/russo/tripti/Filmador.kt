@@ -28,6 +28,7 @@ import com.russo.tripti.core.Montador
 import com.russo.tripti.core.PcmDoMp4
 import com.russo.tripti.core.Recorte
 import com.russo.tripti.core.Ret
+import com.russo.tripti.core.Som
 import com.russo.tripti.core.TabelaDeCor
 import com.russo.tripti.core.Video
 import java.io.Closeable
@@ -179,7 +180,7 @@ class Filmador(private val ctx: Context) {
             val rolos = lugares.map { l -> Rolo(l, comPixels, lugares.size > 1).also { limpar += it::fechar } }
             val guia = rolos[Filme.guia(rolos.map { it.fps }, lugares.map { it.video })]
             val fala = rolos.firstOrNull { it.l.video.comSom }
-            val som = fala?.l?.let { l -> SomDoTrecho(l.uri, l.video.inicio * 1000, l.video.fim * 1000, totalUs, cancelado).also { limpar += it::fechar }.takeIf { !it.vazio } }
+            val som = fala?.l?.let { l -> SomDoTrecho(l.uri, l.video.inicio * 1000, l.video.fim * 1000, totalUs, Som.pontas(l.video.inicio * 1000, l.video.fim * 1000, l.video.duracao * 1000, totalUs), cancelado).also { limpar += it::fechar }.takeIf { !it.vazio } }
 
             val grava = gravador(altura, guia.fps.coerceAtLeast(24.0)); limpar += { runCatching { grava.stop() }; grava.release() }
             val entrada = grava.createInputSurface(); limpar += entrada::release
@@ -413,7 +414,7 @@ class Filmador(private val ctx: Context) {
     }
 
     /** O som do trecho, direto do arquivo quando já serve ou convertido antes de a imagem começar. */
-    private inner class SomDoTrecho(uri: String, private val inicioUs: Long, private val fimUs: Long, totalUs: Long, cancelado: () -> Boolean) {
+    private inner class SomDoTrecho(uri: String, private val inicioUs: Long, private val fimUs: Long, totalUs: Long, pontas: Som.Pontas, cancelado: () -> Boolean) {
         private val e = abrir(uri)
         private val balde: ByteBuffer
         private var pronto: SomPronto? = null
@@ -426,10 +427,10 @@ class Filmador(private val ctx: Context) {
             try {
                 val t = Sonoplasta.trilha(e)
                 val f = t?.let { e.selectTrack(it); e.getTrackFormat(it) }
-                // som que se repete é sempre convertido: emendar pacotes prontos estalaria a cada volta
-                val direto = f != null && Sonoplasta.passaDireto(f) && totalUs <= fimUs - inicioUs
-                if (f == null) pronto = comPcm(uri) { Sonoplasta.converter(it, inicioUs, fimUs, totalUs, cancelado) } ?: throw IOException("formato desconhecido")
-                else if (!direto) pronto = Sonoplasta.converter(e, f, inicioUs, fimUs, totalUs, cancelado)
+                // som que se repete é sempre convertido: emendar pacotes prontos estalaria a cada volta. E o de um vídeo cortado também, para as pontas saírem suaves
+                val direto = f != null && Sonoplasta.passaDireto(f) && totalUs <= fimUs - inicioUs && !pontas.alguma
+                if (f == null) pronto = comPcm(uri) { Sonoplasta.converter(it, inicioUs, fimUs, totalUs, pontas, cancelado) } ?: throw IOException("formato desconhecido")
+                else if (!direto) pronto = Sonoplasta.converter(e, f, inicioUs, fimUs, totalUs, pontas, cancelado)
                 formato = pronto?.formato ?: f!!
                 if (!direto) vazio = pronto?.pacotes.orEmpty().none { it.us >= SOM_MINIMO }
                 else {

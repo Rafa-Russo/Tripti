@@ -417,6 +417,26 @@ fun main() {
         "ok"
     }
 
+    teste("som cortado no meio começa e termina suave") {
+        val s = 1_000_000L
+        exige(!Som.pontas(0, 5 * s, 5 * s, 5 * s).alguma && !Som.pontas(0, 5 * s, 5 * s, 10 * s).alguma) { "vídeo inteiro não muda" }
+        exige(Som.pontas(s, 5 * s, 5 * s, 4 * s) == Som.Pontas(true, false) && Som.pontas(0, 4 * s, 5 * s, 4 * s) == Som.Pontas(false, true)) { "só a ponta cortada" }
+        exige(Som.pontas(0, 3 * s, 3 * s, 7 * s) == Som.Pontas(false, true)) { "volta interrompida pelo fim do slide" }
+        for (canais in 1..2) {
+            val taxa = 48_000; val x = ShortArray(taxa * 4 * canais) { 10_000 }
+            // em pedaços de tamanho estranho, como o decodificador entrega
+            val l = x.toList().chunked(1021 * canais).map { it.toShortArray() }
+            Som.suavizar(l, canais, taxa, taxa * 4, Som.Pontas(true, true)); val o = l.flatMap { it.toList() }.map { it.toInt() }
+            exige(o.size == x.size && o.take(taxa / 20 * canais).all { it == 0 } && o.takeLast(canais).all { it == 0 }) { "pontas em silêncio" }
+            exige((canais until o.size).maxOf { abs(o[it] - o[it - canais]) } <= 4) { "degrau" }
+            exige(o.subList(taxa * 3 / 20 * canais, (taxa * 4 - taxa / 5) * canais).all { it == 10_000 }) { "o meio mudou" }
+            // som que acabou antes do slide já terminou sozinho
+            val c = listOf(ShortArray(taxa * canais) { 10_000 }); Som.suavizar(c, canais, taxa, taxa * 4, Som.Pontas(false, true)); exige(c[0].all { it.toInt() == 10_000 }) { "som curto" }
+        }
+        for (total in 0..3) Som.suavizar(listOf(ShortArray(4) { 10_000 }), 1, 48_000, total, Som.Pontas(true, true)) // não pode quebrar
+        "0,1 s na entrada e 0,2 s na saída, sem degrau"
+    }
+
     teste("trecho do vídeo respeita 3 s, 60 s e o arquivo") {
         val rnd = Random(4)
         repeat(20000) {
