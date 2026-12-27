@@ -655,7 +655,8 @@ def main():
     captura("11-projetos")
     tocar("^Novo$"); captura("11b-novo"); tocar("^Slide com foto"); escolher_no_seletor(1)
     tocar("^Estilo Polaroid$"); tocar("^Voltar aos projetos$")
-    tocar("^Opções de Post de .* \\(2\\)$"); captura("12-opcoes"); tocar("^Renomear$")
+    # o mais novo vem primeiro. O nome leva a data, e o teste pode passar da meia-noite no meio
+    tocar("^Opções de Post de"); captura("12-opcoes"); tocar("^Renomear$")
     for _ in range(25):
         adb("shell", "input", "keyevent", "KEYCODE_DEL")
     digitar("Praia"); tocar("(?i)^salvar$")
