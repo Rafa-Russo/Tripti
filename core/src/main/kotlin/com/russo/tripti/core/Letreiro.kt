@@ -25,7 +25,7 @@ data class Texto(val letras: String, val fonte: Fonte = Fonte.FORTE, val cor: In
  */
 object Letreiro {
     const val BASE = 200
-    private const val INICIAL = 96.0; private const val MENOR = 30.0; private const val MAIOR = 420.0
+    private const val INICIAL = 120.0; private const val MENOR = 30.0; private const val MAIOR = 420.0
     private const val LADO = 0.34f; private const val VAO = 0.30f
 
     /** Altura da maiúscula e distância entre linhas, em partes do tamanho da letra. */
