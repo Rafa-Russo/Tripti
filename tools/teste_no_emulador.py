@@ -179,11 +179,26 @@ def fila():
     tocar("^Desfazer$"); print("fila: ok")
 
 
+def escolher_estilo(nome):
+    """Rola a faixa de estilos até encontrar [nome] visível na tela e toca nele."""
+    alvo = f"^Estilo {nome}$"
+    n = achar(alvo)
+    if n is not None and 40 < centro(n)[0] < 1040:
+        tocar(alvo); return
+    y = centro(esperar("^Estilo "))[1]
+    for x1, x2 in ((900, 200), (900, 200), (200, 900), (200, 900), (200, 900)):
+        arrastar(x1, y, x2, y, 500)
+        n = achar(alvo)
+        if n is not None and 40 < centro(n)[0] < 1040:
+            tocar(alvo); return
+    tocar(alvo)
+
+
 def fichas():
-    tocar("^Foto 2,"); tocar("^Aba Estilo$"); tocar("^Estilo Mínima$"); tocar("^Aba Dados$")
+    tocar("^Foto 2,"); tocar("^Aba Estilo$"); escolher_estilo("Mínima"); tocar("^Aba Dados$")
     for l in ("Topo", "Direita", "Esquerda"):
         tocar(f"^{l}$"); captura(f"f4-{l.lower()}")
-    tocar("^Aba Estilo$"); tocar("^Estilo Polaroid$"); tocar("^Aba Texto$"); captura("f5-texto")
+    tocar("^Aba Estilo$"); escolher_estilo("Polaroid"); tocar("^Aba Texto$"); captura("f5-texto")
     tocar("^Editar linha de cima"); time.sleep(4); tocar("^Local$"); time.sleep(1); digitar("Paraty, RJ"); time.sleep(1); captura("f6-escrever")
     tocar("(?i)^salvar$"); esperar("^Editar linha de cima: Paraty, RJ$")
     tocar("^Editar linha de baixo"); time.sleep(4); tocar("^Configs$"); tocar("(?i)^salvar$"); captura("f7-polaroid")
@@ -449,7 +464,7 @@ def videos():
     assert exportar_slides(3, "video-por-cima") == ["01.jpg", "02.mp4", "03.jpg"]
     # slide de vídeo com uma foto entrando pelo corte
     tocar("^Slide vazio 1"); tocar("^Adicionar$"); tocar("^Slide com foto ou vídeo"); escolher_video(0)
-    esperar("^Vídeo 2, 1 slide$"); tocar("^Aba Estilo$"); time.sleep(2); captura("v4-estilos"); tocar("^Estilo Cheia$"); time.sleep(4)
+    esperar("^Vídeo 2, 1 slide$"); tocar("^Aba Estilo$"); time.sleep(2); captura("v4-estilos"); escolher_estilo("Cheia"); time.sleep(4)
     tocar_no_triangulo(202, 1437, "v4b-triangulo")
     tocar("^Adicionar$"); tocar("^Foto ou vídeo por cima"); escolher_no_seletor(1); captura("v5-emenda")
     tocar("^Prévia$"); time.sleep(3); captura("v6-previa"); antes = mesa(); time.sleep(1); assert mesa() != antes, "a prévia não tocou"
@@ -459,7 +474,7 @@ def videos():
     assert achar("^Vídeo 2, 1 slide$") is not None, "o vídeo sumiu do projeto"
     tocar("^Voltar aos projetos$")
     # HDR em Polaroid: precisa sair em SDR com as mesmas cores
-    tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_video(1); esperar("^Vídeo 1, 1 slide$"); tocar("^Aba Estilo$"); tocar("^Estilo Polaroid$"); time.sleep(2); captura("v9-hdr")
+    tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_video(1); esperar("^Vídeo 1, 1 slide$"); tocar("^Aba Estilo$"); escolher_estilo("Polaroid"); time.sleep(2); captura("v9-hdr")
     tocar("^Aba Vídeo$"); tocar("^Tocar$"); esperar("^Pausar$"); time.sleep(3); captura("v9-hdr-tocando"); tocar("^Pausar$", opcional=True)
     assert exportar_slides(1, "video-hdr", limpar=False) == ["01.mp4"]
     # cancelar não deixa nada para trás
@@ -473,7 +488,7 @@ def videos():
     # HDR em 10 bits: a imagem parada, a prévia tocando e o arquivo precisam ter as mesmas cores
     for nome in ("hlg", "pq", "vp9"):
         por_na_galeria(VIDEOS / f"hdr10_{nome}.mp4", f"/sdcard/Movies/hdr10_{nome}.mp4")
-        tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_video(0); esperar("^Vídeo 1, 1 slide$"); tocar("^Aba Estilo$"); tocar("^Estilo Polaroid$"); tocar("^Aba Vídeo$"); time.sleep(6); captura(f"v11-{nome}-parado")
+        tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_video(0); esperar("^Vídeo 1, 1 slide$"); tocar("^Aba Estilo$"); escolher_estilo("Polaroid"); tocar("^Aba Vídeo$"); time.sleep(6); captura(f"v11-{nome}-parado")
         if nome == "vp9":  # a placa de vídeo do emulador embaralha os 10 bits do AV1 ao tocar
             tocar("^Tocar$"); esperar("^Pausar$"); time.sleep(3); captura(f"v11-{nome}-tocando"); tocar("^Pausar$", opcional=True)
         assert exportar_slides(1, f"video-hdr10-{nome}") == ["01.mp4"]; tocar("^Voltar aos projetos$")
@@ -670,13 +685,13 @@ def main():
     rolagem()
     tocar("^Foto 2,"); tocar("^Aba Estilo$")
     for i, e in enumerate(("Moldura", "Mínima", "Polaroid", "Visor")):
-        tocar(f"^Estilo {e}$")
+        escolher_estilo(e)
         captura(f"5-{i + 1}-{e.lower().replace('í', 'i')}")
     tocar("^Aba Fundo$"); captura("6a-fundo"); tocar("^Aba Dados$"); captura("6c-dados"); tocar("^Editar dados da câmera$")
     captura("6-dados")
     tocar("^(Cancelar|CANCELAR)$")
     fila(); fichas()
-    tocar("^Foto 3,"); tocar("^Aba Estilo$"); tocar("^Estilo Moldura$")
+    tocar("^Foto 3,"); tocar("^Aba Estilo$"); escolher_estilo("Moldura")
     tocar("^Foto 1,"); tocar("^Prévia$")
     captura("7-previa")
     for _ in range(3):
@@ -711,7 +726,7 @@ def main():
     esperar("^Projetos$"); time.sleep(2)
     captura("11-projetos")
     tocar("^Novo$"); captura("11b-novo"); tocar("^Slide com foto"); escolher_no_seletor(1)
-    tocar("^Estilo Polaroid$"); tocar("^Voltar aos projetos$")
+    escolher_estilo("Polaroid"); tocar("^Voltar aos projetos$")
     # o mais novo vem primeiro. O nome leva a data, e o teste pode passar da meia-noite no meio
     tocar("^Opções de Post de"); captura("12-opcoes"); tocar("^Renomear$")
     for _ in range(25):

@@ -29,6 +29,8 @@ interface Pincel {
  */
 object Cartoes {
     const val BARRA_VISOR = 150
+    /** Altura da faixa de perfurações e marcações acima e abaixo da foto no estilo Tira 35 mm. */
+    const val BORDA_TIRA = 180
     /** Largura das informações quando ficam ao lado da foto, no estilo Mínima. */
     const val COLUNA = 286
     private const val BRANCO = 0xFFFFFFFF.toInt()
@@ -44,7 +46,7 @@ object Cartoes {
             b.desenho?.let { Doodles.desenhar(p, it, b, altura) }
             return
         }
-        val cheio = b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA
+        val cheio = b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA || b.estilo == Estilo.TIRA || b.estilo == Estilo.NEGATIVO
         p.retangulo(0f, 0f, w, h, if (cheio) PRETO else b.fundo)
         if (!cheio && b.papel.textura) Papeis.desenhar(p, b.papel, b.tingida, b.slides, altura)
         if (b.estilo == Estilo.POLAROID) {
@@ -59,6 +61,8 @@ object Cartoes {
             }
             p.retangulo(q.x - m - 2, q.y - m - 2, q.w + 2 * m + 4, q.h + m + 262 + 4, borda)
             p.retangulo(q.x - m, q.y - m, q.w + 2 * m, q.h + m + 262, BRANCO)
+        } else if (b.estilo == Estilo.TIRA || b.estilo == Estilo.NEGATIVO) {
+            tiraFundo(p, b, altura, negativo = b.estilo == Estilo.NEGATIVO)
         }
     }
 
@@ -68,6 +72,8 @@ object Cartoes {
         when (b.estilo) {
             Estilo.VISOR -> visor(p, b, altura)
             Estilo.POLAROID -> polaroid(p, b, altura)
+            Estilo.TIRA -> tiraFrente(p, b, altura, negativo = false)
+            Estilo.NEGATIVO -> tiraFrente(p, b, altura, negativo = true)
             Estilo.MINIMA -> minima(p, b, altura)
             else -> Unit
         }
@@ -129,6 +135,63 @@ object Cartoes {
         val y = (q.y + q.h).toFloat()
         if (a.isNotEmpty()) cabe(p, a, q.x.toFloat(), y + (if (c.isEmpty()) 150f else 112f), Fonte.MAO, 96f, larg, tinta)
         if (c.isNotEmpty()) cabe(p, c, q.x.toFloat(), y + (if (a.isEmpty()) 150f else 202f), Fonte.MAO, 70f, larg, 0xFF4A4C52.toInt())
+    }
+
+    /**
+     * Base da tira 35 mm cobrindo o slide inteiro, com 8 perfurações brancas limpas por slide (passo exato de 135 px).
+     * Em [negativo], usa a película marrom/âmbar translúcida do filme negativo colorido contra mesa de luz.
+     */
+    private fun tiraFundo(p: Pincel, b: Bloco, altura: Int, negativo: Boolean) {
+        Pelicula.desenhar(p, altura, b.slides, negativo)
+        // janela do fotograma com borda fina de exposição da câmera (sem moldura pesada)
+        val q = Layout.quadro(b, altura)
+        if (negativo) {
+            p.retangulo(q.x - 5f, q.y - 5f, q.w + 10f, q.h + 10f, 0xFF5A220B.toInt())
+            p.retangulo(q.x - 2f, q.y - 2f, q.w + 4f, q.h + 4f, 0xFF2E0F05.toInt())
+        } else {
+            p.retangulo(q.x - 2f, q.y - 2f, q.w + 4f, q.h + 4f, 0xFF28282D.toInt())
+        }
+    }
+
+    /** Numeração sequencial neutra (01A, 02A...), código óptico DX e marcações técnicas discretas, sem marcas de filme ou câmera. */
+    private fun tiraFrente(p: Pincel, b: Bloco, altura: Int, negativo: Boolean) {
+        // texto pequeno sempre neutro (preto/cinza/branco) para não borrar na compressão do Instagram;
+        // no negativo real as marcações da borda são expostas em escuro sobre a película âmbar luminosa
+        val marca = if (negativo) 0xFF1A1A1A.toInt() else 0xFFB8B8BC.toInt()
+        val fraca = if (negativo) 0xFF2B2B2B.toInt() else 0xFF828288.toInt()
+        val tam = 22f
+        val baseCima = 50f
+        val baseBaixo = altura - 26f
+        val inicio = b.espaco?.n ?: 0
+        // padrão óptico DX (2 trilhas: relógio em cima e barras de dados embaixo, como na borda de filme real)
+        val dxPadrao = intArrayOf(1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0)
+        for (s in 0 until b.slides) {
+            val ox = s * LARGURA.toFloat()
+            val num = "%02d".format(inicio + s + 1)
+            val letra = "${num}A"
+            // faixa superior: 35MM à esquerda, triângulo + 01A no centro, 01 à direita
+            p.texto("35MM", ox + 48f, baseCima, Fonte.VISOR, tam, fraca)
+            val wA = p.largura(letra, Fonte.VISOR, tam)
+            val cx = ox + LARGURA / 2f - wA / 2f
+            // setinha triangular desenhada em código à esquerda da numeração
+            for (k in 0 until 6) p.retangulo(cx - 22f + k * 2f, baseCima - 13f + k * 0.9f, 2f, 12f - k * 1.8f, marca)
+            p.texto(letra, cx, baseCima, Fonte.VISOR, tam, marca)
+            val wN = p.largura(num, Fonte.VISOR, tam)
+            p.texto(num, ox + LARGURA - 48f - wN, baseCima, Fonte.VISOR, tam, fraca)
+
+            // faixa inferior: número à esquerda, código óptico DX contínuo ao centro, 01A à direita
+            p.texto(num, ox + 48f, baseBaixo, Fonte.VISOR, tam, fraca)
+            val dxInicio = ox + 170f
+            val passoDx = 22f
+            val yRelogio = baseBaixo - 16f
+            val yDados = baseBaixo - 7f
+            for (i in dxPadrao.indices) {
+                val x = dxInicio + i * passoDx
+                if (i % 2 == 0) p.retangulo(x, yRelogio, 11f, 5f, fraca)
+                if (dxPadrao[(i + s * 5) % dxPadrao.size] == 1) p.retangulo(x, yDados, 14f, 6f, marca)
+            }
+            p.texto(letra, ox + LARGURA - 48f - wA, baseBaixo, Fonte.VISOR, tam, marca)
+        }
     }
 
     private class Linha(val texto: String, val fonte: Fonte, val tamanho: Float, val avanco: Float, val cor: Int)
