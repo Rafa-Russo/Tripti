@@ -72,6 +72,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         fun mudarBloco(f: (Bloco) -> Bloco)
         fun fundoEmTodos()
         fun mudarSolta(f: (Solta) -> Solta)
+        fun mudarCamada(frente: Boolean)
         fun editarFicha()
         fun editarLegenda(emCima: Boolean)
         fun reordenar(de: Int, para: Int)
@@ -162,7 +163,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         val v = when {
             atual == Aba.ESPACO -> espacos(projeto, s?.vaga == true || s == null && b!!.vago)
             atual == Aba.VIDEO -> video(s?.id ?: b!!.id, s?.uri ?: b!!.uri, (s?.video ?: b!!.video)!!)
-            s != null -> when (atual) { Aba.FOTO, Aba.QUADRO -> fotoSolta(s.video != null); Aba.FORMA -> formas(s); else -> bordas(s) }
+            s != null -> when (atual) { Aba.FOTO, Aba.QUADRO -> fotoSolta(projeto, s); Aba.FORMA -> formas(s); else -> bordas(s) }
             else -> when (atual) {
                 Aba.ESTILO -> estilos(projeto, b!!)
                 Aba.FUNDO -> fundos(projeto, b!!)
@@ -326,9 +327,13 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         }
     }
 
-    private fun fotoSolta(video: Boolean) = centro(
-        p.azulejo(R.drawable.ic_trocar, "Trocar") { acoes.trocarFoto() }.apply { contentDescription = if (video) "Trocar vídeo" else "Trocar foto" },
+    private fun fotoSolta(projeto: Projeto, s: Solta) = centro(
+        p.azulejo(R.drawable.ic_trocar, "Trocar") { acoes.trocarFoto() }.apply { contentDescription = if (s.video != null) "Trocar vídeo" else "Trocar foto" },
         p.azulejo(R.drawable.ic_enquadrar, "Enquadrar", marcado = enquadrando) { enquadrando = !enquadrando; acoes.enquadrar(enquadrando); ultimo?.let { mostrar(it.first, it.second, it.third) } },
+        *(if (projeto.soltas.size < 2) emptyArray() else arrayOf(
+            p.azulejo(R.drawable.ic_frente, "Para frente", ativo = projeto.mudarCamada(s.id, true) != null) { acoes.mudarCamada(true) },
+            p.azulejo(R.drawable.ic_tras, "Para trás", ativo = projeto.mudarCamada(s.id, false) != null) { acoes.mudarCamada(false) },
+        )),
     )
 
     /** Botão de tocar e texto do tempo, atualizados enquanto o vídeo anda sem refazer a aba. */
