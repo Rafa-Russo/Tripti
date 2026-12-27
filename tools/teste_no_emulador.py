@@ -216,6 +216,13 @@ def soltas():
     tocar("^Aba Acabamento$"); tocar("^Branca$"); captura("s2-borda")
     antes = mesa(); tocar("^Sombra$"); time.sleep(1); captura("s2c-sombra"); assert mesa() != antes, "a sombra não apareceu"
     antes = mesa(); tocar("^Fita$"); time.sleep(1); captura("s2d-fita"); assert mesa() != antes, "a fita não apareceu"
+    # a régua inclina a foto, o arrasto inteiro é um passo só no Desfazer, e o slide exportado sai inclinado também
+    tocar("^Aba Girar$"); reta = mesa(); r = esperar("^Giro da foto: Reta$"); x, y = centro(r); arrastar(x, y, x + 260, y, 900)
+    esperar("° para a direita$"); time.sleep(1); captura("s2e-giro"); assert mesa() != reta, "a foto não girou"
+    tocar("^Endireitar$"); esperar("^Reta$"); time.sleep(1); assert mesa() == reta, "endireitar não devolveu a foto ao que era"
+    tocar("^Desfazer$"); esperar("° para a direita$"); tocar("^Desfazer$"); esperar("^Reta$"); tocar("^Refazer$"); esperar("° para a direita$")
+    tocar("^Prévia$"); time.sleep(2); captura("s2f-giro-previa"); tocar("^Só este slide$"); esperar("^1 slide na galeria$"); tocar("(?i)^fechar$")
+    adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "giro")); limpar_exportados(); tocar("^Voltar a editar$"); tocar("^Endireitar$"); esperar("^Reta$")
     tocar("^Exportar$"); esperar("^3 slides na galeria$"); tocar("(?i)^fechar$")
     adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "soltas"))
     l = sorted((SAIDA / "soltas").rglob("*.jpg"))

@@ -87,6 +87,12 @@ open class PincelAndroid(assets: AssetManager) : Pincel {
         }
     }
 
+    override fun girado(graus: Double, cx: Float, cy: Float, desenho: () -> Unit) {
+        if (graus == 0.0) return desenho()
+        canvas.save(); canvas.rotate(graus.toFloat(), cx, cy)
+        try { desenho() } finally { canvas.restore() }
+    }
+
     override fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float) {
         papel.shader = estampas.get(pixels) ?: BitmapShader(Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).also { estampas.put(pixels, it) }
         canvas.drawRect(0f, 0f, largura, altura, papel)
@@ -119,12 +125,20 @@ class TelaAndroid(assets: AssetManager, altura: Int) : PincelAndroid(assets), Mo
     fun trocar(b: Bitmap) { bitmap = b; origem(deslocamento) }
 
     override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = bitmap.setPixels(pixels, 0, w, x - deslocamento, y, w, h)
+
+    // em posição inteira e sem filtro, o Canvas só mistura a beirada: pixel opaco entra como veio
+    override fun colar(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) {
+        val b = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+        canvas.drawBitmap(b, x.toFloat(), y.toFloat(), null); b.recycle()
+    }
 }
 
 /** Prévia de um bloco na tela. Com `leve`, usa só a miniatura, o bastante para capas pequenas. */
 class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val tocador: Tocador, private val dp: Float) {
     private val pincel = PincelAndroid(assets)
     private val filtro = Paint(Paint.FILTER_BITMAP_FLAG)
+    /** Para foto inclinada, que sem isto ficaria com a borda em degraus. */
+    private val filtroLiso = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val exemplo = Exemplo()
     private val tinta = Paint(Paint.ANTI_ALIAS_FLAG)
     private val triangulo = Path()
@@ -196,12 +210,14 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         c.clipRect(0f, 0f, p.larguraTotal.toFloat(), p.formato.altura.toFloat())
         pincel.canvas = c
         for (s in p.soltas) {
-            val q = Layout.quadro(p, s); val m = Layout.borda(s) + Acabamento.sobra(s, q)
-            if (x + (q.x + q.w + m) * escala < 0 || x + (q.x - m) * escala > largura) continue
+            val q = Layout.quadro(p, s); val a = Layout.caixa(s, q, Layout.borda(s) + Acabamento.sobra(s, q))
+            if (x + (a.x + a.w) * escala < 0 || x + a.x * escala > largura) continue
             if (s.texto != null) { Letreiro.desenhar(pincel, s, q); continue }
-            Acabamento.atras(pincel, s, q)
-            if (s.vaga) espaco(c, q, s.espaco?.video == true, escala) else foto(c, s.id, s.uri, s.video, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve, escala)
-            Acabamento.naFrente(pincel, s, q)
+            pincel.girado(s.inclinacao, q.x + q.w / 2f, q.y + q.h / 2f) {
+                Acabamento.atras(pincel, s, q)
+                if (s.vaga) espaco(c, q, s.espaco?.video == true, escala) else foto(c, s.id, s.uri, s.video, Layout.recorte(s, q), s.fotoW, s.fotoH, q, leve, escala, torta = s.inclinacao != 0.0)
+                Acabamento.naFrente(pincel, s, q)
+            }
         }
         c.restore()
     }
@@ -253,7 +269,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         c.drawPath(triangulo, tinta)
     }
 
-    private fun foto(c: Canvas, id: Long, arquivo: String, video: Video?, r: Recorte, fotoW: Int, fotoH: Int, q: Ret, leve: Boolean, escala: Float, comSelo: Boolean = true) {
+    private fun foto(c: Canvas, id: Long, arquivo: String, video: Video?, r: Recorte, fotoW: Int, fotoH: Int, q: Ret, leve: Boolean, escala: Float, comSelo: Boolean = true, torta: Boolean = false) {
         val uri = Fotos.capa(arquivo, video)
         if (arquivo.startsWith(Exemplo.PREFIXO)) { exemplo.desenhar(c, arquivo, q); if (video != null) selo(c, q, escala, pausar = false); return }
         val vivo = if (video != null && !leve) tocador.quadroDe(id, arquivo) else null
@@ -263,7 +279,7 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
             val ky = previa.height.toDouble() / fotoH
             origem.set((r.x * kx).toInt(), (r.y * ky).toInt(), Math.ceil((r.x + r.w) * kx).toInt(), Math.ceil((r.y + r.h) * ky).toInt())
             destino.set(q.x.toFloat(), q.y.toFloat(), (q.x + q.w).toFloat(), (q.y + q.h).toFloat())
-            c.drawBitmap(previa, origem, destino, filtro)
+            c.drawBitmap(previa, origem, destino, if (torta) filtroLiso else filtro)
             val toca = !leve && tocando(id, arquivo)
             if (video != null && comSelo && (!toca || mostraPausa)) selo(c, q, escala, toca)
         } else {

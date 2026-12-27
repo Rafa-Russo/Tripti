@@ -24,10 +24,12 @@ import com.russo.tripti.core.Solta
 import com.russo.tripti.core.Video
 import com.russo.tripti.core.slidesDoPost
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** Cinza neutro médio: não puxa a percepção de cor da foto e deixa ver tanto papel branco quanto preto. */
 const val COR_MESA = 0xFF707070.toInt()
@@ -173,8 +175,10 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         val s = projeto.soltas.firstOrNull { it.id == solta }
         if (s != null) {
             val r = naTela(s)
+            c.save(); c.rotate(s.inclinacao.toFloat(), r.centerX(), r.centerY())
             c.drawRoundRect(r.left - m, r.top - m, r.right + m, r.bottom + m, 5 * dp, 5 * dp, borda)
-            if (!mexeu && !dentroDoQuadro) desenharLixo(c, r)
+            c.restore()
+            if (!mexeu && !dentroDoQuadro) desenharLixo(c, s)
             if (mexeu) desenharGuias(c, r, y, h)
         } else projeto.blocos.getOrNull(escolhido)?.let { b ->
             val x = inicio(escolhido) - rolagem
@@ -199,35 +203,43 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         if (ima.second) nome("Meio da altura", a, m)
     }
 
+    /** Lugar da foto na tela com a borda, antes de girar. */
     private fun naTela(s: Solta): RectF {
         val q = Layout.quadro(projeto, s); val m = Layout.borda(s); val y = topo()
         return RectF((q.x - m) * escala - rolagem, (q.y - m) * escala + y, (q.x + q.w + m) * escala - rolagem, (q.y + q.h + m) * escala + y)
     }
 
-    /** Canto da foto solta, sempre dentro da tela. */
-    private fun lugarDoLixo(r: RectF) = min(max(r.right, 24 * dp), width - 24 * dp) to min(max(r.top, 24 * dp), height - 24 * dp)
+    private fun contem(s: Solta, x: Float, y: Float): Boolean {
+        val r = naTela(s); val (dx, dy) = Layout.naFoto(s, (x - r.centerX()).toDouble(), (y - r.centerY()).toDouble())
+        return abs(dx) <= r.width() / 2 && abs(dy) <= r.height() / 2
+    }
 
-    private fun desenharLixo(c: Canvas, r: RectF) {
-        if (r.right < 0 || r.left > width) return
-        val (x, y) = lugarDoLixo(r); val m = (10 * dp).toInt()
+    /** Canto de cima, à direita, da foto solta, sempre dentro da tela. Nulo quando ela está fora de vista. */
+    private fun lugarDoLixo(s: Solta): Pair<Float, Float>? {
+        val r = naTela(s); if (r.right < 0 || r.left > width) return null
+        val a = Math.toRadians(s.inclinacao); val w = r.width() / 2; val h = r.height() / 2
+        val x = r.centerX() + (w * cos(a) + h * sin(a)).toFloat(); val y = r.centerY() + (w * sin(a) - h * cos(a)).toFloat()
+        return min(max(x, 24 * dp), width - 24 * dp) to min(max(y, 24 * dp), height - 24 * dp)
+    }
+
+    private fun desenharLixo(c: Canvas, s: Solta) {
+        val (x, y) = lugarDoLixo(s) ?: return; val m = (10 * dp).toInt()
         c.drawCircle(x, y, 17 * dp, fundoDoLixo)
         lixo.setBounds(x.toInt() - m, y.toInt() - m, x.toInt() + m, y.toInt() + m); lixo.draw(c)
     }
 
     private fun noLixo(x: Float, y: Float): Boolean {
         if (dentroDoQuadro) return false
-        val r = naTela(projeto.soltas.firstOrNull { it.id == solta } ?: return false)
-        if (r.right < 0 || r.left > width) return false
-        val (lx, ly) = lugarDoLixo(r)
+        val (lx, ly) = lugarDoLixo(projeto.soltas.firstOrNull { it.id == solta } ?: return false) ?: return false
         return hypot(x - lx, y - ly) <= 26 * dp
     }
 
     /** Foto solta sob o dedo, da mais da frente para a mais de trás. */
-    private fun soltaEm(x: Float, y: Float): Solta? = projeto.soltas.lastOrNull { naTela(it).contains(x, y) }
+    private fun soltaEm(x: Float, y: Float): Solta? = projeto.soltas.lastOrNull { contem(it, x, y) }
 
     /** A que um toque escolhe. Tocar de novo no mesmo lugar passa para a de trás, senão uma foto coberta nunca mais seria alcançada. */
     private fun soltaDoToque(x: Float, y: Float): Solta? {
-        val l = projeto.soltas.filter { naTela(it).contains(x, y) }.asReversed()
+        val l = projeto.soltas.filter { contem(it, x, y) }.asReversed()
         val i = l.indexOfFirst { it.id == solta }
         // na da frente, um segundo toque já serve para tocar o vídeo, preencher o espaço ou escrever o texto
         return if (i < 0 || i == 0 && (l[0].video != null || l[0].vaga || l[0].texto != null)) l.firstOrNull() else l[(i + 1) % l.size]
@@ -297,7 +309,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             inercia.forceFinished(true)
             val s = soltaEm(e.x, e.y)
             // a escolhida obedece ao dedo mesmo quando está atrás de outra
-            enquadrando = if (noLixo(e.x, e.y)) false else if (solta != null) projeto.soltas.any { it.id == solta && naTela(it).contains(e.x, e.y) } else s == null && escolhido >= 0 && em(e.x, e.y) == escolhido
+            enquadrando = if (noLixo(e.x, e.y)) false else if (solta != null) projeto.soltas.any { it.id == solta && contem(it, e.x, e.y) } else s == null && escolhido >= 0 && em(e.x, e.y) == escolhido
             return true
         }
 

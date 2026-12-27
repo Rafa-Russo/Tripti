@@ -192,7 +192,11 @@ data class Solta(
     val texto: Texto? = null,
     /** Acabamentos de colagem. Ver [Acabamento]. */
     val sombra: Boolean = false, val fita: Boolean = false,
+    /** Graus que a foto gira em volta do centro, positivo para a direita. Quem desenha usa [inclinacao]. */
+    val giro: Double = 0.0,
 ) {
+    /** Giro que vale agora: vídeo, texto e espaço de vídeo ficam sempre retos. */
+    val inclinacao get() = if (emUmSlide || vaga && espaco?.video == true) 0.0 else giro.coerceIn(-Layout.GIRO_MAX, Layout.GIRO_MAX)
     val vaga get() = uri.isEmpty() && texto == null
     val temFoto get() = uri.isNotEmpty()
 
@@ -247,7 +251,7 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     fun trocar(s: Solta) = copy(soltas = soltas.map { if (it.id == s.id) s else it })
 
     /** Área que uma foto por cima ocupa, com a borda. */
-    private fun area(s: Solta): Ret { val q = Layout.quadro(this, s); val m = Layout.borda(s); return Ret(q.x - m, q.y - m, q.w + 2 * m, q.h + 2 * m) }
+    private fun area(s: Solta) = Layout.caixa(s, Layout.quadro(this, s), Layout.borda(s))
 
     /**
      * Passa a foto por cima [id] para a [frente] ou para trás da próxima que encosta nela, para cada toque mudar algo na tela.
@@ -300,7 +304,7 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
         return (1 until slides).filter { n ->
             val corte = n * LARGURA
             v[n] > 0 && (noSlide(n).let { (b, parte) -> parte > 0 && b.temFoto } ||
-                soltas.any { s -> val q = Layout.quadro(this, s); val m = Layout.borda(s); !s.vaga && q.x - m < corte && q.x + q.w + m > corte })
+                soltas.any { s -> val q = area(s); !s.vaga && q.x < corte && q.x + q.w > corte })
         }
     }
 
@@ -387,6 +391,26 @@ object Layout {
         return Ret(Math.round(p.centro(s) - w / 2.0).toInt(), Math.round(s.y - h / 2.0).toInt(), w, h)
     }
 
+    /** Maior inclinação de uma foto por cima, em graus, para cada lado. */
+    const val GIRO_MAX = 15.0
+
+    /** Menor retângulo reto em volta do quadro [q] já girado, com [folga] a mais de cada lado. */
+    fun caixa(s: Solta, q: Ret, folga: Int = 0): Ret {
+        val w = q.w + 2 * folga; val h = q.h + 2 * folga
+        if (s.inclinacao == 0.0) return Ret(q.x - folga, q.y - folga, w, h)
+        val a = Math.toRadians(kotlin.math.abs(s.inclinacao)); val c = kotlin.math.cos(a); val k = kotlin.math.sin(a)
+        val cx = q.x + q.w / 2.0; val cy = q.y + q.h / 2.0; val mx = (w * c + h * k) / 2; val my = (w * k + h * c) / 2
+        val x = kotlin.math.floor(cx - mx).toInt(); val y = kotlin.math.floor(cy - my).toInt()
+        return Ret(x, y, kotlin.math.ceil(cx + mx).toInt() - x, kotlin.math.ceil(cy + my).toInt() - y)
+    }
+
+    /** Leva uma distância medida na tela para os eixos da foto, que pode estar girada. */
+    fun naFoto(s: Solta, dx: Double, dy: Double): Pair<Double, Double> {
+        if (s.inclinacao == 0.0) return dx to dy
+        val a = Math.toRadians(s.inclinacao); val c = kotlin.math.cos(a); val k = kotlin.math.sin(a)
+        return dx * c + dy * k to dy * c - dx * k
+    }
+
     fun borda(s: Solta): Int = if (s.borda == Borda.SEM) 0 else (minOf(s.largura, s.largura / s.formaDoQuadro) * 0.035).toInt().coerceIn(8, 48)
 
     fun redimensionar(s: Solta, fator: Double) = if (s.texto != null) Letreiro.redimensionar(s, fator) else s.copy(largura = (s.largura * fator).coerceIn(SOLTA_MIN, SOLTA_MAX))
@@ -402,9 +426,9 @@ object Layout {
     /** Move ou amplia a foto dentro do quadro, sem mexer no quadro. */
     fun enquadrar(s: Solta, q: Ret, dx: Double, dy: Double, fator: Double): Solta {
         val n = s.copy(proporcao = s.formaDoQuadro, zoom = (s.zoom * fator).coerceIn(1.0, ZOOM_MAX))
-        val r0 = recorte(s, q); val r = recorte(n, q); val e = r.w / q.w
-        val cx = (r0.x + r0.w / 2 - dx * e).coerceIn(r.w / 2, max(r.w / 2, s.fotoW - r.w / 2))
-        val cy = (r0.y + r0.h / 2 - dy * e).coerceIn(r.h / 2, max(r.h / 2, s.fotoH - r.h / 2))
+        val r0 = recorte(s, q); val r = recorte(n, q); val e = r.w / q.w; val (fx, fy) = naFoto(s, dx, dy)
+        val cx = (r0.x + r0.w / 2 - fx * e).coerceIn(r.w / 2, max(r.w / 2, s.fotoW - r.w / 2))
+        val cy = (r0.y + r0.h / 2 - fy * e).coerceIn(r.h / 2, max(r.h / 2, s.fotoH - r.h / 2))
         return n.copy(centroX = cx / s.fotoW, centroY = cy / s.fotoH)
     }
 
