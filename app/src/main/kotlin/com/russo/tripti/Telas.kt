@@ -22,6 +22,7 @@ import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Ret
 import com.russo.tripti.core.Solta
 import com.russo.tripti.core.Video
+import com.russo.tripti.core.slidesDoPost
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -429,6 +430,33 @@ class Passador(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         if (n > 1) for (i in 0 until n) {
             bola.color = if (i == atual) COR_FILME else 0xFF6A6A6A.toInt()
             c.drawCircle(width / 2f + (i - (n - 1) / 2f) * 12 * dp, y + h * e + 18 * dp, 3 * dp, bola)
+        }
+    }
+}
+
+/**
+ * Como a capa aparece na grade do perfil: três por linha, em 3:4. Um post em 4:5 perde um pouco dos lados, como lá.
+ * O primeiro é o post aberto, e os outros são os projetos mais recentes, para ver se combinam.
+ */
+@SuppressLint("ViewConstructor")
+class Grade(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
+    var posts: List<Projeto> = emptyList()
+        set(v) { field = v.take(9); invalidate() }
+    private val vazio = Paint().apply { color = 0xFF1E1E1E.toInt() }
+
+    override fun onDraw(c: Canvas) {
+        val vao = resources.displayMetrics.density
+        val w = min((width - 2 * vao) / 3, ((height - 2 * vao) / 3) * 3 / 4); val h = w * 4 / 3
+        val x0 = (width - 3 * w - 2 * vao) / 2; val y0 = (height - 3 * h - 2 * vao) / 2
+        for (i in 0 until 9) {
+            val x = x0 + i % 3 * (w + vao); val y = y0 + i / 3 * (h + vao)
+            val p = posts.getOrNull(i)
+            if (p == null) { c.drawRect(x, y, x + w, y + h, vazio); continue }
+            val e = max(w / LARGURA, h / p.formato.altura)
+            c.save(); c.clipRect(x, y, x + w, y + h)
+            // cobre a célula pelo meio, e só o primeiro slide que vai para o post aparece
+            pintor.carrossel(c, p, x + (w - LARGURA * e) / 2 - (p.slidesDoPost().firstOrNull() ?: 0) * LARGURA * e, y + (h - p.formato.altura * e) / 2, e, x + w, leve = i > 0)
+            c.restore()
         }
     }
 }

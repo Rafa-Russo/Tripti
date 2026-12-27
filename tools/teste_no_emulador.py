@@ -236,7 +236,7 @@ def soltas():
     antes = mesa(); tocar(f"^{um[0]}$"); time.sleep(1); captura("s4c-trocou-de-camada")
     assert mesa() != antes and len(camadas()) == 1 and camadas() != um, "a camada não mudou"
     tocar("^Desfazer$"); tocar("^Desfazer$"); time.sleep(1)
-    tocar("^Prévia$"); captura("s5-previa"); tocar("^Voltar a editar$")
+    tocar("^Prévia$"); captura("s5-previa"); tocar("^Ver na grade do perfil$"); time.sleep(3); captura("s5b-grade"); tocar("^Ver os slides$"); tocar("^Voltar a editar$")
     tocar("^Voltar aos projetos$"); time.sleep(2); captura("s6-lista")
     # o mesmo visual vira modelo; só olhar não cria projeto
     def menu():
@@ -682,6 +682,9 @@ def main():
         adb("shell", "input", "swipe", "900", "1000", "150", "1000", "120")
         time.sleep(1)
     captura("8-previa-passou")
+    # a capa na grade do perfil
+    tocar("^Ver na grade do perfil$"); time.sleep(2); captura("8a-grade"); assert achar("^Exportar só este slide$") is None, "a grade não tem slide para exportar sozinho"
+    adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1); esperar("^Ver na grade do perfil$")
     # um slide só, direto da prévia
     qual = int(re.search(r"slide (\d+)", esperar("^Prévia, slide \\d+").get("content-desc")).group(1))
     tocar("^Exportar só este slide$"); time.sleep(1)
