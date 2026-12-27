@@ -778,7 +778,7 @@ class MainActivity : Activity() {
     private val acoesDoPainel = object : Painel.Acoes {
         override fun escolher(i: Int) { this@MainActivity.escolher(i); mesa.verInteiro() }
         override fun adicionar() = Folha.abrir(this@MainActivity, p, "O que você quer adicionar?", listOf(
-            Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(Destino.SOLTAS) }, Novidade.TEXTO to { escreverTexto() }, Novidade.SLIDE_VAZIO to { porLiso(1) },
+            Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(Destino.SOLTAS) }, Novidade.TEXTO to { this@MainActivity.escreverTexto() }, Novidade.SLIDE_VAZIO to { porLiso(1) },
         ))
         override fun mudarBloco(f: (Bloco) -> Bloco) = this@MainActivity.mudarBloco(f = f)
         override fun fundoEmTodos() { mudar(projeto.fundoEmTodos(escolhido)); avisar("Todos os slides estão com este fundo. Se não gostar, toque em Desfazer.") }
@@ -839,7 +839,7 @@ class MainActivity : Activity() {
         }
         val b = atual() ?: return
         if (b.vago) { dizer("Toque no espaço para escolher uma foto ou vídeo.", false); return }
-        if (b.liso) { if (projeto.soltas.isEmpty()) dizer("Toque no + para pôr fotos por cima, até entre dois slides.", false) else dizer(null, false); return }
+        if (b.liso) { if (projeto.soltas.isEmpty()) dizer("Toque no + para pôr fotos e textos por cima.", false) else dizer(null, false); return }
         val h = projeto.formato.altura
         val a = Layout.ampliacao(b, h)
         val n = Layout.slidesSemAmpliar(b, h)
