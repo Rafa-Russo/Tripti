@@ -230,7 +230,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(pedido: Int, resultado: Int, d: Intent?) {
         if (pedido != PEDIDO_FOTOS) return
         if (resultado != RESULT_OK || d == null) {
-            if (projeto.blocos.isEmpty() && desfazer.isEmpty()) irParaInicio()
+            if (projeto.blocos.isEmpty() && desfazer.isEmpty() && refazer.isEmpty()) irParaInicio()
             return
         }
         if (aberto == null) comecar() // o Android encerrou o app enquanto o seletor estava aberto
