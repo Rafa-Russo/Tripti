@@ -702,6 +702,17 @@ fun main() {
         "${materiais.count { it.tinge }} materiais em ${Cartela.cores.size + 2} cores, até $longe em 255 da pedida"
     }
 
+    teste("mesmo fundo em todos os slides") {
+        val a = Bloco.liso(1, 2, desenho = Desenho.MAPA)
+        val b = Bloco(2, "f", 4000, 3000, estilo = Estilo.MOLDURA).comMaterial(Papel.CARTOLINA).comCor(0xFF7A2233.toInt())
+        val c = Bloco(3, "g", 3000, 4000, estilo = Estilo.CHEIA)
+        val p = Projeto(blocos = listOf(a, b, c)); val q = p.fundoEmTodos(1)
+        exige(p.fundoDiferente(1) && !q.fundoDiferente(1)) { "botão some depois de aplicar" }
+        exige(q.blocos.all { it.papel == Papel.CARTOLINA && it.fundo == b.fundo }) { "material e cor" }
+        exige(q.blocos[0].desenho == Desenho.MAPA && q.blocos.map { it.copy(papel = Papel.BRANCO, cor = null) } == p.blocos.map { it.copy(papel = Papel.BRANCO, cor = null) }) { "o resto não muda" }
+        exige(!Projeto(blocos = listOf(b, c)).fundoDiferente(0)) { "foto que cobre tudo não conta" }
+        "material e cor, sem mexer em desenho, estilo e fotos"
+    }
     teste("traços do fundo são calculados uma vez por desenho, formato e slides") {
         class Contador : Pincel {
             var tracos = 0; var cor = 0; var primeiro: FloatArray? = null

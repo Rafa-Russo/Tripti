@@ -70,6 +70,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         fun escolher(i: Int)
         fun adicionar()
         fun mudarBloco(f: (Bloco) -> Bloco)
+        fun fundoEmTodos()
         fun mudarSolta(f: (Solta) -> Solta)
         fun editarFicha()
         fun editarLegenda(emCima: Boolean)
@@ -266,7 +267,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
 
     /** Materiais em cima, em quadrados, e cores embaixo, em bolinhas. Os dois combinam, e cada material já aparece na cor escolhida. */
     private fun fundos(projeto: Projeto, b: Bloco): View {
-        if (!b.liso && (b.estilo == Estilo.CHEIA || b.estilo == Estilo.VISOR)) return recado("No estilo ${b.estilo.rotulo} a foto cobre o fundo. Ele aparece em Moldura, Polaroid e Mínima.")
+        if (!b.mostraFundo) return recado("No estilo ${b.estilo.rotulo} a foto cobre o fundo. Ele aparece em Moldura, Polaroid e Mínima.")
         val material = b.papel.takeIf { it.textura }
         val atual = b.cor ?: b.papel.cor.takeIf { material == null }
 
@@ -297,7 +298,13 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             for ((nome, c) in Cartela.cores) por(c, nome, b.cor == c)
             faixa(l, "cores")
         }
-        return p.coluna().apply { addView(faixa(materiais, "materiais"), LayoutParams(-1, 0, 1f)); addView(cores, LayoutParams(-1, 0, 1f)) }
+        // fica parado ao lado da lista, para não se perder no fim dela, e some quando todos já estão iguais
+        val emCima = p.linha().apply { addView(faixa(materiais, "materiais"), LayoutParams(0, -1, 1f)) }
+        if (projeto.fundoDiferente(projeto.blocos.indexOfFirst { it.id == b.id })) {
+            emCima.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(38)).apply { bottomMargin = p.dp(14) })
+            emCima.addView(p.opcao(ImageView(context).apply { setImageResource(R.drawable.ic_slides); scaleType = ImageView.ScaleType.CENTER; background = p.fundo(CAIXA, 9) }, "Em todos", "Usar este fundo em todos os slides", false, redonda = false) { acoes.fundoEmTodos() })
+        }
+        return p.coluna().apply { addView(emCima, LayoutParams(-1, 0, 1f)); addView(cores, LayoutParams(-1, 0, 1f)) }
     }
 
     /** Mostra a aba Espaços na próxima vez que o painel for montado, para quem acabou de abrir um modelo. */

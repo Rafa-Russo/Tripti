@@ -286,6 +286,11 @@ def modelos():
     if achar("(?i)^tirar$") is not None:
         captura("m10b-tirar"); tocar("(?i)^tirar$")
     esperar("^Espaço 1, 1 slide$"); captura("m11-tirou"); tocar("^Desfazer$"); esperar("^Foto 1, 1 slide$")
+    # o fundo de um slide vai para os outros de uma vez
+    tocar("^Foto 1, 1 slide$"); tocar("^Aba Fundo$"); tocar("^Material Cartolina$"); time.sleep(1); captura("m11b-fundo-em-um")
+    tocar("^Usar este fundo em todos os slides$"); time.sleep(1); captura("m11c-fundo-em-todos")
+    assert achar("^Usar este fundo em todos") is None, "os slides continuam com fundos diferentes"
+    tocar("^Desfazer$"); esperar("^Usar este fundo em todos"); tocar("^Desfazer$"); time.sleep(1)
     tocar("^Exportar$"); esperar("^Faltam 2 espaços$"); captura("m12-faltam-dois"); tocar("(?i)^exportar assim$"); time.sleep(1)
     if achar("^Vai perder nitidez$") is not None:
         tocar("(?i)^exportar assim$")

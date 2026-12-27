@@ -731,6 +731,7 @@ class MainActivity : Activity() {
             Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(Destino.SOLTAS) }, Novidade.SLIDE_VAZIO to { porLiso(1) },
         ))
         override fun mudarBloco(f: (Bloco) -> Bloco) = this@MainActivity.mudarBloco(f = f)
+        override fun fundoEmTodos() { mudar(projeto.fundoEmTodos(escolhido)); avisar("Todos os slides estão com este fundo. Se não gostar, toque em Desfazer.") }
         override fun mudarSolta(f: (Solta) -> Solta) = this@MainActivity.mudarSolta(f = f)
         override fun editarFicha() = this@MainActivity.editarFicha()
         override fun editarLegenda(emCima: Boolean) = this@MainActivity.editarLegenda(emCima)

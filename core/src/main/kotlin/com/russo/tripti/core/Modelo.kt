@@ -131,6 +131,9 @@ data class Bloco(
     val vago get() = uri.isEmpty() && espaco != null
     val temFoto get() = uri.isNotEmpty()
 
+    /** Falso quando a foto cobre o bloco inteiro e o fundo não aparece. */
+    val mostraFundo get() = liso || estilo != Estilo.CHEIA && estilo != Estilo.VISOR
+
     /** Troca o material e mantém a cor. Nulo é fundo liso. */
     fun comMaterial(m: Papel?): Bloco = when {
         m == null -> copy(papel = Papel.BRANCO, cor = null).let { b -> cor?.let { b.comCor(it).copy(tom = tom) } ?: b }
@@ -199,6 +202,12 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
         if (novos.isEmpty()) return p.copy(soltas = emptyList())
         return p.copy(soltas = soltas.map { s -> p.posicionar(s, if (novos.any { it.id == s.ancora }) p.centro(s) else centro(s), s.y) })
     }
+
+    /** Põe em todos os slides o material e a cor do bloco [i]. O desenho de cada um continua como está. */
+    fun fundoEmTodos(i: Int): Projeto { val m = blocos[i]; return copy(blocos = blocos.map { it.copy(papel = m.papel, cor = m.cor, tom = m.tom) }) }
+
+    /** Há outro slide à vista com material ou cor diferente do bloco [i]. */
+    fun fundoDiferente(i: Int): Boolean { val m = blocos[i]; return blocos.any { it.mostraFundo && (it.papel != m.papel || it.tingida != m.tingida) } }
 
     fun comFormato(f: Formato): Projeto = copy(formato = f, soltas = soltas.map { it.copy(y = it.y * f.altura / formato.altura) })
 

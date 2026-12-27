@@ -9,7 +9,7 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 
 - **Modelos prontos:** nove layouts montados. Seis são só de fotos (Passeio, Folha de contato, Revista, Horizonte, Postais, Foto e ficha) e três misturam fotos e vídeos (Bastidores, Cinema, Quatro cenas). O modelo abre com os espaços vazios, e você toca em cada um para escolher o que vai ali. Tudo pode ser trocado, movido ou apagado depois.
 - **Cores da foto:** o fundo sugere tons claros, escuros e marcantes tirados da própria imagem.
-- **Papéis e desenhos de fundo:** escolha o material (liso, cartolina, algodão, linho, pontos, grade ou kraft) e a cor em separado, e os dois combinam. Em slides vazios há também quatro desenhos feitos à mão (Passeio, Mapa, Caderno e Simples), contínuos nas emendas.
+- **Papéis e desenhos de fundo:** escolha o material (liso, cartolina, algodão, linho, pontos, grade ou kraft) e a cor em separado, e os dois combinam. **Em todos** repete a escolha no carrossel inteiro. Em slides vazios há também quatro desenhos feitos à mão (Passeio, Mapa, Caderno e Simples), contínuos nas emendas.
 - **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
 - **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro. Dá para mudar o formato do quadro, enquadrar por dentro e trocar a foto.
 - **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
