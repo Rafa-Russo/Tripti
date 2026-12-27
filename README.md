@@ -12,6 +12,7 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Papéis e desenhos de fundo:** escolha o material (liso, cartolina, algodão, linho, pontos, grade ou kraft) e a cor em separado, e os dois combinam. **Em todos** repete a escolha no carrossel inteiro. Em slides vazios há também quatro desenhos feitos à mão (Passeio, Mapa, Caderno e Simples), contínuos nas emendas.
 - **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
 - **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro. Dá para mudar o formato do quadro, enquadrar por dentro, trocar a foto e escolher qual fica na frente.
+- **Texto e etiquetas:** título, data ou lugar por cima de qualquer slide, com quatro letras, cor à escolha e uma etiqueta atrás se quiser. O texto fica sempre inteiro em um slide.
 - **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
 - **Vídeo na colagem:** em um slide inteiro ou como um quadro por cima, com corte de início e fim, som ligado ou mudo e os mesmos estilos das fotos. Cabem até quatro vídeos no mesmo slide, tocando juntos. O slide com vídeo sai em MP4 e os outros continuam em JPEG.
 - **Cinco estilos:** Cheia, Moldura, Visor, Polaroid e Mínima. Os três últimos levam a ficha da câmera.
@@ -49,8 +50,9 @@ Os exemplos usam ilustrações e vídeos de teste no lugar de fotos e vídeos de
 3. Nas abas de baixo, escolha o estilo, o fundo (material e cor), o desenho de fundo em slides vazios, os dados da câmera e quantos slides a foto ocupa.
 4. Na fila de fotos, segure e arraste para mudar a ordem. Um toque mostra a lixeira e o segundo apaga.
 5. Para uma foto ou vídeo menor por cima, toque no **+** e em **Foto ou vídeo por cima**. Arraste para mover e use dois dedos para o tamanho. Uma linha amarela avisa quando ela está no meio do slide, na altura do meio ou bem no corte.
-6. Em um vídeo, a aba **Vídeo** corta o começo e o fim, toca o trecho e liga ou desliga o som. O botão em cima do vídeo também toca e pausa. Com mais de um vídeo no slide, todos tocam juntos e só um fica com som.
-7. Confira em **Prévia** e toque em **Exportar**.
+6. Para escrever, toque no **+** e em **Texto**. Ele se move como uma foto por cima, e um segundo toque abre a escrita de novo.
+7. Em um vídeo, a aba **Vídeo** corta o começo e o fim, toca o trecho e liga ou desliga o som. O botão em cima do vídeo também toca e pausa. Com mais de um vídeo no slide, todos tocam juntos e só um fica com som.
+8. Confira em **Prévia** e toque em **Exportar**.
 
 ## Qualidade
 

@@ -327,6 +327,39 @@ fun main() {
         }
         "toque a toque, só entre as que encostam"
     }
+    teste("texto por cima cabe no papel dele e em um slide só") {
+        val med = TelaJava(10, 0); val rnd = Random(5); val vazia = Solta(9, "", 1, 1, 1, 540.0, 700.0, 1.0)
+        val frases = listOf("RJ", "Órgão çá, gypsy QUÊ", "Três dias em\nParaty", "um\ndois\ntrês", "M".repeat(Texto.MAX_LETRAS))
+        for (f in Fonte.entries) for (l in frases) for (e in listOf(true, false)) {
+            var p = Projeto(blocos = listOf(Bloco.liso(1, 3)))
+            p = p.copy(soltas = listOf(p.encaixar(Letreiro.por(med, vazia, Texto(l, f, if (e) -1 else 0xFF000000.toInt(), e)))))
+            // toda a tinta cai dentro do quadro que a pessoa toca e arrasta
+            val s0 = p.soltas[0]; val q = Layout.quadro(p, s0); val t = TelaJava(1440, 0); t.retangulo(0f, 0f, 1080f, 1440f, 0xFFFF0000.toInt()); Letreiro.desenhar(t, s0, q)
+            var tinta = 0
+            for (y in 0 until 1440) for (x in 0 until LARGURA) {
+                val dentro = x in q.x until q.x + q.w && y in q.y until q.y + q.h; val c = t.img.getRGB(x, y) and 0xFFFFFF
+                if (c != 0xFF0000) exige(dentro) { "$f, $l: tinta fora do quadro em $x, $y; $q" }
+                if (dentro && (c and 255) < 90 && (c shr 16) < 90) tinta++
+            }
+            exige(tinta > 60) { "$f, $l: sem letra" }
+            repeat(200) {
+                var s = p.soltas[0]
+                if (rnd.nextBoolean()) s = p.posicionar(Layout.redimensionar(s, rnd.nextDouble(.3, 3.0)), rnd.nextDouble(-500.0, 4000.0), rnd.nextDouble(0.0, 1440.0))
+                else s = p.encaixar(Letreiro.por(med, s, Texto(frases.random(rnd), Fonte.entries.random(rnd))))
+                p = p.trocar(s); val r = Layout.quadro(p, s)
+                exige((r.x + 1).floorDiv(LARGURA) == (r.x + r.w - 2).floorDiv(LARGURA)) { "atravessou o corte: $r" }
+            }
+        }
+        // trocar as palavras mantém o tamanho da letra, e o desenho não depende de haver foto
+        val a = Letreiro.por(med, vazia, Texto("Um")).let { Layout.redimensionar(it, 1.5) }; val b = Letreiro.por(med, a, Texto("Um dois três"))
+        exige(abs(Letreiro.tamanho(a) - Letreiro.tamanho(b)) < 0.01) { "a letra mudou de tamanho" }
+        val p = Projeto(blocos = listOf(Bloco.liso(1, 1)), soltas = listOf(a))
+        exige(Montador.fotosDoSlide(p, 0).isEmpty() && p.fotos().isEmpty() && p.vagos().isEmpty() && !Layout.faltaPixel(a) && p.semVagos() == p && p.slidesDoPost() == listOf(0)) { "tratado como foto" }
+        exige(Texto.arrumar("  a \n\n b\nc\nd ") == "a\nb\nc d" && Texto.arrumar(" \n ") == "") { "arrumar" }
+        val vermelho = 0xFFC23B30.toInt(); fun com(t: Texto, k: Double) = Layout.redimensionar(Letreiro.por(med, vazia, t), k)
+        exige(Letreiro.borra(com(Texto("a", cor = vermelho), .4)) && !Letreiro.borra(com(Texto("a", cor = vermelho), 1.0)) && !Letreiro.borra(com(Texto("a", cor = vermelho, etiqueta = true), .4)) && !Letreiro.borra(com(Texto("a"), .4))) { "aviso de letra que borra" }
+        "4 letras, até ${Texto.MAX_LINHAS} linhas, com e sem etiqueta"
+    }
     teste("vídeo fica inteiro em um slide só") {
         val rnd = Random(21); val v = Video(20_000)
         val p0 = Projeto(blocos = listOf(Bloco.liso(1, 2), Bloco(2, "a", 1800, 1200), Bloco(3, "v", 1080, 1920, video = v)))

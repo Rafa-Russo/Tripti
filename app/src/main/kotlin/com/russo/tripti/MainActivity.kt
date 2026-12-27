@@ -24,17 +24,20 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.russo.tripti.core.Bloco
+import com.russo.tripti.core.Cores
 import com.russo.tripti.core.Ficha
 import com.russo.tripti.core.Filme
 import com.russo.tripti.core.Formato
 import com.russo.tripti.core.FotoDoModelo
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
+import com.russo.tripti.core.Letreiro
 import com.russo.tripti.core.MAX_SLIDES
 import com.russo.tripti.core.Modelo
 import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
+import com.russo.tripti.core.Texto
 import com.russo.tripti.core.Video
 import com.russo.tripti.core.VideoNoSlide
 import com.russo.tripti.core.esvaziar
@@ -80,6 +83,8 @@ class MainActivity : Activity() {
     private var proximoId = 1L
 
     private lateinit var p: Pecas
+    /** Mede as letras de um texto por cima. */
+    private val medidor by lazy { PincelAndroid(assets) }
     private lateinit var projetos: Projetos
     private lateinit var atualizador: Atualizador
     private lateinit var inicio: Inicio
@@ -412,7 +417,7 @@ class MainActivity : Activity() {
         antesDoGesto = null
         projeto = p.umSomSemTirarDe(solta)
         if (projeto !== p) avisar("Este slide já tem um vídeo com som, então este ficou mudo.")
-        if (!mesa.dentroDoQuadro) aprendeu(if (solta != null) DICA_SOLTA else DICA_FOTO)
+        if (!mesa.dentroDoQuadro) aprendeu(if (soltaAtual()?.texto != null) DICA_TEXTO else if (solta != null) DICA_SOLTA else DICA_FOTO)
         lembrar(antes)
         atualizar()
     }
@@ -440,6 +445,7 @@ class MainActivity : Activity() {
         fun apagar() { solta = null; mudar(projeto.copy(soltas = projeto.soltas.filter { it.id != id })) }
         // um espaço vazio não tem nada a perder, e o Desfazer traz de volta
         if (s.vaga) apagar()
+        else if (s.texto != null) confirmar("Apagar este texto?", "O Desfazer traz de volta.") { apagar() }
         else if (s.espaco != null) tirar(id, s.video != null)
         else confirmar(if (s.video != null) "Apagar este vídeo?" else "Apagar esta foto?", "O arquivo continua na galeria.") { apagar() }
     }
@@ -460,34 +466,67 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancelar", null).show()
     }
 
-    /** Escreve uma linha da Polaroid. Os prontos só preenchem o campo, e tudo pode ser mudado antes de salvar. */
+    /** Escreve uma linha da Polaroid. */
     private fun editarLegenda(emCima: Boolean) {
         val b = atual() ?: return
         val l = b.linhas()
+        escrever(if (emCima) "Linha de cima" else "Linha de baixo", "Texto da linha", if (emCima) l.cima else l.baixo, b.ficha, 60) { t ->
+            mudarBloco { it.copy(legenda = it.linhas().let { n -> if (emCima) n.copy(cima = t) else n.copy(baixo = t) }) }
+        }
+    }
+
+    /** Escreve um texto novo no slide à vista ou, com [id], muda as palavras de um que já existe. */
+    private fun escreverTexto(id: Long? = null) {
+        if (projeto.blocos.isEmpty()) return
+        val s = projeto.soltas.firstOrNull { it.id == id }
+        if (s == null && projeto.soltas.size >= MAX_SOLTAS) { avisar("São no máximo $MAX_SOLTAS fotos, vídeos e textos por cima em cada carrossel."); return }
+        val n = if (s != null) projeto.slideDo(s) else (mesa.centroVisivel() / LARGURA).toInt().coerceIn(0, projeto.slides - 1)
+        val b = projeto.noSlide(n).first
+        escrever("Texto", "Texto por cima", s?.texto?.letras.orEmpty(), b.ficha, Texto.MAX_LETRAS, Texto.MAX_LINHAS) { escrito ->
+            val t = Texto.arrumar(escrito)
+            if (s != null) { if (t.isEmpty()) apagarSolta(s.id) else mudarTexto { it.copy(letras = t) }; return@escrever }
+            if (t.isEmpty()) return@escrever
+            val x = (n + 0.5) * LARGURA; val y = projeto.formato.altura * (if (b.liso) 0.5 else 0.8)
+            // sobre uma foto, a etiqueta garante a leitura; sobre um fundo, basta a letra clara ou escura
+            val sobreFoto = !b.liso || projeto.soltas.any { o -> val q = Layout.quadro(projeto, o); x.toInt() in q.x..q.x + q.w && y.toInt() in q.y..q.y + q.h }
+            val cor = if (sobreFoto || Cores.tintaSobre(b.fundo) == Cores.tintaSobre(PRETO)) -1 else PRETO
+            val nova = projeto.posicionar(Letreiro.por(medidor, Solta(proximoId++, "", 1, 1, b.id, 0.0, 0.0, 1.0), Texto(t, cor = cor, etiqueta = sobreFoto)), x, y)
+            solta = nova.id
+            mudar(projeto.copy(soltas = projeto.soltas + nova))
+            mesa.irPara(x)
+        }
+    }
+
+    private fun mudarTexto(f: (Texto) -> Texto) = mudarSolta { s -> s.texto?.let { Letreiro.por(medidor, s, f(it)) } ?: s }
+
+    /** Abre um campo de escrita. Os prontos só preenchem o campo, e tudo pode ser mudado antes de salvar. */
+    private fun escrever(titulo: String, nome: String, inicial: String, ficha: Ficha, limite: Int, linhas: Int = 1, aoSalvar: (String) -> Unit) {
         val campo = EditText(this).apply {
-            setText(if (emCima) l.cima else l.baixo); setSingleLine(); setSelection(text.length)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            filters = arrayOf(InputFilter.LengthFilter(60)); hint = "Escreva algo"; setHintTextColor(0xFF8A8A8A.toInt()); setTextColor(-1)
-            contentDescription = "Texto da linha"
+            setText(inicial)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or (if (linhas > 1) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
+            if (linhas > 1) maxLines = linhas else setSingleLine()
+            setSelection(text.length)
+            filters = arrayOf(InputFilter.LengthFilter(limite)); hint = "Escreva algo"; setHintTextColor(0xFF8A8A8A.toInt()); setTextColor(-1)
+            contentDescription = nome
         }
         var lugar = false
         fun por(s: String) { campo.setText(s); campo.setSelection(campo.text.length); campo.requestFocus() }
         val prontos = p.linha()
         fun pronto(nome: String, acao: () -> Unit) = prontos.addView(botao(nome, acao = acao).apply { background = p.fundo(0xFF3A3A3A.toInt(), 22) }, LinearLayout.LayoutParams(-2, dp(42)).apply { marginEnd = dp(8) })
         pronto("Local") { lugar = true; campo.hint = "Ex.: Paraty, RJ"; por(""); getSystemService(InputMethodManager::class.java).showSoftInput(campo, 0) }
-        b.ficha.textoDosAjustes().takeIf { it.isNotBlank() }?.let { t -> pronto("Configs") { lugar = false; por(t) } }
-        b.ficha.textoDoEquipamento().takeIf { it.isNotBlank() }?.let { t -> pronto("Câmera") { lugar = false; por(t) } }
+        ficha.textoDosAjustes().takeIf { it.isNotBlank() }?.let { t -> pronto("Configs") { lugar = false; por(t) } }
+        ficha.textoDoEquipamento().takeIf { it.isNotBlank() }?.let { t -> pronto("Câmera") { lugar = false; por(t) } }
         for (t in prefs.lugares) pronto(t) { lugar = true; por(t) }
         val coluna = p.coluna().apply {
             setPadding(dp(22), dp(10), dp(22), 0); addView(campo)
             addView(texto("Prontos para usar e editar", 13f, fraco).apply { setPadding(dp(2), dp(12), 0, dp(8)) })
             addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(prontos) })
         }
-        val d = AlertDialog.Builder(this).setTitle(if (emCima) "Linha de cima" else "Linha de baixo").setView(coluna)
+        val d = AlertDialog.Builder(this).setTitle(titulo).setView(coluna)
             .setPositiveButton("Salvar") { _, _ ->
                 val t = campo.text.toString().trim()
-                if (lugar) prefs.lembrarLugar(t)
-                mudarBloco { it.copy(legenda = it.linhas().let { n -> if (emCima) n.copy(cima = t) else n.copy(baixo = t) }) }
+                if (lugar) prefs.lembrarLugar(t.replace('\n', ' '))
+                aoSalvar(t)
             }
             .setNegativeButton("Cancelar", null).create()
         d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
@@ -645,6 +684,7 @@ class MainActivity : Activity() {
             aoEscolherSolta = ::escolherSolta
             aoApagarSolta = ::apagarSolta
             aoPreencher = { alvo = it; escolherFotos(Destino.ESPACO) }
+            aoEscrever = ::escreverTexto
             aoTocar = { acoesDoPainel.tocar() }
             aoMudar = ::enquadrar
         }
@@ -738,11 +778,13 @@ class MainActivity : Activity() {
     private val acoesDoPainel = object : Painel.Acoes {
         override fun escolher(i: Int) { this@MainActivity.escolher(i); mesa.verInteiro() }
         override fun adicionar() = Folha.abrir(this@MainActivity, p, "O que você quer adicionar?", listOf(
-            Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(Destino.SOLTAS) }, Novidade.SLIDE_VAZIO to { porLiso(1) },
+            Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(Destino.SOLTAS) }, Novidade.TEXTO to { this@MainActivity.escreverTexto() }, Novidade.SLIDE_VAZIO to { porLiso(1) },
         ))
         override fun mudarBloco(f: (Bloco) -> Bloco) = this@MainActivity.mudarBloco(f = f)
         override fun fundoEmTodos() { mudar(projeto.fundoEmTodos(escolhido)); avisar("Todos os slides estão com este fundo. Se não gostar, toque em Desfazer.") }
         override fun mudarSolta(f: (Solta) -> Solta) = this@MainActivity.mudarSolta(f = f)
+        override fun escreverTexto() { solta?.let { this@MainActivity.escreverTexto(it) } }
+        override fun mudarTexto(f: (Texto) -> Texto) = this@MainActivity.mudarTexto(f)
         override fun mudarCamada(frente: Boolean) { solta?.let { projeto.mudarCamada(it, frente) }?.let { mudar(it) } }
         override fun editarFicha() = this@MainActivity.editarFicha()
         override fun editarLegenda(emCima: Boolean) = this@MainActivity.editarLegenda(emCima)
@@ -782,6 +824,11 @@ class MainActivity : Activity() {
         val coisa = if (v != null) "o vídeo seria ampliado" else "a foto seria ampliada"
         val emenda = projeto.emendasComVideo()
         if (f?.vaga == true) { dizer(if (projeto.vagos().any { it.id == f.id && !it.emUmSlide }) "Este espaço passa de um slide para o outro, então recebe só foto." else "Toque no espaço para escolher uma foto ou vídeo.", false); return }
+        if (f?.texto != null) {
+            if (Letreiro.borra(f)) dizer("Letra pequena e colorida borra no Instagram. Aumente, ligue a etiqueta ou use branco ou preto.", true)
+            else dica(DICA_TEXTO, "Arraste para mover, use dois dedos para o tamanho e toque de novo para escrever.")
+            return
+        }
         if (f != null) {
             if (mesa.dentroDoQuadro && !Layout.faltaPixel(f)) { dizer("Arraste e use dois dedos para mexer ${if (v != null) "no vídeo" else "na foto"} dentro do quadro.", false); return }
             if (Layout.faltaPixel(f)) dizer("Faltam pixels: $coisa %.1f vezes. Diminua com dois dedos.".format(LOCAL, Layout.ampliacao(f)), true)
@@ -792,7 +839,7 @@ class MainActivity : Activity() {
         }
         val b = atual() ?: return
         if (b.vago) { dizer("Toque no espaço para escolher uma foto ou vídeo.", false); return }
-        if (b.liso) { if (projeto.soltas.isEmpty()) dizer("Toque no + para pôr fotos por cima, até entre dois slides.", false) else dizer(null, false); return }
+        if (b.liso) { if (projeto.soltas.isEmpty()) dizer("Toque no + para pôr fotos e textos por cima.", false) else dizer(null, false); return }
         val h = projeto.formato.altura
         val a = Layout.ampliacao(b, h)
         val n = Layout.slidesSemAmpliar(b, h)
@@ -822,6 +869,8 @@ class MainActivity : Activity() {
         const val PULO = "Esta foto entra em um slide com vídeo. No Instagram, ela dá um pulo até o vídeo carregar."
         const val DICA_FOTO = "enquadrar"
         const val DICA_SOLTA = "mover"
+        const val DICA_TEXTO = "texto"
+        const val PRETO = 0xFF000000.toInt()
         const val MAX_SOLTAS = 30
         const val ABERTO = "aberto"
         const val DESTINO = "destino"

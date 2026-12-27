@@ -239,6 +239,29 @@ def soltas():
     print("fotos soltas: ok")
 
 
+def textos():
+    """Texto por cima de um slide vazio: escreve, muda letra, etiqueta e cor, escreve de novo com um toque, exporta e reabre."""
+    limpar_exportados()
+    tocar("^Novo$"); tocar("^Slide vazio"); esperar("^Slide vazio 1, 3 slides$")
+    tocar("^Adicionar$"); time.sleep(1); captura("t0-menu"); tocar("^Texto\\. "); time.sleep(4); digitar("Paraty"); time.sleep(1); captura("t1-escrever"); tocar("(?i)^salvar$")
+    esperar("^Escrever$"); time.sleep(1); captura("t2-texto")
+    tocar("^Aba Letra$"); captura("t3-letras"); tocar("^Letra À mão$"); time.sleep(1); captura("t4-a-mao")
+    tocar("^Aba Texto$"); tocar("^Etiqueta$"); tocar("^Aba Cor$"); time.sleep(1)
+    for _ in range(5):
+        n = achar("^Vermelho$")
+        if n is not None and centro(n)[0] < 950:
+            break
+        y = centro(esperar("^Preto$|^Cinza$|^Vermelho$|^Laranja$"))[1]; arrastar(900, y, 500, y, 600)
+    tocar("^Vermelho$"); time.sleep(1); captura("t5-etiqueta-vermelha"); assert cor(540, 942) == (194, 59, 48), f"a etiqueta não ficou vermelha: {cor(540, 942)}"
+    # com o texto já escolhido, um toque nele abre a escrita
+    adb("shell", "input", "tap", "540", "970"); esperar("^Texto por cima$"); time.sleep(3); digitar(" 26"); tocar("(?i)^salvar$"); time.sleep(1); captura("t6-escreveu-de-novo")
+    antes = mesa(); arrastar(540, 970, 600, 700, 900); assert mesa() != antes, "o texto não andou"; tocar("^Desfazer$")
+    assert exportar_slides(3, "texto", limpar=False) == ["01.jpg", "02.jpg", "03.jpg"]
+    l = [p.stat().st_size for p in sorted((SAIDA / "texto").rglob("*.jpg"))]; assert l[1] > l[0] and l[0] == l[2], f"o texto não saiu só no slide do meio: {l}"
+    limpar_exportados(); tocar("^Voltar aos projetos$"); tocar("^Abrir Post de"); time.sleep(2); adb("shell", "input", "tap", "540", "970"); esperar("^Aba Letra$"); captura("t7-reaberto")
+    tocar("^Voltar aos projetos$"); print("texto por cima: ok")
+
+
 def modelos():
     """Monta um carrossel a partir de um modelo, muda a cor, enquadra, muda o formato, troca uma foto e exporta."""
     adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True)
@@ -703,7 +726,7 @@ def main():
         h, w = int.from_bytes(b[i + 5:i + 7], "big"), int.from_bytes(b[i + 7:i + 9], "big")
         assert (w, h) == (1080, 1440), f"{p.name}: {w} x {h}"
     falhas = []
-    for etapa in (modelos, soltas):
+    for etapa in (modelos, soltas, textos):
         # cada etapa começa da lista de projetos, e uma falha não impede a outra de rodar
         adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity"); esperar("^Projetos$")
         try:

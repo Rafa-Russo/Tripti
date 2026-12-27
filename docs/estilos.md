@@ -14,9 +14,15 @@ No código elas se chamam `Solta`. Cada uma fica por cima do carrossel, com a fo
 `Projeto.comBlocos` é o único jeito certo de trocar os blocos: ele reposiciona as soltas junto.
 Na exportação, cada slide recebe só o pedaço que cai nele, calculado com a posição exata dentro da foto inteira. Por isso a emenda também não aparece.
 
+## Texto por cima
+
+É uma `Solta` com `texto` no lugar da foto, então mover, mudar o tamanho, a ordem, o desfazer e o projeto salvo funcionam do mesmo jeito.
+As medidas e o desenho ficam em `Letreiro.kt`. A largura e a altura guardadas são as do texto em letra 200, e o desenho sai como letra no tamanho final, sem virar imagem antes.
+Como o vídeo, ele nunca passa de um slide para o outro (`emUmSlide`).
+
 ## Regras
 
-- Texto pequeno é sempre neutro (branco, preto ou cinza).
+- Texto pequeno é sempre neutro (branco, preto ou cinza). No texto por cima a cor é da pessoa, e o app avisa quando a letra colorida está pequena demais (`Letreiro.borra`).
 - O texto fica inteiro em um slide só, para não ser cortado ao passar.
 - Texto comprido diminui até caber. O teste "ficha comprida cabe no slide" confere todos os estilos, lados e formatos, e que nada cai em cima da foto.
 - A foto nunca é girada em ângulo livre, porque isso obrigaria a recalcular todos os pixels.

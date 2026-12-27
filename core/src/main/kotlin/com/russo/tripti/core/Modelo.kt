@@ -169,8 +169,14 @@ data class Solta(
     val video: Video? = null,
     /** O mesmo que em [Bloco.espaco]. */
     val espaco: Espaco? = null,
+    /** Preenchido quando é um texto, e não uma foto. Ver [Letreiro]. */
+    val texto: Texto? = null,
 ) {
-    val vaga get() = uri.isEmpty()
+    val vaga get() = uri.isEmpty() && texto == null
+    val temFoto get() = uri.isNotEmpty()
+
+    /** Vídeo e texto ficam sempre inteiros em um slide: um é um arquivo por slide, e o outro seria cortado ao passar. */
+    val emUmSlide get() = video != null || texto != null
     val formaDoQuadro get() = proporcao ?: (fotoW.toDouble() / fotoH)
 }
 
@@ -181,11 +187,11 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     /** Centro da foto solta contado do começo do carrossel. */
     fun centro(s: Solta): Double = inicio(blocos.indexOfFirst { it.id == s.ancora }.coerceAtLeast(0)) * LARGURA + s.x
 
-    /** Leva o centro para a posição pedida, sempre dentro do carrossel, e prende ao bloco que está embaixo. Vídeo nunca passa da largura de um slide. */
+    /** Leva o centro para a posição pedida, sempre dentro do carrossel, e prende ao bloco que está embaixo. Vídeo e texto nunca passam da largura de um slide. */
     fun posicionar(solta: Solta, cx: Double, cy: Double): Solta {
         if (blocos.isEmpty()) return solta
-        val s = if (solta.video == null) solta else solta.copy(largura = minOf(solta.largura, LARGURA - 2.0 * Layout.borda(solta)))
-        val x = if (s.video == null) cx.coerceIn(0.0, larguraTotal.toDouble()) else {
+        val s = if (!solta.emUmSlide) solta else solta.copy(largura = minOf(solta.largura, LARGURA - 2.0 * Layout.borda(solta)))
+        val x = if (!s.emUmSlide) cx.coerceIn(0.0, larguraTotal.toDouble()) else {
             val meia = s.largura / 2 + Layout.borda(s)
             val n = (cx / LARGURA).toInt().coerceIn(0, slides - 1) * LARGURA
             if (meia * 2 >= LARGURA) n + LARGURA / 2.0 else cx.coerceIn(n + meia, n + LARGURA - meia)
@@ -212,10 +218,10 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     fun comFormato(f: Formato): Projeto = copy(formato = f, soltas = soltas.map { it.copy(y = it.y * f.altura / formato.altura) })
 
     /** Fotos do carrossel, na ordem em que aparecem, sem repetir e sem os vídeos. */
-    fun fotos(): List<String> = (blocos.filter { it.temFoto && it.video == null }.map { it.uri } + soltas.filter { !it.vaga && it.video == null }.map { it.uri }).distinct()
+    fun fotos(): List<String> = (blocos.filter { it.temFoto && it.video == null }.map { it.uri } + soltas.filter { it.temFoto && it.video == null }.map { it.uri }).distinct()
 
-    /** Depois de mudar tamanho, borda ou arquivo, devolve o vídeo para dentro de um slide. Fotos passam como estão. */
-    fun encaixar(s: Solta): Solta = if (s.video == null) s else posicionar(s, centro(s), s.y)
+    /** Depois de mudar tamanho, borda ou arquivo, devolve o vídeo ou o texto para dentro de um slide. Fotos passam como estão. */
+    fun encaixar(s: Solta): Solta = if (!s.emUmSlide) s else posicionar(s, centro(s), s.y)
 
     fun trocar(s: Solta) = copy(soltas = soltas.map { if (it.id == s.id) s else it })
 
@@ -361,7 +367,7 @@ object Layout {
 
     fun borda(s: Solta): Int = if (s.borda == Borda.SEM) 0 else (minOf(s.largura, s.largura / s.formaDoQuadro) * 0.035).toInt().coerceIn(8, 48)
 
-    fun redimensionar(s: Solta, fator: Double) = s.copy(largura = (s.largura * fator).coerceIn(SOLTA_MIN, SOLTA_MAX))
+    fun redimensionar(s: Solta, fator: Double) = if (s.texto != null) Letreiro.redimensionar(s, fator) else s.copy(largura = (s.largura * fator).coerceIn(SOLTA_MIN, SOLTA_MAX))
 
     /** Parte da foto que aparece no quadro [q]. */
     fun recorte(s: Solta, q: Ret): Recorte {
@@ -381,7 +387,7 @@ object Layout {
     }
 
     fun ampliacao(s: Solta) = s.largura * s.zoom / min(s.fotoW.toDouble(), s.fotoH * s.formaDoQuadro)
-    fun faltaPixel(s: Solta) = !s.vaga && ampliacao(s) > 1.005
+    fun faltaPixel(s: Solta) = s.temFoto && ampliacao(s) > 1.005
 
     /** Prende o centro ao corte, ao meio do slide ou ao meio da altura quando ele passa perto. */
     fun ima(p: Projeto, cx: Double, cy: Double, alcance: Double): Pair<Double, Double> {

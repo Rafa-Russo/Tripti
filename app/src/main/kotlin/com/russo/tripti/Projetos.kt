@@ -7,6 +7,7 @@ import com.russo.tripti.core.Desenho
 import com.russo.tripti.core.Espaco
 import com.russo.tripti.core.Estilo
 import com.russo.tripti.core.Ficha
+import com.russo.tripti.core.Fonte
 import com.russo.tripti.core.Formato
 import com.russo.tripti.core.Lado
 import com.russo.tripti.core.Legenda
@@ -14,6 +15,7 @@ import com.russo.tripti.core.Nomeador
 import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
+import com.russo.tripti.core.Texto
 import com.russo.tripti.core.Tom
 import com.russo.tripti.core.Video
 import org.json.JSONArray
@@ -81,7 +83,11 @@ class Projetos(ctx: Context) {
     private fun gravar(s: Solta) = JSONObject()
         .put("id", s.id).put("uri", s.uri).put("w", s.fotoW).put("h", s.fotoH).put("ancora", s.ancora)
         .put("x", s.x).put("y", s.y).put("largura", s.largura).put("borda", s.borda.name)
-        .put("proporcao", s.proporcao).put("cx", s.centroX).put("cy", s.centroY).put("zoom", s.zoom).put("video", gravar(s.video)).put("espaco", gravar(s.espaco))
+        .put("proporcao", s.proporcao).put("cx", s.centroX).put("cy", s.centroY).put("zoom", s.zoom).put("video", gravar(s.video)).put("espaco", gravar(s.espaco)).put("texto", gravar(s.texto))
+
+    private fun gravar(t: Texto?) = t?.let { JSONObject().put("letras", it.letras).put("fonte", it.fonte.name).put("cor", it.cor).put("etiqueta", it.etiqueta) }
+
+    private fun lerTexto(j: JSONObject) = j.optJSONObject("texto")?.let { Texto(it.getString("letras"), runCatching { Fonte.valueOf(it.getString("fonte")) }.getOrDefault(Fonte.FORTE), it.getInt("cor"), it.optBoolean("etiqueta")) }
 
     private fun gravar(e: Espaco?) = e?.let { JSONObject().put("n", it.n).put("video", it.video) }
 
@@ -94,7 +100,7 @@ class Projetos(ctx: Context) {
     private fun lerSolta(j: JSONObject) = Solta(
         j.getLong("id"), j.getString("uri"), j.getInt("w"), j.getInt("h"), j.getLong("ancora"),
         j.getDouble("x"), j.getDouble("y"), j.getDouble("largura"), Borda.valueOf(j.getString("borda")),
-        if (j.has("proporcao")) j.getDouble("proporcao") else null, j.optDouble("cx", 0.5), j.optDouble("cy", 0.5), j.optDouble("zoom", 1.0), lerVideo(j), lerEspaco(j),
+        if (j.has("proporcao")) j.getDouble("proporcao") else null, j.optDouble("cx", 0.5), j.optDouble("cy", 0.5), j.optDouble("zoom", 1.0), lerVideo(j), lerEspaco(j), lerTexto(j),
     )
 
     private fun gravar(b: Bloco) = JSONObject()

@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.text.TextUtils
 import android.view.DragEvent
 import android.view.Gravity
@@ -22,6 +23,7 @@ import com.russo.tripti.core.Cartela
 import com.russo.tripti.core.Desenho
 import com.russo.tripti.core.Estilo
 import com.russo.tripti.core.Filme
+import com.russo.tripti.core.Fonte
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Lado
 import com.russo.tripti.core.Layout
@@ -29,6 +31,7 @@ import com.russo.tripti.core.MAX_SLIDES
 import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
+import com.russo.tripti.core.Texto
 import com.russo.tripti.core.Video
 import com.russo.tripti.core.vagos
 import kotlin.math.min
@@ -73,6 +76,8 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         fun fundoEmTodos()
         fun mudarSolta(f: (Solta) -> Solta)
         fun mudarCamada(frente: Boolean)
+        fun escreverTexto()
+        fun mudarTexto(f: (Texto) -> Texto)
         fun editarFicha()
         fun editarLegenda(emCima: Boolean)
         fun reordenar(de: Int, para: Int)
@@ -94,6 +99,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         ESTILO("Estilo", R.drawable.ic_estilo), FUNDO("Fundo", R.drawable.ic_fundo), DESENHO("Desenho", R.drawable.ic_lapis), DADOS("Dados", R.drawable.ic_camera),
         TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Borda", R.drawable.ic_estilo), FOTO("Foto", R.drawable.ic_foto), FORMA("Formato", R.drawable.ic_forma),
         VIDEO("Vídeo", R.drawable.ic_video), QUADRO("Quadro", R.drawable.ic_enquadrar),
+        LETRA("Letra", R.drawable.ic_texto), COR("Cor", R.drawable.ic_fundo),
     }
 
     private val filme = p.linha()
@@ -147,6 +153,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         val b = projeto.blocos.getOrNull(escolhido)
         val lista = when {
             s?.vaga == true -> listOf(Aba.ESPACO, Aba.FORMA, Aba.BORDA)
+            s?.texto != null -> listOf(Aba.TEXTO, Aba.LETRA, Aba.COR)
             s?.video != null -> listOf(Aba.VIDEO, Aba.QUADRO, Aba.FORMA, Aba.BORDA)
             s != null -> listOf(Aba.FOTO, Aba.FORMA, Aba.BORDA)
             b == null -> emptyList()
@@ -163,6 +170,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         val v = when {
             atual == Aba.ESPACO -> espacos(projeto, s?.vaga == true || s == null && b!!.vago)
             atual == Aba.VIDEO -> video(s?.id ?: b!!.id, s?.uri ?: b!!.uri, (s?.video ?: b!!.video)!!)
+            s?.texto != null -> when (atual) { Aba.LETRA -> letras(s.texto!!); Aba.COR -> cores(projeto, projeto.blocos.first { it.id == s.ancora }, s.texto!!.cor) { c -> acoes.mudarTexto { it.copy(cor = c!!) } }; else -> textoSolto(projeto, s, s.texto!!) }
             s != null -> when (atual) { Aba.FOTO, Aba.QUADRO -> fotoSolta(projeto, s); Aba.FORMA -> formas(s); else -> bordas(s) }
             else -> when (atual) {
                 Aba.ESTILO -> estilos(projeto, b!!)
@@ -264,7 +272,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
     }
 
     /** Refaz a aba aberta quando as cores de uma foto ficam prontas. */
-    fun coresProntas() { if (aba == Aba.FUNDO) ultimo?.let { mostrar(it.first, it.second, it.third) } }
+    fun coresProntas() { if (aba == Aba.FUNDO || aba == Aba.COR) ultimo?.let { mostrar(it.first, it.second, it.third) } }
 
     /** Materiais em cima, em quadrados, e cores embaixo, em bolinhas. Os dois combinam, e cada material já aparece na cor escolhida. */
     private fun fundos(projeto: Projeto, b: Bloco): View {
@@ -279,26 +287,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             materiais.addView(p.opcao(Quadradinho(context, amostras, m, b.comMaterial(m).tingida), m.rotulo, "Material ${m.rotulo}", m == material, redonda = false) { acoes.mudarBloco { it.comMaterial(m) } })
 
         val cores: View = if (material?.tinge == false) p.texto("O ${material.rotulo} tem a cor dele. Para mudar a cor, escolha outro material.", 13f, Pecas.FRACO).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(p.dp(18), 0, p.dp(18), 0) }
-        else {
-            val l = p.linha()
-            fun por(c: Int, nome: String, marcada: Boolean, valor: Int? = c) = l.addView(p.opcao(p.bolinha(c), nome, nome, marcada, redonda = true) { acoes.mudarBloco { it.comCor(valor) } })
-            fun divisor() = l.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(38)).apply { setMargins(p.dp(4), 0, p.dp(4), p.dp(14)) })
-            if (material != null) por(material.cor, "Original", b.cor == null, null)
-            for (c in Papel.entries.filter { !it.textura }) por(c.cor, c.rotulo, atual == c.cor)
-            divisor()
-            // um slide com foto usa as cores dela; um vazio, as das fotos que estão por cima dele e, se não houver, as do carrossel
-            val origem = if (b.temFoto) listOf(Fotos.capa(b.uri, b.video)) else projeto.soltas.filter { !it.vaga && it.ancora == b.id }.map { Fotos.capa(it.uri, it.video) }.distinct().ifEmpty { projeto.fotos() }.take(3)
-            val prontas = origem.map { fotos.cores(it) }
-            if (prontas.any { it == null }) l.addView(p.texto("Lendo as cores\nda foto", 12f, Pecas.FRACO).apply { setPadding(p.dp(8), 0, p.dp(8), p.dp(12)) })
-            else {
-                val nomes = listOf("Claro", "Escuro", "Cor 1", "Cor 2", "Cor 3", "Cor 4")
-                val porFoto = if (origem.size == 1) 6 else 4
-                prontas.filterNotNull().flatMap { it.take(porFoto).mapIndexed { i, c -> c to nomes[i] } }.distinctBy { it.first }.forEach { (c, nome) -> por(c, nome, b.cor == c) }
-            }
-            if (origem.isNotEmpty()) divisor()
-            for ((nome, c) in Cartela.cores) por(c, nome, b.cor == c)
-            faixa(l, "cores")
-        }
+        else cores(projeto, b, atual, material?.cor) { c -> acoes.mudarBloco { it.comCor(c) } }
         // fica parado ao lado da lista, para não se perder no fim dela, e some quando todos já estão iguais
         val emCima = p.linha().apply { addView(faixa(materiais, "materiais"), LayoutParams(0, -1, 1f)) }
         if (projeto.fundoDiferente(projeto.blocos.indexOfFirst { it.id == b.id })) {
@@ -306,6 +295,28 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             emCima.addView(p.opcao(ImageView(context).apply { setImageResource(R.drawable.ic_slides); scaleType = ImageView.ScaleType.CENTER; background = p.fundo(CAIXA, 9) }, "Em todos", "Usar este fundo em todos os slides", false, redonda = false) { acoes.fundoEmTodos() })
         }
         return p.coluna().apply { addView(emCima, LayoutParams(-1, 0, 1f)); addView(cores, LayoutParams(-1, 0, 1f)) }
+    }
+
+    /** Lisas, as das fotos e as de papelaria. [original] é a cor de fábrica do material, que devolve nulo ao ser escolhida. */
+    private fun cores(projeto: Projeto, b: Bloco, atual: Int?, original: Int? = null, escolher: (Int?) -> Unit): View {
+        val l = p.linha()
+        fun por(c: Int, nome: String, marcada: Boolean = atual == c, valor: Int? = c) = l.addView(p.opcao(p.bolinha(c), nome, nome, marcada, redonda = true) { escolher(valor) })
+        fun divisor() = l.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(38)).apply { setMargins(p.dp(4), 0, p.dp(4), p.dp(14)) })
+        if (original != null) por(original, "Original", atual == null, null)
+        for (c in Papel.entries.filter { !it.textura }) por(c.cor, c.rotulo)
+        divisor()
+        // um slide com foto usa as cores dela; um vazio, as das fotos que estão por cima dele e, se não houver, as do carrossel
+        val origem = if (b.temFoto) listOf(Fotos.capa(b.uri, b.video)) else projeto.soltas.filter { it.temFoto && it.ancora == b.id }.map { Fotos.capa(it.uri, it.video) }.distinct().ifEmpty { projeto.fotos() }.take(3)
+        val prontas = origem.map { fotos.cores(it) }
+        if (prontas.any { it == null }) l.addView(p.texto("Lendo as cores\nda foto", 12f, Pecas.FRACO).apply { setPadding(p.dp(8), 0, p.dp(8), p.dp(12)) })
+        else {
+            val nomes = listOf("Claro", "Escuro", "Cor 1", "Cor 2", "Cor 3", "Cor 4")
+            val porFoto = if (origem.size == 1) 6 else 4
+            prontas.filterNotNull().flatMap { it.take(porFoto).mapIndexed { i, c -> c to nomes[i] } }.distinctBy { it.first }.forEach { (c, nome) -> por(c, nome) }
+        }
+        if (origem.isNotEmpty()) divisor()
+        for ((nome, c) in Cartela.cores) por(c, nome)
+        return faixa(l, "cores")
     }
 
     /** Mostra a aba Espaços na próxima vez que o painel for montado, para quem acabou de abrir um modelo. */
@@ -330,11 +341,33 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
     private fun fotoSolta(projeto: Projeto, s: Solta) = centro(
         p.azulejo(R.drawable.ic_trocar, "Trocar") { acoes.trocarFoto() }.apply { contentDescription = if (s.video != null) "Trocar vídeo" else "Trocar foto" },
         p.azulejo(R.drawable.ic_enquadrar, "Enquadrar", marcado = enquadrando) { enquadrando = !enquadrando; acoes.enquadrar(enquadrando); ultimo?.let { mostrar(it.first, it.second, it.third) } },
-        *(if (projeto.soltas.size < 2) emptyArray() else arrayOf(
-            p.azulejo(R.drawable.ic_frente, "Para frente", ativo = projeto.mudarCamada(s.id, true) != null) { acoes.mudarCamada(true) },
-            p.azulejo(R.drawable.ic_tras, "Para trás", ativo = projeto.mudarCamada(s.id, false) != null) { acoes.mudarCamada(false) },
-        )),
+        *camadas(projeto, s),
     )
+
+    private fun camadas(projeto: Projeto, s: Solta): Array<View> = if (projeto.soltas.size < 2) emptyArray() else arrayOf(
+        p.azulejo(R.drawable.ic_frente, "Para frente", ativo = projeto.mudarCamada(s.id, true) != null) { acoes.mudarCamada(true) },
+        p.azulejo(R.drawable.ic_tras, "Para trás", ativo = projeto.mudarCamada(s.id, false) != null) { acoes.mudarCamada(false) },
+    )
+
+    private fun textoSolto(projeto: Projeto, s: Solta, t: Texto) = centro(
+        p.azulejo(R.drawable.ic_lapis, "Escrever") { acoes.escreverTexto() },
+        p.azulejo(R.drawable.ic_etiqueta, "Etiqueta", marcado = t.etiqueta) { acoes.mudarTexto { it.copy(etiqueta = !it.etiqueta) } },
+        *camadas(projeto, s),
+    )
+
+    private val tipos by lazy { Fonte.entries.associateWith { Typeface.createFromAsset(context.assets, "fontes/${it.arquivo}") } }
+
+    /** Cada letra aparece nela mesma. */
+    private fun letras(t: Texto) = centro(*listOf(Fonte.FORTE to "Forte", Fonte.MEDIA to "Leve", Fonte.MAO to "À mão", Fonte.VISOR to "Visor").map { (f, nome) ->
+        val m = f == t.fonte; val cor = if (m) COR_FILME else Pecas.BRANCO
+        p.coluna().apply {
+            gravity = Gravity.CENTER; contentDescription = "Letra $nome"; isSelected = m
+            addView(p.texto("Aa", if (f == Fonte.MAO) 34f else 25f, cor).apply { typeface = tipos[f]; gravity = Gravity.CENTER; includeFontPadding = false; background = p.fundo(CAIXA, 18); isClickable = false }, LayoutParams(p.dp(64), p.dp(56)))
+            addView(p.texto(nome, 12f, if (m) COR_FILME else 0xFFC4C4C4.toInt()).apply { gravity = Gravity.CENTER; setPadding(0, p.dp(6), 0, 0) })
+            setOnClickListener { acoes.mudarTexto { it.copy(fonte = f) } }
+            layoutParams = LayoutParams(p.dp(80), -2)
+        }
+    }.toTypedArray())
 
     /** Botão de tocar e texto do tempo, atualizados enquanto o vídeo anda sem refazer a aba. */
     private var controles: (() -> Unit)? = null
