@@ -16,8 +16,8 @@ object Rasgo {
     private const val FIBRA = 0xFFFFFFFF.toInt()
     private const val DEGRAU = 0x1F3A2E1E
     private const val PAPEL = 0xFFF4F0E8.toInt()
-    private const val SOMBRA_JUNTA = 0x2B000000
-    private const val SOMBRA_LONGE = 0x18000000
+    /** Sombra que repete o contorno: quanto desce, em partes do alcance, e a força. São fracas e somam, para não deixar degrau. */
+    private val JUNTO = listOf(0.34f to 0x0D000000, 0.25f to 0x0F000000, 0.17f to 0x11000000, 0.09f to 0x14000000)
 
     /** Contornos contados a partir do centro da foto, em x e y alternados: a beira do rasgo e onde a fibra termina. */
     class Contorno(val beira: FloatArray, val papel: FloatArray)
@@ -82,10 +82,10 @@ object Rasgo {
         val c = contorno(s.id, q.w, q.h); val cx = q.x + q.w / 2f; val cy = q.y + q.h / 2f
         fun em(l: FloatArray, dy: Float = 0f) = FloatArray(l.size) { l[it] + if (it % 2 == 0) cx else cy + dy }
         if (s.sombra) {
-            // a parte esfumada parte do meio do rasgo; as duas junto do papel repetem o contorno dele
+            // a parte esfumada parte do meio do rasgo; as de junto do papel repetem o contorno dele
             val m = Layout.borda(s) * 0.55f
             p.sombra(q.x - m, q.y - m + raio * 0.55f, q.w + 2 * m, q.h + 2 * m, raio)
-            p.poligono(em(c.beira, raio * 0.36f), SOMBRA_LONGE); p.poligono(em(c.beira, raio * 0.16f), SOMBRA_JUNTA)
+            for ((desce, cor) in JUNTO) p.poligono(em(c.beira, raio * desce), cor)
         }
         p.poligono(em(c.beira), FIBRA)
         p.poligono(em(c.papel, maxOf(1f, Layout.borda(s) * 0.03f)), DEGRAU)
