@@ -920,23 +920,33 @@ fun main() {
         // Normal tem que ficar idêntico ao padrão de hoje (fator 1.0 sem mudança de tom)
         exige(Bloco.liso(1, 3, Papel.BRANCO, Desenho.PASSEIO).intensidade == Intensidade.NORMAL && Intensidade.NORMAL.fator == 1.0) { "padrão não é Normal" }
         var mx = 0
+        var menorPicoSutil = 255
         for (desenho in Desenho.entries) for (papel in listOf(Papel.BRANCO, Papel.PRETO)) {
-            fun forcaMedia(i: Intensidade): Double {
+            fun contraste(i: Intensidade): Pair<Double, Int> {
                 val b = Bloco.liso(1, 1, papel, desenho).copy(intensidade = i)
                 val img = TelaJava(Formato.F34.altura, 0).also { Cartoes.fundo(it, b, Formato.F34.altura) }.img
-                var soma = 0L; var n = 0
+                var soma = 0L; var n = 0; var pico = 0
                 for (y in 0 until Formato.F34.altura) for (x in 0 until LARGURA) {
                     val c = img.getRGB(x, y)
                     if (c != b.fundo) {
-                        for (d in intArrayOf(0, 8, 16)) soma += abs((c shr d and 255) - (b.fundo shr d and 255))
-                        n++
+                        var delta = 0
+                        for (d in intArrayOf(0, 8, 16)) {
+                            val k = abs((c shr d and 255) - (b.fundo shr d and 255))
+                            soma += k; delta = maxOf(delta, k)
+                        }
+                        pico = maxOf(pico, delta); n++
                     }
                 }
                 exige(n > 1_000) { "$desenho em $papel ($i) quase invisível: $n px" }
-                return soma.toDouble() / n
+                return (soma / (3.0 * n)) to pico
             }
-            val s = forcaMedia(Intensidade.SUTIL); val m = forcaMedia(Intensidade.NORMAL); val f = forcaMedia(Intensidade.FORTE)
-            exige(s < m && m < f) { "$desenho em $papel não ordenou contraste: sutil=$s, normal=$m, forte=$f" }
+            val (s, picoS) = contraste(Intensidade.SUTIL)
+            val (m, picoM) = contraste(Intensidade.NORMAL)
+            val (f, picoF) = contraste(Intensidade.FORTE)
+            menorPicoSutil = minOf(menorPicoSutil, picoS)
+            // exige contraste mínimo visível no Sutil (inclusive em fundo preto), e ordem Sutil < Normal < Forte
+            exige(picoS >= 18) { "$desenho em $papel (Sutil) sumiu no fundo: pico $picoS de 255" }
+            exige(s < m && m < f && picoS < picoM && picoM <= picoF) { "$desenho em $papel não ordenou contraste: sutil=($s,$picoS), normal=($m,$picoM), forte=($f,$picoF)" }
         }
         // emendas continuam com diferença 0 em Sutil e Forte nos dois formatos
         for (i in listOf(Intensidade.SUTIL, Intensidade.FORTE)) for (f in Formato.entries) {
@@ -950,7 +960,7 @@ fun main() {
             }
         }
         exige(mx <= 1) { "emenda da intensidade com diferença $mx" }
-        "${Desenho.entries.size} desenhos, Sutil < Normal < Forte, diferença máxima $mx"
+        "${Desenho.entries.size} desenhos, Sutil < Normal < Forte (menor pico Sutil $menorPicoSutil/255), diferença máxima $mx"
     }
 
     teste("tira 35 mm e negativo encaixam nas emendas em 3:4 e 4:5") {

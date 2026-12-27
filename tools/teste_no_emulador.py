@@ -320,6 +320,9 @@ def modelos():
     assert mesa() != antes, "a cor não mudou"; assert achar("^Vinho$") is not None and abs(centro(achar("^Vinho$"))[0] - x) < 6, "a lista de cores saiu do lugar"
     tocar("^Material Linho$"); time.sleep(1); assert abs(centro(achar("^Vinho$"))[0] - x) < 6, "trocar de material moveu a lista de cores"; captura("m4d-linho-vinho")
     tocar("^Material Kraft$"); time.sleep(1); captura("m4e-kraft"); assert achar("^O Kraft tem a cor dele") is not None and achar("^Vinho$") is None, "o kraft aceitou cor"
+    tocar("^Aba Desenho$"); time.sleep(1); captura("m4f-desenho")
+    antes = mesa(); tocar("^Intensidade Sutil$"); time.sleep(1); captura("m4g-sutil"); assert mesa() != antes, "Sutil não mudou o desenho"
+    antes = mesa(); tocar("^Intensidade Forte$"); time.sleep(1); captura("m4h-forte"); assert mesa() != antes, "Forte não mudou o desenho"
     adb("shell", "input", "tap", "679", "978"); esperar("^Aba Foto$"); tocar("^Aba Foto$"); captura("m5-foto")
     antes = mesa(); tocar("^Enquadrar$"); captura("m6-enquadrar"); arrastar(540, 850, 640, 1000, 700); captura("m6b-enquadrou")
     assert mesa() != antes, "enquadrar não mexeu na foto"

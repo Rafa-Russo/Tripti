@@ -51,7 +51,7 @@ enum class Desenho(val rotulo: String) {
 
 /** Força dos traços do desenho de fundo. [NORMAL] mantém exatamente os tons originais. */
 enum class Intensidade(val rotulo: String, val fator: Double) {
-    SUTIL("Sutil", 0.52),
+    SUTIL("Sutil", 0.58),
     NORMAL("Normal", 1.0),
     FORTE("Forte", 1.65),
 }
