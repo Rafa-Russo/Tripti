@@ -818,10 +818,10 @@ fun main() {
 
     teste("tira 35 mm encaixa nas emendas em 3:4 e 4:5") {
         var mx = 0
-        val fundos = listOf(Papel.BRANCO to null, Papel.PRETO to null, Papel.KRAFT to null, Papel.CARTOLINA to 0xFF6C2638.toInt())
-        for (n in listOf(1, 3)) for (f in Formato.entries) for ((papel, cor) in fundos) {
+        for (n in listOf(1, 3)) for (f in Formato.entries) {
             val h = f.altura
-            val b = Bloco(1, "f", foto.width, foto.height, n, Estilo.TIRA, papel, cor = cor, ficha = Ficha("Marca X", "Lente Y"))
+            val b = Bloco(1, "f", foto.width, foto.height, n, Estilo.TIRA, Papel.KRAFT, ficha = Ficha("Marca X", "Lente Y"))
+            exige(!b.mostraFundo) { "tira 35 mm cobre o slide inteiro e não deve mostrar fundo/material" }
             val textos = ArrayList<String>()
             val inteiro = TelaJava(h, 0, largura = n * LARGURA).also { t ->
                 Cartoes.fundo(t, b, h)
@@ -833,6 +833,10 @@ fun main() {
                     }
                 }, b, h)
             }.img
+            // material ou cor de fundo não vazam para a película nem para as perfurações
+            val outroPapel = TelaJava(h, 0, largura = n * LARGURA).also { Cartoes.fundo(it, b.copy(papel = Papel.PRETO, cor = 0xFF6C2638.toInt()), h) }.img
+            val mesmoFundo = TelaJava(h, 0, largura = n * LARGURA).also { Cartoes.fundo(it, b, h) }.img
+            exige(pixels(outroPapel).contentEquals(pixels(mesmoFundo))) { "material ou cor vazou para a tira 35 mm" }
             exige(textos.contains("01A") && (n == 1 || textos.contains("03A"))) { "numeração faltando: $textos" }
             exige(textos.none { "Marca" in it || "Lente" in it }) { "vazou marca na tira: $textos" }
             for (k in 0 until n) {
@@ -842,7 +846,7 @@ fun main() {
             }
         }
         exige(mx <= 1) { "emenda da tira 35 mm com diferença $mx" }
-        "1 e 3 slides, 3:4 e 4:5, 4 fundos, diferença máxima $mx"
+        "1 e 3 slides, 3:4 e 4:5, sem material nos furos, diferença máxima $mx"
     }
 
     teste("tempo de um slide a partir de 24 MP") {

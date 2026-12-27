@@ -268,7 +268,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
 
     /** Materiais em cima, em quadrados, e cores embaixo, em bolinhas. Os dois combinam, e cada material já aparece na cor escolhida. */
     private fun fundos(projeto: Projeto, b: Bloco): View {
-        if (!b.mostraFundo) return recado("No estilo ${b.estilo.rotulo} a foto cobre o fundo. Ele aparece em Moldura, Polaroid, Tira 35 mm e Mínima.")
+        if (!b.mostraFundo) return recado("No estilo ${b.estilo.rotulo} a foto cobre o fundo. Ele aparece em Moldura, Polaroid e Mínima.")
         val material = b.papel.takeIf { it.textura }
         val atual = b.cor ?: b.papel.cor.takeIf { material == null }
 

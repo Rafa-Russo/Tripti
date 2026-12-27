@@ -26,9 +26,8 @@ interface Pincel {
  */
 object Cartoes {
     const val BARRA_VISOR = 150
-    /** Altura reservada acima e abaixo da foto no estilo Tira 35 mm (margem externa + faixa de perfurações). */
-    const val BORDA_TIRA = 220
-    private const val MARGEM_TIRA = 72
+    /** Altura da faixa de perfurações e marcações acima e abaixo da foto no estilo Tira 35 mm. */
+    const val BORDA_TIRA = 180
     /** Largura das informações quando ficam ao lado da foto, no estilo Mínima. */
     const val COLUNA = 286
     private const val BRANCO = 0xFFFFFFFF.toInt()
@@ -44,7 +43,7 @@ object Cartoes {
             b.desenho?.let { Doodles.desenhar(p, it, b, altura) }
             return
         }
-        val cheio = b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA
+        val cheio = b.estilo == Estilo.VISOR || b.estilo == Estilo.CHEIA || b.estilo == Estilo.TIRA
         p.retangulo(0f, 0f, w, h, if (cheio) PRETO else b.fundo)
         if (!cheio && b.papel.textura) Papeis.desenhar(p, b.papel, b.tingida, b.slides, altura)
         if (b.estilo == Estilo.POLAROID) {
@@ -134,24 +133,18 @@ object Cartoes {
         if (c.isNotEmpty()) cabe(p, c, q.x.toFloat(), y + (if (a.isEmpty()) 150f else 202f), Fonte.MAO, 70f, larg, 0xFF4A4C52.toInt())
     }
 
-    /** Base escura da tira 35 mm e suas 8 perfurações por slide (passo exato de 135 px, sem corte nas emendas). */
+    /** Base escura da tira 35 mm cobrindo o slide inteiro, com 8 perfurações brancas limpas por slide (passo exato de 135 px). */
     private fun tiraFundo(p: Pincel, b: Bloco, altura: Int) {
         val w = (b.slides * LARGURA).toFloat()
-        val y0 = MARGEM_TIRA.toFloat()
-        val hTira = (altura - 2 * MARGEM_TIRA).toFloat()
-        val filme = 0xFF161618.toInt()
-        val escuro = (Cores.tintaSobre(b.fundo) and 0xFF) > 128
-        val fio = if (escuro) 0xFF2E2E33.toInt() else 0xFF0A0A0C.toInt()
-        // faixa escura da película com fio discreto nas bordas superior e inferior
-        p.retangulo(0f, y0 - 2f, w, hTira + 4f, fio)
-        p.retangulo(0f, y0, w, hTira, filme)
+        val h = altura.toFloat()
+        p.retangulo(0f, 0f, w, h, 0xFF161618.toInt())
 
         // perfurações: 8 por slide (1080 / 8 = 135 px), afastadas 40,5 px das emendas para não partir nenhum furo
-        val furo = if (escuro) 0xFF38383E.toInt() else b.fundo
+        val furo = 0xFFF2F2F2.toInt()
         val sombra = 0xFF0B0B0D.toInt()
-        val fw = 54f; val fh = 74f; val passo = 135f
-        val yCima = y0 + 50f
-        val yBaixo = altura - MARGEM_TIRA - 50f - fh
+        val fw = 54f; val fh = 76f; val passo = 135f
+        val yCima = 70f
+        val yBaixo = altura - 70f - fh
         fun perfuracao(x: Float, y: Float) {
             // cantos suavizados com degraus simétricos de 3 e 8 px, idênticos em Android e Java2D
             p.retangulo(x + 8f, y - 1f, fw - 16f, fh + 2f, sombra)
@@ -177,8 +170,8 @@ object Cartoes {
         val marca = 0xFFB4B4B8.toInt()
         val fraca = 0xFF7E7E84.toInt()
         val tam = 22f
-        val baseCima = MARGEM_TIRA + 34f
-        val baseBaixo = altura - MARGEM_TIRA - 14f
+        val baseCima = 50f
+        val baseBaixo = altura - 28f
         val tracoY = baseBaixo - 9f
         for (s in 0 until b.slides) {
             val ox = s * LARGURA.toFloat()

@@ -133,7 +133,7 @@ data class Bloco(
     val temFoto get() = uri.isNotEmpty()
 
     /** Falso quando a foto cobre o bloco inteiro e o fundo não aparece. */
-    val mostraFundo get() = liso || estilo != Estilo.CHEIA && estilo != Estilo.VISOR
+    val mostraFundo get() = liso || estilo != Estilo.CHEIA && estilo != Estilo.VISOR && estilo != Estilo.TIRA
 
     /** Troca o material e mantém a cor. Nulo é fundo liso. */
     fun comMaterial(m: Papel?): Bloco = when {

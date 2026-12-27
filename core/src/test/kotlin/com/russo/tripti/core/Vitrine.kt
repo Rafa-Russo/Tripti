@@ -70,15 +70,14 @@ fun main(a: Array<String>) {
         val op = passeio.montar(fotosModelo, Formato.F34).let { it.copy(blocos = listOf(it.blocos[0].copy(papel = papel, cor = null, desenho = desenho))) }
         tira((0 until op.slides).map { n -> TelaJava(Formato.F34.altura, 0).also { t -> Montador.slide(op, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }, 16, "papel-$nome.jpg", Formato.F34.altura, 540)
     }
-    // estilo Tira 35 mm: 1 slide em vários fundos e 3 slides contínuos em 3:4 e 4:5
-    val tiras1 = listOf(
-        Bloco(0, "0", foto(0).largura, foto(0).altura, 1, Estilo.TIRA, Papel.BRANCO),
-        Bloco(1, "1", foto(1).largura, foto(1).altura, 1, Estilo.TIRA, Papel.KRAFT),
-        Bloco(2, "2", foto(2).largura, foto(2).altura, 1, Estilo.TIRA, Papel.PRETO),
-    ).map { b -> TelaJava(h, 0).also { Montador.slide(b, 0, h, foto(b.id.toInt()), 1, it) }.img }
-    tira(tiras1, 16, "tira-35mm-fundos.jpg", h, 540)
+    // estilo Tira 35 mm: 1 slide (3 fotos) e 3 slides contínuos em 3:4 e 4:5
+    val tiras1 = (0..2).map { i ->
+        val b = Bloco(i.toLong(), "$i", foto(i).largura, foto(i).altura, 1, Estilo.TIRA)
+        TelaJava(h, 0).also { Montador.slide(b, 0, h, foto(i), 1, it) }.img
+    }
+    tira(tiras1, 16, "tira-35mm-1slide.jpg", h, 540)
     for (f in Formato.entries) {
-        val b = Bloco(0, "0", foto(0).largura, foto(0).altura, 3, Estilo.TIRA, Papel.CREME)
+        val b = Bloco(0, "0", foto(0).largura, foto(0).altura, 3, Estilo.TIRA)
         val ss = (0 until 3).map { k -> TelaJava(f.altura, k * LARGURA).also { Montador.slide(b, k, f.altura, foto(0), 1, it) }.img }
         tira(ss, 16, "tira-35mm-3slides-${f.rotulo.replace(":", "")}.jpg", f.altura, 540)
     }
