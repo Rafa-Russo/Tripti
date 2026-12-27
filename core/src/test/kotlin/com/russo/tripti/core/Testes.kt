@@ -271,6 +271,13 @@ fun main() {
         "$vistos pixels conferidos, diferença máxima $mx"
     }
 
+    teste("o que aparece em um slide só") {
+        val p = Projeto(blocos = listOf(Bloco(1, "a", 6000, 4000, slides = 2), Bloco.liso(2, 1)), soltas = listOf(
+            Solta(11, "b", 1000, 1000, 1, 1080.0, 700.0, 400.0), Solta(12, "c", 1000, 1000, 2, 540.0, 700.0, 400.0), Solta(13, "d", 1000, 1000, 2, 0.0, 300.0, 400.0)))
+        val l = (0 until p.slides).map(p::idsDoSlide)
+        exige(l == listOf(setOf(1L, 11L), setOf(1L, 11L, 13L), setOf(2L, 12L, 13L))) { "$l" }
+        "inclui quem entra pela metade"
+    }
     teste("foto solta acompanha o bloco e nunca sai do carrossel") {
         val a = Bloco.liso(1, 2); val b = Bloco(2, "a", 1800, 1200); val c = Bloco(3, "b", 1800, 1200, 3)
         val p0 = Projeto(blocos = listOf(a, b, c))

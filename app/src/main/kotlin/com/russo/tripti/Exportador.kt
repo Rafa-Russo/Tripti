@@ -36,6 +36,8 @@ object Exportador {
         val nome = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val agora = System.currentTimeMillis()
         val salvos = arrayOfNulls<Uri>(total)
+        // sozinho, o arquivo leva o número que o slide tem no carrossel
+        fun numero(k: Int) = if (total == 1) quais[0] + 1 else k + 1
         val tela = TelaAndroid(ctx.assets, altura)
         val px = IntArray(LARGURA * altura)
         val abertas = HashMap<String, Original>()
@@ -55,7 +57,7 @@ object Exportador {
                     val folhas = arrayListOf(tela.bitmap); val lugares = ArrayList<Montador.Lugar>()
                     try {
                         Montador.slide(p, n, abrir, tela, tela::origem) { lugares += it; folhas += Bitmap.createBitmap(LARGURA, altura, Bitmap.Config.ARGB_8888); tela.trocar(folhas.last()) }
-                        gravarVideo(cr, "tripti-$nome-%02d.mp4".format(Locale.US, k + 1), agora - k * 1000L, { salvos[k] = it }) { fd ->
+                        gravarVideo(cr, "tripti-$nome-%02d.mp4".format(Locale.US, numero(k)), agora - k * 1000L, { salvos[k] = it }) { fd ->
                             filmador.gravar(lugares, folhas, altura, fd, { progresso(total - k, total, it) }, cancelado)
                         }
                     } finally { tela.trocar(folhas[0]); folhas.drop(1).forEach { it.recycle() } }
@@ -63,7 +65,7 @@ object Exportador {
                 }
                 Montador.slide(p, n, abrir, tela, tela::origem)
                 tela.bitmap.getPixels(px, 0, LARGURA, 0, 0, LARGURA, altura)
-                salvos[k] = gravar(cr, px, altura, "tripti-$nome-%02d.jpg".format(Locale.US, k + 1), agora - k * 1000L) { salvos[k] = it }
+                salvos[k] = gravar(cr, px, altura, "tripti-$nome-%02d.jpg".format(Locale.US, numero(k)), agora - k * 1000L) { salvos[k] = it }
             }
             return salvos.map { it!! }
         } catch (e: Throwable) {
