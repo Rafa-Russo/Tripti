@@ -244,6 +244,7 @@ def soltas():
     antes = len([x for x in tela() if (x.get("content-desc") or "").startswith("Abrir ")])
     menu(); captura("s7-menu"); tocar("^Usar como modelo$"); esperar("^Faltam 2 espaços"); captura("s8-modelo"); tocar("^Voltar aos projetos$"); esperar("^Projetos$"); time.sleep(1)
     assert len([x for x in tela() if (x.get("content-desc") or "").startswith("Abrir ")]) == antes, "só olhar o modelo criou um projeto"
+    limpar_exportados()  # senão o seletor mostraria primeiro os slides que acabaram de sair
     menu(); tocar("^Usar como modelo$"); tocar("^Escolher várias$"); escolher_no_seletor(2); captura("s9-preenchido")
     assert achar("^Faltam? \\d espaço") is None, "sobrou espaço"; tocar("^Voltar aos projetos$"); esperar("^Projetos$")
     print("fotos soltas: ok")
