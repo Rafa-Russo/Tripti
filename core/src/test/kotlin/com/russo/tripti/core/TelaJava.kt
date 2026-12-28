@@ -65,6 +65,13 @@ class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false, la
     }
     override fun largura(s: String, fonte: Fonte, tamanho: Float) = fonte(fonte, tamanho).getStringBounds(s, g.fontRenderContext).width.toFloat()
     override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = img.setRGB(x - desl, y, w, h, pixels, 0, w)
+    override fun colar(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) {
+        g.drawImage(BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, w, h, pixels, 0, w) }, x, y, null)
+    }
+    override fun girado(graus: Double, cx: Float, cy: Float, desenho: () -> Unit) {
+        val antes = g.transform; g.rotate(Math.toRadians(graus), cx.toDouble(), cy.toDouble())
+        try { desenho() } finally { g.transform = antes }
+    }
 
     companion object {
         private val sombra by lazy { BufferedImage(Acabamento.LADO, Acabamento.LADO, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, width, height, Acabamento.SOMBRA, 0, width) } }
