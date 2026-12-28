@@ -345,7 +345,21 @@ def modelos():
     tocar("^Prévia$"); time.sleep(1)
     for _ in range(3):
         adb("shell", "input", "swipe", "900", "1000", "150", "1000", "120"); time.sleep(1)
-    captura("m8b-previa-sem-espaco"); tocar("^Voltar a editar$")
+    captura("m8b-previa-sem-espaco")
+    tocar("^Salvar este slide como story$"); time.sleep(1)
+    if achar("^Faltam? \\d+ espaços?$") is not None:
+        tocar("(?i)^exportar assim$"); time.sleep(1)
+    if achar("^Vai perder nitidez$") is not None:
+        tocar("(?i)^exportar assim$"); time.sleep(1)
+    esperar("^Story na galeria$"); captura("m8b-story"); tocar("(?i)^fechar$")
+    adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "story"))
+    st = list((SAIDA / "story").rglob("tripti-story-*.jpg"))
+    assert len(st) == 1, f"story: {[p.name for p in st]}"
+    sb = st[0].read_bytes(); si = sb.index(b"\xff\xc0")
+    sh, sw = int.from_bytes(sb[si + 5:si + 7], "big"), int.from_bytes(sb[si + 7:si + 9], "big")
+    assert (sw, sh) == (1080, 1920), f"{st[0].name}: {sw} x {sh}"
+    limpar_exportados()
+    tocar("^Voltar a editar$")
     tocar("^Exportar$"); esperar("^Falta 1 espaço$"); captura("m8c-falta"); tocar("(?i)^exportar assim$"); time.sleep(1)
     if achar("^Vai perder nitidez$") is not None:
         tocar("(?i)^exportar assim$")

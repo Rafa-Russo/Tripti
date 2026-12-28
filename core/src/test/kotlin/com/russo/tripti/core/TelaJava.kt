@@ -26,8 +26,9 @@ class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false, la
         translate(-deslocamento, 0)
     }
     private var desl = deslocamento
+    private var deslY = 0
 
-    fun origem(x: Int) { g.translate(desl - x, 0); desl = x }
+    fun origem(x: Int, y: Int = 0) { g.translate(desl - x, deslY - y); desl = x; deslY = y }
 
     override fun retangulo(x: Float, y: Float, w: Float, h: Float, cor: Int) { g.color = Color(cor, true); g.fill(Rectangle2D.Float(x, y, w, h)) }
     override fun traco(xy: FloatArray, espessura: Float, cor: Int, fechado: Boolean) {
@@ -64,7 +65,7 @@ class TelaJava(altura: Int, deslocamento: Int, transparente: Boolean = false, la
         g.color = Color(cor, true); g.font = fonte(fonte, tamanho); g.drawString(s, x, base)
     }
     override fun largura(s: String, fonte: Fonte, tamanho: Float) = fonte(fonte, tamanho).getStringBounds(s, g.fontRenderContext).width.toFloat()
-    override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = img.setRGB(x - desl, y, w, h, pixels, 0, w)
+    override fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) = img.setRGB(x - desl, y - deslY, w, h, pixels, 0, w)
     override fun colar(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) {
         g.drawImage(BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, w, h, pixels, 0, w) }, x, y, null)
     }

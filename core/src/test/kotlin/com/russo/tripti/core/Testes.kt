@@ -1149,6 +1149,163 @@ fun main() {
         "Tira e Negativo 35 mm, 1 e 3 slides, 3:4 e 4:5, diferença máxima $mx"
     }
 
+    teste("story em 9:16 centraliza o slide com os mesmos pixels") {
+        val cor = 0xFF3262A8.toInt()
+        for (f in Formato.entries) {
+            val h = f.altura
+            val margem = Montador.margemDoStory(h)
+            exige(margem == (1920 - h) / 2 && margem * 2 + h == Montador.ALTURA_STORY) { "${f.rotulo}: margem $margem" }
+            // colagem com papel texturizado + foto solta + texto, foto girada com papel rasgado, Polaroid com linho e Cheia (sobra preta)
+            val colagem = Projeto(f, listOf(Bloco.liso(1, 3, Papel.QUADRICULADO).comCor(cor)), listOf(
+                Solta(10, "a", foto.width, foto.height, 1, 1620.0, h * 0.5, 680.0, Borda.BRANCA, sombra = true, fita = true),
+                Letreiro.por(TelaJava(10, 0), Solta(11, "", 1, 1, 1, 1620.0, h * 0.2, 1.0), Texto("Story 9:16", etiqueta = true)),
+            ))
+            val rasgada = Projeto(f, listOf(Bloco.liso(1, 1, Papel.KRAFT)), listOf(
+                Solta(12, "a", foto.width, foto.height, 1, 540.0, h * 0.52, 640.0, Borda.BRANCA, sombra = true, fita = true, giro = -8.5, rasgado = true),
+            ))
+            val polaroid = Projeto(f, listOf(Bloco(1, "a", foto.width, foto.height, 1, Estilo.POLAROID, Papel.AREIA)))
+            val cheia = Projeto(f, listOf(Bloco(1, "a", foto.width, foto.height, 1, Estilo.CHEIA, Papel.BRANCO)))
+            for ((nome, p, n) in listOf(Triple("colagem", colagem, 1), Triple("rasgada", rasgada, 0), Triple("polaroid", polaroid, 0), Triple("cheia", cheia, 0))) {
+                val slideDireto = TelaJava(h, 0).also { t -> Montador.slide(p, n, { Montador.Aberta(fonte, 1) }, t, t::origem) }.img
+                val telaSlide = TelaJava(h, 0)
+                val telaStory = TelaJava(Montador.ALTURA_STORY, 0)
+                Montador.story(p, n, { Montador.Aberta(fonte, 1) }, telaSlide, telaSlide::origem, { pixels(telaSlide.img) }, telaStory, telaStory::origem)
+                val story = telaStory.img
+                exige(story.width == LARGURA && story.height == Montador.ALTURA_STORY) { "$nome em ${f.rotulo}: ${story.width}x${story.height}" }
+                exige(p.formato == f) { "$nome alterou o formato do projeto" }
+                // pixels do slide dentro do story são bit a bit iguais aos do slide exportado, antes do JPEG
+                for (y in 0 until h) for (x in 0 until LARGURA) {
+                    exige(story.getRGB(x, y + margem) == slideDireto.getRGB(x, y)) { "$nome em ${f.rotulo}: pixel mudou em $x, $y" }
+                }
+                // sobra em cima e embaixo preenchida com o fundo do próprio slide (material e cor)
+                val (b, _) = p.noSlide(n)
+                if (!b.mostraFundo) {
+                    for (y in (0 until margem) + (margem + h until Montador.ALTURA_STORY)) for (x in 0 until LARGURA step 20)
+                        exige(story.getRGB(x, y) == 0xFF000000.toInt()) { "$nome em ${f.rotulo}: sobra não ficou preta em $x, $y" }
+                } else {
+                    val cima = (0 until margem).map { y -> story.getRGB(40, y) }.toSet()
+                    val baixo = (margem + h until Montador.ALTURA_STORY).map { y -> story.getRGB(40, y) }.toSet()
+                    exige(cima.size > 1 && baixo.size > 1) { "$nome em ${f.rotulo}: material sumiu nas sobras" }
+                    // ladrilho do material encaixa sem salto na borda superior do slide (coluna sem foto/texto)
+                    val amostra = Papeis.amostra(b.papel, b.tingida, 540)
+                    for (x in listOf(20, 120, 480)) {
+                        exige(story.getRGB(x, margem - 1) == amostra[539 * 540 + x % 540]) { "$nome em ${f.rotulo}: emenda do material no topo em x=$x" }
+                        exige(story.getRGB(x, margem + h) == amostra[(h % 540) * 540 + x % 540]) { "$nome em ${f.rotulo}: emenda do material na base em x=$x" }
+                    }
+                }
+            }
+        }
+        "1080 x 1920, 3:4 e 4:5, pixels idênticos e material alinhado"
+    }
+
+    teste("story continua desenho de fundo nas sobras sem corte") {
+        fun diferenca(a: Int, b: Int) = maxOf(abs((a shr 16 and 255) - (b shr 16 and 255)), abs((a shr 8 and 255) - (b shr 8 and 255)), abs((a and 255) - (b and 255)))
+        val soltos = setOf(Desenho.CADERNO, Desenho.SIMPLES)
+        var maxDif34 = 0
+        var maxMedia45 = 0.0
+        for (f in Formato.entries) {
+            val h = f.altura
+            val margem = Montador.margemDoStory(h)
+            for (d in Desenho.entries) {
+                val b = Bloco.liso(1, 3, Papel.BRANCO, d)
+                val p = Projeto(f, listOf(b))
+                // slide 2 (índice 1, não é o primeiro) para garantir que a origem X do bloco é respeitada
+                val slideDireto = TelaJava(h, 0).also { t -> Montador.slide(p, 1, { Montador.Aberta(fonte, 1) }, t, t::origem) }.img
+                val telaSlide = TelaJava(h, 0)
+                val telaStory = TelaJava(Montador.ALTURA_STORY, 0)
+                Montador.story(p, 1, { Montador.Aberta(fonte, 1) }, telaSlide, telaSlide::origem, { pixels(telaSlide.img) }, telaStory, telaStory::origem)
+                val story = telaStory.img
+                // o slide continua entrando por cima com os mesmos pixels
+                for (y in 0 until h) for (x in 0 until LARGURA)
+                    exige(story.getRGB(x, y + margem) == slideDireto.getRGB(x, y)) { "$d em ${f.rotulo}: slide mudou em $x, $y" }
+
+                var cima = 0; var baixo = 0
+                for (y in 0 until margem) for (x in 0 until LARGURA) if (story.getRGB(x, y) != b.fundo) cima++
+                for (y in margem + h until Montador.ALTURA_STORY) for (x in 0 until LARGURA) if (story.getRGB(x, y) != b.fundo) baixo++
+
+                if (d in soltos) {
+                    exige(cima == 0 && baixo == 0) { "$d em ${f.rotulo} não deveria repetir nas sobras ($cima, $baixo)" }
+                    continue
+                }
+                exige(cima > 500 && baixo > 500) { "$d em ${f.rotulo} não continuou nas sobras ($cima, $baixo)" }
+
+                val periodo = when (d) {
+                    Desenho.PASSEIO, Desenho.FOTOGRAFIA, Desenho.CINEMA -> Math.round(h * 0.625).toInt()
+                    Desenho.MAPA -> h
+                    Desenho.FILME -> Math.round(h * 0.984).toInt()
+                    else -> error("inesperado: $d")
+                }
+                // as duas sobras batem pixel a pixel com o slide 2 deslocado pelo período (prova origem X e Y exatas)
+                for (y in 0 until margem) {
+                    val ys = y + periodo - margem
+                    if (ys in 0 until h) for (x in 0 until LARGURA)
+                        exige(story.getRGB(x, y) == slideDireto.getRGB(x, ys)) { "$d em ${f.rotulo} (topo): sobra diferente em $x, $y" }
+                }
+                for (y in margem + h until Montador.ALTURA_STORY) {
+                    val ys = y - margem - periodo
+                    if (ys in 0 until h) for (x in 0 until LARGURA)
+                        exige(story.getRGB(x, y) == slideDireto.getRGB(x, ys)) { "$d em ${f.rotulo} (base): sobra diferente em $x, $y" }
+                }
+                // confirma que a origem X não é a do slide 1 (0)
+                val s0Slide = TelaJava(h, 0); val s0Story = TelaJava(Montador.ALTURA_STORY, 0)
+                Montador.story(p, 0, { Montador.Aberta(fonte, 1) }, s0Slide, s0Slide::origem, { pixels(s0Slide.img) }, s0Story, s0Story::origem)
+                exige((0 until margem).any { y -> (0 until LARGURA).any { x -> story.getRGB(x, y) != s0Story.img.getRGB(x, y) } }) { "$d em ${f.rotulo}: topo igual ao slide 1" }
+                exige((margem + h until Montador.ALTURA_STORY).any { y -> (0 until LARGURA).any { x -> story.getRGB(x, y) != s0Story.img.getRGB(x, y) } }) { "$d em ${f.rotulo}: base igual ao slide 1" }
+
+                // prova continuidade real nas duas beiras (sem corte/degrau entre slide e sobra)
+                when (d) {
+                    Desenho.PASSEIO, Desenho.FOTOGRAFIA, Desenho.CINEMA -> {
+                        // a beira superior (y = 0) equivale a y = periodo, e a inferior (y = h - 1) equivale a y = h - 1 - periodo
+                        for ((beira, yA, yB) in listOf(Triple("topo", 0, periodo), Triple("base", h - 1, h - 1 - periodo))) {
+                            var soma = 0L; var mx = 0
+                            for (x in 0 until LARGURA) {
+                                val k = diferenca(slideDireto.getRGB(x, yA), slideDireto.getRGB(x, yB))
+                                soma += k; mx = maxOf(mx, k)
+                            }
+                            if (f == Formato.F34) {
+                                maxDif34 = maxOf(maxDif34, mx)
+                                exige(mx == 0) { "$d em 3:4 ($beira): diferença de fase $mx" }
+                            } else {
+                                val media = soma.toDouble() / LARGURA
+                                maxMedia45 = maxOf(maxMedia45, media)
+                                exige(media < 2.0) { "$d em 4:5 ($beira): degrau médio %.2f".format(media) }
+                            }
+                        }
+                    }
+                    Desenho.MAPA -> {
+                        // compara as beiras da sobra com a própria sobra contínua (-4%..+4%) do mapa sem deslocar
+                        val ref = TelaJava(Montador.ALTURA_STORY, 0).also { t ->
+                            t.origem(0, 0); t.retangulo(0f, 0f, LARGURA.toFloat(), Montador.ALTURA_STORY.toFloat(), b.fundo)
+                            t.origem(LARGURA, -margem); Doodles.desenhar(t, d, b, h)
+                        }.img
+                        for ((beira, ySobra) in listOf("topo" to margem - 1, "base" to margem + h)) {
+                            var soma = 0L; var tocados = 0
+                            for (x in 0 until LARGURA) {
+                                val r = ref.getRGB(x, ySobra)
+                                if (diferenca(r, b.fundo) >= 20) tocados++
+                                soma += diferenca(story.getRGB(x, ySobra), r)
+                            }
+                            val media = soma.toDouble() / LARGURA
+                            exige(tocados >= 20 && media < 4.0) { "MAPA em ${f.rotulo} ($beira): degrau médio %.2f ($tocados px)".format(media) }
+                        }
+                    }
+                    Desenho.FILME -> {
+                        // o vão entre a tira da sobra e a primeira/última tira do slide acompanha o vão interno das tiras
+                        fun faixa(y0: Int, y1: Int) = (y0 until y1).count { y -> story.getRGB(LARGURA / 2, y) == b.fundo }
+                        val vaoInterno = faixa((0.30 * h).toInt() + margem, (0.38 * h).toInt() + margem)
+                        val vaoTopo = faixa(margem - 30, margem + (0.04 * h).toInt())
+                        val vaoBase = faixa(margem + (0.96 * h).toInt(), margem + h + 30)
+                        exige(abs(vaoTopo - vaoInterno) <= 3 && abs(vaoBase - vaoInterno) <= 3) {
+                            "FILME em ${f.rotulo}: vãos topo=$vaoTopo, base=$vaoBase, interno=$vaoInterno"
+                        }
+                    }
+                    else -> {}
+                }
+            }
+        }
+        "7 desenhos em 3:4 e 4:5 (slide 2), fase 3:4 dif=$maxDif34, 4:5 média=%.2f".format(maxMedia45)
+    }
+
     teste("tempo de um slide a partir de 24 MP") {
         val g = FonteMemoria(IntArray(6000 * 4000) { it * 31 or (255 shl 24) }, 6000, 4000)
         val b = Bloco(1, "f", 6000, 4000); repeat(2) { Montador.slide(b, 0, 1440, g, 1, TelaJava(1440, 0)) }
