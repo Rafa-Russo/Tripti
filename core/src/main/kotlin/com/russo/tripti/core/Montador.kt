@@ -90,10 +90,18 @@ object Montador {
         }
     }
 
+    /** Período vertical de cada desenho repetível, para continuar nas sobras do story sem corte. */
+    private fun periodoVertical(d: Desenho, altura: Int): Int? = when (d) {
+        Desenho.PASSEIO, Desenho.FOTOGRAFIA, Desenho.CINEMA -> Math.round(altura * 0.625).toInt()
+        Desenho.MAPA -> altura
+        Desenho.FILME -> Math.round(altura * 0.984).toInt()
+        Desenho.CADERNO, Desenho.SIMPLES -> null
+    }
+
     /**
      * Monta o slide [n] como story em 1080 × 1920, centralizado e sem reamostrar o slide:
      * os pixels do slide entram idênticos aos da exportação normal, e a sobra em cima e embaixo
-     * leva o fundo (material e cor) do próprio slide, alinhado ao ladrilho de 540 px.
+     * leva o fundo (material, cor e desenho repetível) do próprio slide, alinhado sem degrau.
      */
     fun story(
         p: Projeto,
@@ -107,12 +115,23 @@ object Montador {
     ) {
         val altura = p.formato.altura
         val margem = margemDoStory(altura)
-        val (b, _) = p.noSlide(n)
+        val (b, parte) = p.noSlide(n)
         // desloca em 540 - margem para o ladrilho de 540 px do material encaixar sem degrau nas bordas do slide
         val passo = 540
         origemStory(0, passo - margem)
         telaStory.retangulo(0f, 0f, LARGURA.toFloat(), (ALTURA_STORY + passo).toFloat(), if (b.mostraFundo) b.fundo else 0xFF000000.toInt())
         if (b.mostraFundo && b.papel.textura) Papeis.desenhar(telaStory, b.papel, b.tingida, 1, ALTURA_STORY + passo)
+        if (b.liso) {
+            val d = b.desenho
+            val periodo = d?.let { periodoVertical(it, altura) }
+            if (d != null && periodo != null) {
+                val ox = parte * LARGURA
+                origemStory(ox, periodo - margem)
+                Doodles.desenhar(telaStory, d, b, altura)
+                origemStory(ox, -margem - periodo)
+                Doodles.desenhar(telaStory, d, b, altura)
+            }
+        }
         slide(p, n, abrir, telaSlide, origemSlide)
         origemStory(0, 0)
         telaStory.foto(lerSlide(), 0, margem, LARGURA, altura)
