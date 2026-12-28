@@ -671,7 +671,7 @@ class MainActivity : Activity() {
             if (s != dito) { dito = s; runOnUiThread { if (!parar.get()) d.setMessage(s) } }
         }
         trabalho.execute {
-            val r = try { Result.success(Exportador.exportar(applicationContext, fotos, filmador, p, quais, parar::get, ::dizerProgresso)) }
+            val r = try { Result.success(Exportador.exportar(applicationContext, fotos, filmador, p, quais, parar::get, ::dizerProgresso, nitidez = prefs.nitidezParaTela)) }
             catch (e: Throwable) { Result.failure(e) }
             runOnUiThread {
                 ocupado = false

@@ -124,4 +124,35 @@ fun main(a: Array<String>) {
         }
         tira(ss, 16, "intensidade-$nome.jpg", h, 540)
     }
+    // comparação 1:1 (tamanho real, sem reduzir de novo) de Nitidez para tela: esquerda sem, direita com
+    run {
+        val meia = 540; val altFoto = 540; val faixa = 44; val div = 4
+        val fReal = foto(2)
+        val wReal = 680; val hReal = (wReal * fReal.altura.toDouble() / fReal.largura).toInt()
+        val hCopy = minOf(altFoto, hReal)
+        val comp = BufferedImage(meia * 2 + div, faixa + altFoto + div + hCopy, BufferedImage.TYPE_INT_RGB)
+        val g = comp.createGraphics()
+        g.color = java.awt.Color(0x1C, 0x1C, 0x1C); g.fillRect(0, 0, comp.width, comp.height)
+        g.color = java.awt.Color(0xF2, 0xF2, 0xF2)
+        g.font = java.awt.Font("SansSerif", java.awt.Font.BOLD, 20)
+        g.drawString("Sem nitidez (100%)", 18, 29)
+        g.drawString("Com nitidez para tela (100%)", meia + div + 18, 29)
+        // cima: foto 0 (alta resolução) reduzida para 1 slide 3:4; baixo: foto 2 (1800x1200) reduzida para quadro por cima de 680 px
+        val bPan = Bloco(0, "0", foto(0).largura, foto(0).altura, 1, Estilo.CHEIA)
+        val panSem = TelaJava(h, 0).also { Montador.slide(bPan, 0, h, foto(0), 1, it, nitidez = false) }.img
+        val panCom = TelaJava(h, 0).also { Montador.slide(bPan, 0, h, foto(0), 1, it, nitidez = true) }.img
+        val x0 = (LARGURA - meia) / 2; val y0 = (h - altFoto) / 2
+        g.drawImage(panSem, 0, faixa, meia, faixa + altFoto, x0, y0, x0 + meia, y0 + altFoto, null)
+        g.drawImage(panCom, meia + div, faixa, meia * 2 + div, faixa + altFoto, x0, y0, x0 + meia, y0 + altFoto, null)
+        val realSem = Redutor.reduzir(fReal, 1, Recorte(0.0, 0.0, fReal.largura.toDouble(), fReal.altura.toDouble()), wReal, hReal)
+        val realCom = Nitidez.aplicar(realSem, wReal, hReal)
+        val iSem = BufferedImage(wReal, hReal, BufferedImage.TYPE_INT_RGB).apply { setRGB(0, 0, wReal, hReal, realSem, 0, wReal) }
+        val iCom = BufferedImage(wReal, hReal, BufferedImage.TYPE_INT_RGB).apply { setRGB(0, 0, wReal, hReal, realCom, 0, wReal) }
+        val rx0 = (wReal - meia) / 2; val ry0 = maxOf(0, (hReal - altFoto) / 2)
+        val yBase = faixa + altFoto + div
+        g.drawImage(iSem, 0, yBase, meia, yBase + hCopy, rx0, ry0, rx0 + meia, ry0 + hCopy, null)
+        g.drawImage(iCom, meia + div, yBase, meia * 2 + div, yBase + hCopy, rx0, ry0, rx0 + meia, ry0 + hCopy, null)
+        g.dispose()
+        File(saida, "nitidez-comparacao.jpg").writeBytes(jpeg(pixels(comp), comp.width, comp.height, Jpeg.QUALIDADE))
+    }
 }

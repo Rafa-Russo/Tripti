@@ -28,7 +28,7 @@ object Exportador {
     const val PASTA = "Tripti"
 
     /** Exporta os slides [quais] e devolve os endereços na ordem deles. Se algo falhar, apaga o que já tinha salvo. */
-    fun exportar(ctx: Context, fotos: Fotos, filmador: Filmador, projeto: Projeto, quais: List<Int>, cancelado: () -> Boolean, progresso: (slide: Int, de: Int, parte: Float?) -> Unit): List<Uri> {
+    fun exportar(ctx: Context, fotos: Fotos, filmador: Filmador, projeto: Projeto, quais: List<Int>, cancelado: () -> Boolean, progresso: (slide: Int, de: Int, parte: Float?) -> Unit, nitidez: Boolean = false): List<Uri> {
         val cr = ctx.contentResolver
         val p = projeto.umSom()
         val altura = p.formato.altura
@@ -63,7 +63,7 @@ object Exportador {
                     } finally { tela.trocar(folhas[0]); folhas.drop(1).forEach { it.recycle() } }
                     continue
                 }
-                Montador.slide(p, n, abrir, tela, tela::origem)
+                Montador.slide(p, n, abrir, tela, tela::origem, nitidez = nitidez)
                 tela.bitmap.getPixels(px, 0, LARGURA, 0, 0, LARGURA, altura)
                 salvos[k] = gravar(cr, px, altura, "tripti-$nome-%02d.jpg".format(Locale.US, numero(k)), agora - k * 1000L) { salvos[k] = it }
             }

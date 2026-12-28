@@ -10,6 +10,11 @@ class Preferencias(ctx: Context) {
         get() = p.getBoolean("perguntar", true)
         set(v) = p.edit().putBoolean("perguntar", v).apply()
 
+    /** Nitidez leve para tela na exportação, desligada de fábrica. */
+    var nitidezParaTela: Boolean
+        get() = p.getBoolean("nitidez", false)
+        set(v) = p.edit().putBoolean("nitidez", v).apply()
+
     /** Últimos lugares escritos na Polaroid, do mais recente para o mais antigo. */
     val lugares: List<String> get() = p.getString("lugares", null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
 

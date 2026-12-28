@@ -1149,6 +1149,154 @@ fun main() {
         "Tira e Negativo 35 mm, 1 e 3 slides, 3:4 e 4:5, diferença máxima $mx"
     }
 
+    teste("nitidez para tela: desligada idêntica, foto no tamanho certo, cor preservada, limite de halo e área lisa") {
+        val panImg = ImageIO.read(recurso("ilustracao_panorama.jpg"))
+        val panFonte = FonteMemoria(panImg)
+        val h = Formato.F34.altura
+
+        // 1. Desligada de fábrica: idêntica pixel a pixel em bloco, foto por cima reta e foto por cima girada
+        val projMistura = Projeto(Formato.F34, listOf(Bloco(1, "p", panImg.width, panImg.height, 1, Estilo.MOLDURA, Papel.KRAFT)), listOf(
+            Solta(10, "f", foto.width, foto.height, 1, 320.0, 500.0, 480.0, Borda.BRANCA, sombra = true, fita = true),
+            Solta(11, "f", foto.width, foto.height, 1, 760.0, 920.0, 460.0, Borda.SEM, sombra = true, giro = -9.0, rasgado = true),
+            Letreiro.por(TelaJava(10, 0), Solta(12, "", 1, 1, 1, 540.0, 180.0, 1.0), Texto("Nitidez", etiqueta = true)),
+        ))
+        val abrirM = { u: String -> if (u == "p") Montador.Aberta(panFonte, 1) else Montador.Aberta(fonte, 1) }
+        val padrao = TelaJava(h, 0).also { t -> Montador.slide(projMistura, 0, abrirM, t, t::origem) }.img
+        val desligada = TelaJava(h, 0).also { t -> Montador.slide(projMistura, 0, abrirM, t, t::origem, nitidez = false) }.img
+        exige(pixels(padrao).contentEquals(pixels(desligada))) { "opção desligada mudou pixels" }
+
+        // 2. Foto já no tamanho certo não muda nenhum pixel, mesmo com nitidez ligada
+        val exata = Projeto(Formato.F34, listOf(Bloco(1, "e", 1080, h, 1, Estilo.CHEIA)))
+        val fotoExata = FonteMemoria(IntArray(1080 * h) { i -> val x = i % 1080; val y = i / 1080; (255 shl 24) or (((x * 7 + y * 3) and 255) shl 16) or (((x * 13) and 255) shl 8) or ((y * 11) and 255) }, 1080, h)
+        val semExata = TelaJava(h, 0).also { t -> Montador.slide(exata, 0, { Montador.Aberta(fotoExata, 1) }, t, t::origem, nitidez = false) }.img
+        val comExata = TelaJava(h, 0).also { t -> Montador.slide(exata, 0, { Montador.Aberta(fotoExata, 1) }, t, t::origem, nitidez = true) }.img
+        exige(pixels(semExata).contentEquals(pixels(comExata))) { "foto já no tamanho certo mudou com nitidez ligada" }
+
+        // 3. Cor preservada: R-G, G-B e R-B idênticos em todos os pixels e borda isoluminante sem mudança
+        val reduzida = Redutor.reduzir(fonte, 1, Recorte(0.0, 0.0, foto.width.toDouble(), foto.height.toDouble()), 600, 400)
+        val nitida = Nitidez.aplicar(reduzida, 600, 400)
+        var mudados = 0; var maxDesvioCor = 0; var maxDeltaClaro = 0; var maxDeltaEscuro = 0
+        for (i in reduzida.indices) {
+            val a = reduzida[i]; val b = nitida[i]
+            if (a != b) mudados++
+            val ra = a shr 16 and 255; val ga = a shr 8 and 255; val ba = a and 255
+            val rb = b shr 16 and 255; val gb = b shr 8 and 255; val bb = b and 255
+            maxDesvioCor = maxOf(maxDesvioCor, abs((rb - gb) - (ra - ga)), abs((gb - bb) - (ga - ba)), abs((rb - bb) - (ra - ba)))
+            val dy = rb - ra
+            if (dy > maxDeltaClaro) maxDeltaClaro = dy
+            if (-dy > maxDeltaEscuro) maxDeltaEscuro = -dy
+        }
+        exige(mudados > 10_000) { "nitidez quase não agiu na foto real: $mudados px" }
+        exige(maxDesvioCor == 0) { "cor deslocada em $maxDesvioCor de 255" }
+        // borda puramente cromática (mesma luminosidade Rec. 709): vermelho (220, 40, 40) ~ Y=78.3 e verde-azulado (33, 92, 76) ~ Y=78.3
+        val isolum = IntArray(80 * 80) { i -> if (i % 80 < 40) 0xFFDC2828.toInt() else 0xFF215C4C.toInt() }
+        exige(Nitidez.aplicar(isolum, 80, 80).contentEquals(isolum)) { "borda sem diferença de brilho foi alterada" }
+
+        // 4. Limite de halo em contorno forte (degrau 20 | 235 reduzido 3x)
+        val degrauOrig = IntArray(360 * 120) { i -> val v = if (i % 360 < 180) 20 else 235; (255 shl 24) or (v * 0x10101) }
+        val degrauRed = Redutor.reduzir(FonteMemoria(degrauOrig, 360, 120), 1, Recorte(0.0, 0.0, 360.0, 120.0), 120, 40)
+        val degrauNit = Nitidez.aplicar(degrauRed, 120, 40)
+        var haloClaro = 0; var haloEscuro = 0
+        for (i in degrauRed.indices) {
+            val d = (degrauNit[i] and 255) - (degrauRed[i] and 255)
+            if (d > haloClaro) haloClaro = d
+            if (-d > haloEscuro) haloEscuro = -d
+        }
+        exige(haloClaro in 1..10 && haloEscuro in 1..14) { "halo fora do limite: claro=+$haloClaro, escuro=-$haloEscuro" }
+
+        // 5. Área lisa sem mudança: cor uniforme, degradê suave de céu e ruído fino de ±2
+        val liso = IntArray(120 * 120) { 0xFF7AA4D6.toInt() }
+        val degrade = IntArray(120 * 120) { i -> val v = 100 + (i / 120); (255 shl 24) or (v shl 16) or ((v + 12) shl 8) or (v + 28) }
+        val rnd = Random(11)
+        val ruidoFino = IntArray(120 * 120) { val n = rnd.nextInt(-2, 3); val v = 170 + n; (255 shl 24) or (v * 0x10101) }
+        exige(Nitidez.aplicar(liso, 120, 120).contentEquals(liso)) { "área uniforme mudou" }
+        exige(Nitidez.aplicar(degrade, 120, 120).contentEquals(degrade)) { "degradê suave mudou" }
+        exige(Nitidez.aplicar(ruidoFino, 120, 120).contentEquals(ruidoFino)) { "ruído fino de céu/pele foi realçado" }
+
+        // 6. Só a foto recebe nitidez: texto, ficha, papel, desenho, borda, sombra e fita ficam idênticos
+        val comNit = TelaJava(h, 0).also { t -> Montador.slide(projMistura, 0, abrirM, t, t::origem, nitidez = true) }.img
+        val qBloco = Layout.quadro(projMistura.blocos[0], h)
+        val qS1 = Layout.quadro(projMistura, projMistura.soltas[0])
+        val qS2 = Layout.caixa(projMistura.soltas[1], Layout.quadro(projMistura, projMistura.soltas[1]))
+        for (y in 0 until h) for (x in 0 until LARGURA) {
+            val naFoto = (x in qBloco.x until qBloco.x + qBloco.w && y in qBloco.y until qBloco.y + qBloco.h) ||
+                (x in qS1.x until qS1.x + qS1.w && y in qS1.y until qS1.y + qS1.h) ||
+                (x in qS2.x until qS2.x + qS2.w && y in qS2.y until qS2.y + qS2.h)
+            if (!naFoto) exige(comNit.getRGB(x, y) == desligada.getRGB(x, y)) { "fora da foto mudou em $x, $y" }
+        }
+        // Polaroid com ficha e desenho de fundo no slide vazio também não mudam fora das fotos
+        val polaroid = Projeto(Formato.F34, listOf(Bloco(1, "p", panImg.width, panImg.height, 1, Estilo.POLAROID, Papel.AREIA, ficha = Ficha("Sony", "35mm", "35mm", "f/2", "1/250s", "ISO 100"))))
+        val pSem = TelaJava(h, 0).also { t -> Montador.slide(polaroid, 0, abrirM, t, t::origem, nitidez = false) }.img
+        val pCom = TelaJava(h, 0).also { t -> Montador.slide(polaroid, 0, abrirM, t, t::origem, nitidez = true) }.img
+        val qPol = Layout.quadro(polaroid.blocos[0], h)
+        for (y in 0 until h) for (x in 0 until LARGURA) {
+            if (x !in qPol.x until qPol.x + qPol.w || y !in qPol.y until qPol.y + qPol.h)
+                exige(pCom.getRGB(x, y) == pSem.getRGB(x, y)) { "ficha ou papel da Polaroid mudou em $x, $y" }
+        }
+
+        // 7. Vídeos ficam de fora, inclusive as fotos de um slide que tem vídeo
+        val comVideo = Projeto(Formato.F34, listOf(Bloco(1, "p", panImg.width, panImg.height, 1, Estilo.MOLDURA)), listOf(
+            Solta(20, "v", 1920, 1080, 1, 540.0, 720.0, 600.0, video = Video(10_000L)),
+        ))
+        val vSem = TelaJava(h, 0).also { t -> Montador.slide(comVideo, 0, abrirM, t, t::origem, nitidez = false) {} }.img
+        val vCom = TelaJava(h, 0).also { t -> Montador.slide(comVideo, 0, abrirM, t, t::origem, nitidez = true) {} }.img
+        exige(pixels(vSem).contentEquals(pixels(vCom))) { "foto em slide com vídeo recebeu nitidez" }
+
+        "cor 0 desvio, halo +$haloClaro/-$haloEscuro (real +$maxDeltaClaro/-$maxDeltaEscuro), áreas lisas e vídeo intactos"
+    }
+
+    teste("nitidez para tela: emenda exata entre slides") {
+        val panImg = ImageIO.read(recurso("ilustracao_panorama.jpg"))
+        val panFonte = FonteMemoria(panImg)
+        val h = Formato.F34.altura
+
+        // 1. Foto contínua de 3 slides (bloco inteiro reduzido + nitidez vs 3 slides separados)
+        val b = Bloco(1, "p", panImg.width, panImg.height, slides = 3)
+        val r = Layout.recorte(b, h)
+        val tudo = Nitidez.aplicar(Redutor.reduzir(panFonte, 1, r, 3 * LARGURA, h), 3 * LARGURA, h)
+        var mxBloco = 0
+        for (k in 0..2) {
+            val t = TelaJava(h, k * LARGURA); Montador.slide(b, k, h, panFonte, 1, t, nitidez = true)
+            val p = pixels(t.img)
+            for (y in 0 until h) for (x in 0 until LARGURA) for (d in intArrayOf(0, 8, 16))
+                mxBloco = maxOf(mxBloco, abs((p[y * LARGURA + x] shr d and 255) - (tudo[y * 3 * LARGURA + k * LARGURA + x] shr d and 255)))
+        }
+        exige(mxBloco == 0) { "emenda do bloco com nitidez teve diferença $mxBloco" }
+
+        // 2. Fotos por cima (reta e girada com papel rasgado) atravessando os cortes entre slides
+        val pSoltas = Projeto(Formato.F34, listOf(Bloco.liso(1, 3, Papel.KRAFT)), listOf(
+            Solta(10, "p", panImg.width, panImg.height, 1, 1080.0, 520.0, 760.0, Borda.BRANCA, sombra = true, fita = true),
+            Solta(11, "p", panImg.width, panImg.height, 1, 2160.0, 880.0, 720.0, Borda.SEM, sombra = true, fita = true, giro = -9.5, rasgado = true),
+        ))
+        val abrirP = { _: String -> Montador.Aberta(panFonte, 1) }
+        val inteiro = TelaJava(h, 0, largura = 3 * LARGURA).also { t ->
+            Cartoes.fundo(t, pSoltas.blocos[0], h)
+            for (s in pSoltas.soltas) {
+                val q = Layout.quadro(pSoltas, s)
+                if (s.inclinacao != 0.0) {
+                    val cx = q.x + q.w / 2f; val cy = q.y + q.h / 2f; val c = Layout.caixa(s, q)
+                    t.girado(s.inclinacao, cx, cy) { Acabamento.atras(t, s, q) }
+                    val px = Nitidez.aplicar(Redutor.girado(panFonte, 1, Layout.recorte(s, q), q, s.inclinacao, c), c.w, c.h)
+                    t.colar(px, c.x, c.y, c.w, c.h)
+                    t.girado(s.inclinacao, cx, cy) { Acabamento.naFrente(t, s, q) }
+                } else {
+                    Acabamento.atras(t, s, q)
+                    val px = Nitidez.aplicar(Redutor.reduzir(panFonte, 1, Layout.recorte(s, q), q.w, q.h), q.w, q.h)
+                    t.foto(px, q.x, q.y, q.w, q.h)
+                    Acabamento.naFrente(t, s, q)
+                }
+            }
+        }.img
+        var mxSoltas = 0
+        for (k in 0..2) {
+            val s = TelaJava(h, 0).also { t -> Montador.slide(pSoltas, k, abrirP, t, t::origem, nitidez = true) }.img
+            for (y in 0 until h) for (x in 0 until LARGURA) for (d in intArrayOf(0, 8, 16))
+                mxSoltas = maxOf(mxSoltas, abs((inteiro.getRGB(k * LARGURA + x, y) shr d and 255) - (s.getRGB(x, y) shr d and 255)))
+        }
+        exige(mxSoltas == 0) { "emenda de fotos por cima com nitidez teve diferença $mxSoltas" }
+        "bloco 3 slides (dif $mxBloco), por cima reta e girada/rasgada (dif $mxSoltas)"
+    }
+
     teste("tempo de um slide a partir de 24 MP") {
         val g = FonteMemoria(IntArray(6000 * 4000) { it * 31 or (255 shl 24) }, 6000, 4000)
         val b = Bloco(1, "f", 6000, 4000); repeat(2) { Montador.slide(b, 0, 1440, g, 1, TelaJava(1440, 0)) }

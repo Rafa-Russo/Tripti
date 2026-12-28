@@ -49,6 +49,13 @@ class Configuracoes(private val tela: Activity, private val p: Pecas, private va
             }, LayoutParams(0, -2, 1f))
             addView(p.botao("Limpar") { prefs.esquecerLugares(); montar() })
         }))
+        lista.addView(p.texto("Exportação", 14f, Pecas.FRACO).apply { setPadding(p.dp(4), p.dp(8), 0, p.dp(8)) })
+        @Suppress("UseSwitchCompatOrMaterialCode")
+        lista.addView(caixa(Switch(tela).apply {
+            text = "Nitidez para tela"; textSize = 16f; setTextColor(Pecas.BRANCO); minHeight = p.dp(48)
+            isChecked = prefs.nitidezParaTela
+            setOnCheckedChangeListener { _, v -> prefs.nitidezParaTela = v }
+        }, p.texto("Deixa as fotos reduzidas um pouco mais nítidas ao exportar, sem mudar as cores nem mexer nos vídeos.", 13f, Pecas.FRACO)))
         lista.addView(p.texto("Atualização", 14f, Pecas.FRACO).apply { setPadding(p.dp(4), p.dp(8), 0, p.dp(8)) })
         val n = at.nova
         val linha = p.linha().apply {

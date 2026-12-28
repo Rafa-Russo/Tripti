@@ -62,6 +62,7 @@ O Tripti faz essa redução com cuidado, para a rede receber o arquivo já no ta
 
 - parte sempre do original, uma única vez, e a edição guarda só instruções;
 - reduz com filtro Lanczos em luz linear, que não cria padrão falso em grade, tecido ou prédio;
+- oferece **Nitidez para tela** nas Configurações (desligada de fábrica), aplicada uma única vez só na luminosidade das fotos reduzidas;
 - grava JPEG 98 com cor completa, porque o codificador comum do Android guarda a cor com metade da resolução;
 - não mexe em nenhum pixel quando a foto já está no tamanho certo.
 
