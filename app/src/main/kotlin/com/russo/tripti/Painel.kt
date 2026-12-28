@@ -2,6 +2,7 @@ package com.russo.tripti
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
@@ -17,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Borda
 import com.russo.tripti.core.Cartela
@@ -35,7 +37,9 @@ import com.russo.tripti.core.Solta
 import com.russo.tripti.core.Texto
 import com.russo.tripti.core.Video
 import com.russo.tripti.core.vagos
+import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Um bloco em miniatura, desenhado como vai sair. Serve para a fila de fotos e para mostrar cada estilo com a própria foto. */
 @SuppressLint("ViewConstructor")
@@ -77,6 +81,8 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         fun fundoEmTodos()
         fun mudarSolta(f: (Solta) -> Solta)
         fun mudarCamada(frente: Boolean)
+        /** Inclina a foto por cima [id]; [soltou] fecha o passo do Desfazer. */
+        fun girar(id: Long, graus: Double, soltou: Boolean)
         fun escreverTexto()
         fun mudarTexto(f: (Texto) -> Texto)
         fun editarFicha()
@@ -98,7 +104,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
     private enum class Aba(val rotulo: String, val icone: Int) {
         ESPACO("Espaços", R.drawable.ic_adicionar),
         ESTILO("Estilo", R.drawable.ic_estilo), FUNDO("Fundo", R.drawable.ic_fundo), DESENHO("Desenho", R.drawable.ic_desenho), DADOS("Dados", R.drawable.ic_camera),
-        TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Acabamento", R.drawable.ic_estilo), FOTO("Foto", R.drawable.ic_foto), FORMA("Formato", R.drawable.ic_forma),
+        TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Acabamento", R.drawable.ic_estilo), FOTO("Foto", R.drawable.ic_foto), FORMA("Formato", R.drawable.ic_forma), GIRO("Girar", R.drawable.ic_girar),
         VIDEO("Vídeo", R.drawable.ic_video), QUADRO("Quadro", R.drawable.ic_enquadrar),
         LETRA("Letra", R.drawable.ic_texto), COR("Cor", R.drawable.ic_fundo),
     }
@@ -156,7 +162,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             s?.vaga == true -> listOf(Aba.ESPACO, Aba.FORMA, Aba.BORDA)
             s?.texto != null -> listOf(Aba.TEXTO, Aba.LETRA, Aba.COR)
             s?.video != null -> listOf(Aba.VIDEO, Aba.QUADRO, Aba.FORMA, Aba.BORDA)
-            s != null -> listOf(Aba.FOTO, Aba.FORMA, Aba.BORDA)
+            s != null -> listOf(Aba.FOTO, Aba.FORMA, Aba.GIRO, Aba.BORDA)
             b == null -> emptyList()
             b.vago -> listOf(Aba.ESPACO, Aba.ESTILO, Aba.FUNDO)
             b.liso -> listOfNotNull(Aba.ESPACO.takeIf { projeto.vagos().isNotEmpty() }, Aba.FUNDO, Aba.DESENHO, Aba.SLIDES)
@@ -172,7 +178,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
             atual == Aba.ESPACO -> espacos(projeto, s?.vaga == true || s == null && b!!.vago)
             atual == Aba.VIDEO -> video(s?.id ?: b!!.id, s?.uri ?: b!!.uri, (s?.video ?: b!!.video)!!)
             s?.texto != null -> when (atual) { Aba.LETRA -> letras(s.texto!!); Aba.COR -> cores(projeto, projeto.blocos.first { it.id == s.ancora }, s.texto!!.cor) { c -> acoes.mudarTexto { it.copy(cor = c!!) } }; else -> textoSolto(projeto, s, s.texto!!) }
-            s != null -> when (atual) { Aba.FOTO, Aba.QUADRO -> fotoSolta(projeto, s); Aba.FORMA -> formas(s); else -> acabamento(s) }
+            s != null -> when (atual) { Aba.FOTO, Aba.QUADRO -> fotoSolta(projeto, s); Aba.FORMA -> formas(s); Aba.GIRO -> giro(s); else -> acabamento(s) }
             else -> when (atual) {
                 Aba.ESTILO -> estilos(projeto, b!!)
                 Aba.FUNDO -> fundos(projeto, b!!)
@@ -413,6 +419,45 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         return faixa(l.apply { gravity = Gravity.CENTER_VERTICAL }, "formas")
     }
 
+    /** Régua de -15° a 15°, de meio em meio grau. Perto do meio ela prende em 0°, para a foto não ficar torta sem querer. */
+    private fun giro(s: Solta): View = p.coluna().apply {
+        gravity = Gravity.CENTER
+        fun nome(g: Double) = if (g == 0.0) "Reta" else "${"${abs(g)}".removeSuffix(".0").replace('.', ',')}° para a ${if (g > 0) "direita" else "esquerda"}"
+        val quanto = p.texto(nome(s.giro), 15f, Pecas.BRANCO).apply { fontFeatureSettings = "tnum" }
+        addView(p.linha().apply {
+            setPadding(p.dp(24), 0, p.dp(20), 0)
+            addView(quanto, LayoutParams(0, -2, 1f))
+            addView(p.botao("Endireitar", ativo = s.giro != 0.0) { acoes.girar(s.id, 0.0, true) }.apply { background = p.fundo(CAIXA, 24) }, LayoutParams(-2, p.dp(48)))
+        }, LayoutParams(-1, -2))
+        val lado = (Layout.GIRO_MAX * 2).toInt()
+        val regua = SeekBar(context).apply {
+            max = lado * 2; progress = lado + (s.giro * 2).roundToInt()
+            progressTintList = ColorStateList.valueOf(0xFF5A5A5A.toInt()); progressBackgroundTintList = progressTintList; thumbTintList = ColorStateList.valueOf(COR_FILME)
+            contentDescription = "Giro da foto: ${nome(s.giro)}"
+            setPadding(p.dp(24), 0, p.dp(24), 0)
+        }
+        regua.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            private var agora = s.giro
+            private var arrastando = false
+            override fun onProgressChanged(b: SeekBar, n: Int, daPessoa: Boolean) {
+                if (!daPessoa) return
+                val g = ((n - lado) / 2.0).let { if (abs(it) <= 1.0) 0.0 else it }
+                if (g == agora) return
+                if (g == 0.0) b.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                agora = g; quanto.text = nome(g)
+                if (arrastando) acoes.girar(s.id, g, false) else soltar()
+            }
+            override fun onStartTrackingTouch(b: SeekBar) { arrastando = true }
+            override fun onStopTrackingTouch(b: SeekBar) { arrastando = false; soltar() }
+            // depois do toque: a aba é refeita, e a régua não pode sair da tela no meio do próprio gesto
+            private fun soltar() { val g = agora; this@Painel.post { acoes.girar(s.id, g, true) } }
+        })
+        addView(FrameLayout(context).apply {
+            addView(View(context).apply { background = p.fundo(0xFF8A8A8A.toInt(), 1) }, FrameLayout.LayoutParams(p.dp(2), p.dp(18), Gravity.CENTER))
+            addView(regua, FrameLayout.LayoutParams(-1, -1))
+        }, LayoutParams(-1, p.dp(52)).apply { topMargin = p.dp(4) })
+    }
+
     /** As duas linhas da Polaroid. Tocar em uma abre a escrita, com textos prontos. */
     private fun textos(b: Bloco): View = p.coluna().apply {
         gravity = Gravity.CENTER; setPadding(p.dp(14), 0, p.dp(14), 0)
@@ -507,13 +552,15 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         }
     }
 
-    /** Borda, que é uma só, e sombra e fita, que ligam e desligam em separado. As larguras cabem em 360 dp, sem rolar. */
-    private fun acabamento(s: Solta) = p.linha().apply {
-        gravity = Gravity.CENTER
-        for (b in Borda.entries) addView(p.cor(if (b == Borda.SEM) null else b.cor, b.rotulo, b == s.borda) { acoes.mudarSolta { it.copy(borda = b) } }, LayoutParams(p.dp(64), -2))
-        addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(44)).apply { setMargins(p.dp(4), 0, p.dp(4), p.dp(18)) })
-        addView(p.azulejo(R.drawable.ic_sombra, "Sombra", marcado = s.sombra) { acoes.mudarSolta { it.copy(sombra = !it.sombra) } }, LayoutParams(p.dp(70), -2))
-        addView(p.azulejo(R.drawable.ic_fita, "Fita", marcado = s.fita) { acoes.mudarSolta { it.copy(fita = !it.fita) } }, LayoutParams(p.dp(70), -2))
+    /** Em volta da foto, uma borda ou o papel rasgado; depois, sombra e fita, que ligam e desligam em separado. */
+    private fun acabamento(s: Solta): View {
+        val l = p.linha().apply { gravity = Gravity.CENTER }
+        for (b in Borda.entries) l.addView(p.cor(if (b == Borda.SEM) null else b.cor, b.rotulo, b == s.borda && !s.comRasgo) { acoes.mudarSolta { it.copy(borda = b, rasgado = false) } }, LayoutParams(p.dp(60), -2))
+        if (s.soFoto) l.addView(p.azulejo(R.drawable.ic_rasgado, "Rasgado", marcado = s.rasgado) { acoes.mudarSolta { it.copy(rasgado = !it.rasgado) } }, LayoutParams(p.dp(62), -2))
+        l.addView(View(context).apply { setBackgroundColor(0xFF3A3A3A.toInt()) }, LayoutParams(p.dp(1), p.dp(44)).apply { setMargins(p.dp(4), 0, p.dp(4), p.dp(18)) })
+        l.addView(p.azulejo(R.drawable.ic_sombra, "Sombra", marcado = s.sombra) { acoes.mudarSolta { it.copy(sombra = !it.sombra) } }, LayoutParams(p.dp(62), -2))
+        l.addView(p.azulejo(R.drawable.ic_fita, "Fita", marcado = s.fita) { acoes.mudarSolta { it.copy(fita = !it.fita) } }, LayoutParams(p.dp(62), -2))
+        return faixa(l, "acabamentos").apply { isFillViewport = true }
     }
 
     private fun recado(s: String) = p.texto(s, 14f, Pecas.FRACO).apply { gravity = Gravity.CENTER; setPadding(p.dp(28), 0, p.dp(28), 0) }

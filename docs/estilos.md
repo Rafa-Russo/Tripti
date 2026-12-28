@@ -16,10 +16,16 @@ No código elas se chamam `Solta`. Cada uma fica por cima do carrossel, com a fo
 `Projeto.comBlocos` é o único jeito certo de trocar os blocos: ele reposiciona as soltas junto.
 Na exportação, cada slide recebe só o pedaço que cai nele, calculado com a posição exata dentro da foto inteira. Por isso a emenda também não aparece.
 
+`giro` é a inclinação em graus, em volta do centro, e `Layout.quadro` continua sendo o quadro antes de girar. Quem precisa da área ocupada na tela usa `Layout.caixa`, e quem desenha usa `inclinacao`, que é zero em vídeo e texto. Acabamento novo deve ser desenhado reto, dentro de `Pincel.girado`, que gira tudo junto.
+
 ## Sombra e fita
 
 Ficam em `Acabamento.kt` e são desenhadas em código, sem imagem pronta. As duas passam da área da foto, então `Montador` desenha também no slide vizinho quando elas chegam lá (`sobra`), sem contar isso como foto ou vídeo daquele slide.
 A inclinação da fita sai do número da foto: é sempre a mesma na prévia e no arquivo.
+
+## Papel rasgado
+
+Fica em `Rasgo.kt` e entra no lugar da borda, só em foto. É um contorno desenhado em código, com o número da foto como semente: nunca muda entre a prévia e o arquivo, e cresce junto com ela. O papel vai atrás, e a foto entra inteira por cima, sem nenhum pixel alterado. A sombra repete o contorno, com polígonos fracos que se somam, no lugar de um degradê.
 
 ## Texto por cima
 

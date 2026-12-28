@@ -436,6 +436,16 @@ class MainActivity : Activity() {
         atualizar()
     }
 
+    /** Como em [enquadrar], a régua inteira vira um só passo no Desfazer. */
+    private fun girar(id: Long, graus: Double, soltou: Boolean) {
+        val s = projeto.soltas.firstOrNull { it.id == id }
+        if (s != null) { if (antesDoGesto == null) antesDoGesto = projeto; projeto = projeto.trocar(s.copy(giro = graus)) }
+        if (!soltou) { mesa.mostrar(projeto, escolhido, solta); return }
+        antesDoGesto?.let { if (it != projeto) lembrar(it) }
+        antesDoGesto = null
+        atualizar()
+    }
+
     private fun reordenar(de: Int, para: Int) {
         if (de !in projeto.blocos.indices || para !in projeto.blocos.indices) return
         solta = null
@@ -844,6 +854,7 @@ class MainActivity : Activity() {
         override fun escreverTexto() { solta?.let { this@MainActivity.escreverTexto(it) } }
         override fun mudarTexto(f: (Texto) -> Texto) = this@MainActivity.mudarTexto(f)
         override fun mudarCamada(frente: Boolean) { solta?.let { projeto.mudarCamada(it, frente) }?.let { mudar(it) } }
+        override fun girar(id: Long, graus: Double, soltou: Boolean) = this@MainActivity.girar(id, graus, soltou)
         override fun editarFicha() = this@MainActivity.editarFicha()
         override fun editarLegenda(emCima: Boolean) = this@MainActivity.editarLegenda(emCima)
         override fun reordenar(de: Int, para: Int) = this@MainActivity.reordenar(de, para)

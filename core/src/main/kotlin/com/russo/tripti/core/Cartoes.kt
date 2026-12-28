@@ -14,6 +14,8 @@ interface Pincel {
     fun poligono(xy: FloatArray, cor: Int) {}
     /** Contorno esfumado de um retângulo: vai de [raio] para dentro a [raio] para fora dele, com a imagem de [Acabamento.SOMBRA]. O miolo fica vazio, porque a foto o cobre. */
     fun sombra(x: Float, y: Float, w: Float, h: Float, raio: Float) {}
+    /** Faz o [desenho] girado em volta de um ponto. */
+    fun girado(graus: Double, cx: Float, cy: Float, desenho: () -> Unit) { if (graus == 0.0) desenho() else error("este pincel não gira") }
     fun estampa(pixels: IntArray, w: Int, h: Int, largura: Float, altura: Float)
     fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int)
     fun largura(s: String, fonte: Fonte, tamanho: Float): Float

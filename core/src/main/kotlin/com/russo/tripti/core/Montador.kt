@@ -11,6 +11,8 @@ object Montador {
     /** Tela de um slide: o desenho já vem deslocado, e [foto] grava pixels prontos sem reamostrar. */
     interface Tela : Pincel {
         fun foto(pixels: IntArray, x: Int, y: Int, w: Int, h: Int)
+        /** Como [foto], mas o que já está na tela aparece por trás do que for transparente. */
+        fun colar(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) { error("esta tela não cola") }
     }
 
     /** [parte] é a posição do slide dentro do bloco. A [tela] deve ter origem em -[parte] * 1080. */
@@ -40,8 +42,8 @@ object Montador {
 
     /** A foto por cima, com a borda e mais [folga], aparece no slide [n]? */
     private fun cobre(p: Projeto, s: Solta, n: Int, folga: Int = 0): Boolean {
-        val q = Layout.quadro(p, s); val m = Layout.borda(s) + folga
-        return q.x - m < (n + 1) * LARGURA && q.x + q.w + m > n * LARGURA && q.y - m < p.formato.altura && q.y + q.h + m > 0
+        val q = Layout.caixa(s, Layout.quadro(p, s), Layout.borda(s) + folga)
+        return q.x < (n + 1) * LARGURA && q.x + q.w > n * LARGURA && q.y < p.formato.altura && q.y + q.h > 0
     }
 
     /** Lugar de um vídeo no slide: [destino] contado do canto do slide e [recorte] em pixels do vídeo já em pé. */
@@ -73,6 +75,7 @@ object Montador {
             val q = Layout.quadro(p, s)
             if (!cobre(p, s, n, Acabamento.sobra(s, q))) continue // a sombra e a fita podem entrar em um slide em que a foto não está
             if (s.texto != null) { Letreiro.desenhar(tela, s, q); continue }
+            if (s.inclinacao != 0.0) { girada(s, q, n, altura, abrir, tela); continue }
             Acabamento.atras(tela, s, q)
             val x0 = maxOf(q.x, n * LARGURA); val x1 = minOf(q.x + q.w, (n + 1) * LARGURA)
             val y0 = maxOf(q.y, 0); val y1 = minOf(q.y + q.h, altura)
@@ -113,5 +116,17 @@ object Montador {
         slide(p, n, abrir, telaSlide, origemSlide)
         origemStory(0, 0)
         telaStory.foto(lerSlide(), 0, margem, LARGURA, altura)
+    }
+
+    /** Foto por cima inclinada: os acabamentos giram com a tela, e a foto sai do original já reduzida e girada, em uma conta só. */
+    private fun girada(s: Solta, q: Ret, n: Int, altura: Int, abrir: (String) -> Aberta, tela: Tela) {
+        val cx = q.x + q.w / 2f; val cy = q.y + q.h / 2f; val c = Layout.caixa(s, q)
+        tela.girado(s.inclinacao, cx, cy) { Acabamento.atras(tela, s, q) }
+        val x0 = maxOf(c.x, n * LARGURA); val x1 = minOf(c.x + c.w, (n + 1) * LARGURA); val y0 = maxOf(c.y, 0); val y1 = minOf(c.y + c.h, altura)
+        if (x1 > x0 && y1 > y0) {
+            val f = abrir(s.uri); val parte = Ret(x0, y0, x1 - x0, y1 - y0)
+            tela.colar(Redutor.girado(f.fonte, f.orientacao, Layout.recorte(s, q), q, s.inclinacao, parte), x0, y0, parte.w, parte.h)
+        }
+        tela.girado(s.inclinacao, cx, cy) { Acabamento.naFrente(tela, s, q) }
     }
 }

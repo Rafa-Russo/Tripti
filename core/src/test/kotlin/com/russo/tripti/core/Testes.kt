@@ -380,6 +380,151 @@ fun main() {
         exige(tons.first() in 150..215 && tons.last() == 255 && tons.zipWithNext().all { (a, b) -> b >= a && b - a < 9 }) { "degrau na sombra: $tons" }
         "emenda igual ao desenho inteiro"
     }
+    teste("foto girada: 0° não muda nada e o giro sai do original em uma conta só") {
+        val q = Ret(130, 90, 640, 427); val r = Recorte(100.0, 60.0, 1500.0, 1000.78)
+        val z = Redutor.girado(fonte, 1, r, q, 0.0, q); val certo = Redutor.reduzir(fonte, 1, r, q.w, q.h)
+        val (_, m0) = erro(z, certo); exige(m0 <= 1) { "a conta do giro, com 0°, difere $m0 da redução de sempre" }
+        // o caminho de 0° no slide é o de sempre: a foto entra pronta, sem passar pelo giro
+        val p = Projeto(blocos = listOf(Bloco.liso(1, 1)), soltas = listOf(Solta(9, "a", foto.width, foto.height, 1, 540.0, 700.0, 640.0)))
+        val t = TelaJava(1440, 0); Montador.slide(p, 0, { Montador.Aberta(fonte, 1) }, t, t::origem); val k = Layout.quadro(p, p.soltas[0])
+        exige(t.img.getRGB(k.x, k.y, k.w, k.h, null, 0, k.w).contentEquals(Redutor.reduzir(fonte, 1, Recorte(0.0, 0.0, foto.width.toDouble(), foto.height.toDouble()), k.w, k.h))) { "0° mudou a foto" }
+
+        // conta de referência: cada ponto somado à parte, em duas dimensões, com o filtro alinhado à tela
+        fun linear(v: Int): Double { val c = v / 255.0; return if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4) }
+        fun srgb(l: Double) = Math.round(255 * (if (l <= 0.0031308) l * 12.92 else 1.055 * Math.pow(l, 1 / 2.4) - 0.055)).toInt().coerceIn(0, 255)
+        fun lz(x: Double): Double { val a = abs(x); return if (a < 1e-9) 1.0 else if (a >= 3) 0.0 else 3 * sin(PI * a) * sin(PI * a / 3) / (PI * PI * a * a) }
+        val piores = ArrayList<Double>()
+        for (g in listOf(-15.0, -4.0, 1.5, 15.0)) {
+            val a = Math.toRadians(g); val c = cos(a); val s = sin(a); val e = r.w / q.w; val area = Ret(300, 180, 160, 120)
+            val nosso = Redutor.girado(fonte, 1, r, q, g, area); val ref = IntArray(area.w * area.h) { i ->
+                val dx = area.x + i % area.w + 0.5 - q.x - q.w / 2.0; val dy = area.y + i / area.w + 0.5 - q.y - q.h / 2.0
+                val ux = r.x + r.w / 2 + (dx * c + dy * s) * e - 0.5; val uy = r.y + r.h / 2 + (dy * c - dx * s) * e - 0.5
+                val v = DoubleArray(3); var soma = 0.0; val al = (3 * e * 1.3).toInt() + 1
+                for (y in uy.toInt() - al..uy.toInt() + al) for (x in ux.toInt() - al..ux.toInt() + al) {
+                    val fx = (x - ux) / e; val fy = (y - uy) / e; val w = lz(fx * c - fy * s) * lz(fx * s + fy * c); if (w == 0.0) continue
+                    val o = foto.getRGB(x.coerceIn(0, foto.width - 1), y.coerceIn(0, foto.height - 1)); soma += w
+                    for (n in 0..2) v[n] += w * linear(o shr (16 - 8 * n) and 255)
+                }
+                (255 shl 24) or (srgb(v[0] / soma) shl 16) or (srgb(v[1] / soma) shl 8) or srgb(v[2] / soma)
+            }
+            piores += psnr(nosso, ref); exige(nosso.all { it ushr 24 == 255 }) { "miolo transparente" }
+        }
+        exige(piores.min() > 45) { "giro longe da referência: $piores" }
+        "contra a referência, pior caso %.1f dB".format(piores.min())
+    }
+
+    teste("foto girada: detalhe fino não vira padrão falso") {
+        val n = 4320
+        val z = IntArray(n * n) { i ->
+            val x = i % n - n / 2.0; val y = i / n - n / 2.0; val l = .5 + .5 * cos(PI * (x * x + y * y) / n)
+            (255 shl 24) or (Math.round(255 * (if (l <= .0031308) l * 12.92 else 1.055 * Math.pow(l, 1 / 2.4) - .055)).toInt() * 0x10101)
+        }
+        val r = Redutor.girado(FonteMemoria(z, n, n), 1, Recorte(0.0, 0.0, n.toDouble(), n.toDouble()), Ret(0, 0, 1080, 1080), 15.0, Ret(0, 0, 1080, 1080))
+        var s = 0.0; var s2 = 0.0; var c = 0
+        for (y in 0 until 1080) for (x in 0 until 1080) {
+            val f = sqrt((x - 540.0) * (x - 540) + (y - 540.0) * (y - 540)) * 4 / n
+            if (f > .22 && f < .47) { val v = (r[y * 1080 + x] and 255).toDouble(); s += v; s2 += v * v; c++ }
+        }
+        val m = s / c; val dp = sqrt(s2 / c - m * m)
+        exige(dp < 1.5 && abs(m - 188) < 2) { "ruído $dp, média $m (certo: 188)" }
+        "ruído %.2f de 255, brilho %.1f (certo: 188)".format(dp, m)
+    }
+
+    teste("foto girada: 8 rotações do EXIF, borda lisa e emenda exata") {
+        // as linhas do arquivo têm que ser pedidas em ordem e dentro dele, senão a leitura em faixas do celular recomeçaria
+        class Fiscal(val f: FonteDePixels) : FonteDePixels by f {
+            var antes = -1
+            override fun linha(y: Int, x0: Int, n: Int, destino: IntArray) { exige(y > antes && y < altura && x0 >= 0 && x0 + n <= largura) { "linha $y depois da $antes, $x0 + $n" }; antes = y; f.linha(y, x0, n, destino) }
+            override fun soltar() { antes = -1 }
+        }
+        val fw = foto.width; val fh = foto.height; val r = Recorte(100.0, 60.0, 1500.0, 1000.0); val q = Ret(700, 500, 600, 400); var pior = 99.0
+        for (g in listOf(-15.0, 7.0)) {
+            val s = Solta(1, "a", fw, fh, 1, 0.0, 0.0, 600.0, giro = g); val c = Layout.caixa(s, q); val certo = Redutor.girado(fonte, 1, r, q, g, c)
+            for (o in 1..8) {
+                val w = if (o >= 5) fh else fw; val h = if (o >= 5) fw else fh
+                val a = IntArray(w * h) { i -> val x = i % w; val y = i / w
+                    val (ux, uy) = when (o) { 2 -> fw - 1 - x to y; 3 -> fw - 1 - x to fh - 1 - y; 4 -> x to fh - 1 - y; 5 -> y to x; 6 -> fw - 1 - y to x; 7 -> fw - 1 - y to fh - 1 - x; 8 -> y to fh - 1 - x; else -> x to y }
+                    foto.getRGB(ux, uy) }
+                val nosso = Redutor.girado(Fiscal(FonteMemoria(a, w, h)), o, r, q, g, c)
+                exige(nosso.indices.all { nosso[it] ushr 24 == certo[it] ushr 24 }) { "EXIF $o: contorno" }
+                val dentro = nosso.indices.filter { nosso[it] ushr 24 == 255 }; val d = psnr(IntArray(dentro.size) { nosso[dentro[it]] }, IntArray(dentro.size) { certo[dentro[it]] })
+                exige(d > 41) { "EXIF $o com $g°: %.1f dB".format(d) }; pior = minOf(pior, d)
+                // partida em qualquer lugar, dá os mesmos pixels
+                val corte = 1000 - c.x; val esq = Redutor.girado(FonteMemoria(a, w, h), o, r, q, g, Ret(c.x, c.y, corte, c.h)); val dir = Redutor.girado(FonteMemoria(a, w, h), o, r, q, g, Ret(1000, c.y, c.w - corte, c.h))
+                for (y in 0 until c.h) for (x in 0 until c.w) exige(nosso[y * c.w + x] == if (x < corte) esq[y * corte + x] else dir[y * (c.w - corte) + x - corte]) { "EXIF $o: emenda em $x, $y" }
+            }
+            // a borda contra uma cobertura medida em 16 x 16 pontos por pixel
+            val t = Math.toRadians(g); var mx = 0.0; var soma = 0.0
+            for (y in 0 until c.h) for (x in 0 until c.w) {
+                val o = (certo[y * c.w + x] ushr 24) / 255.0; soma += o
+                var k = 0; if (o > 0 && o < 1 || (x + y) % 37 == 0) { for (i in 0..15) for (j in 0..15) { val dx = c.x + x + (i + .5) / 16 - 1000; val dy = c.y + y + (j + .5) / 16 - 700
+                    if (abs(dx * cos(t) + dy * sin(t)) <= 300 && abs(dy * cos(t) - dx * sin(t)) <= 200) k++ }; mx = maxOf(mx, abs(o - k / 256.0)) }
+            }
+            exige(mx < 0.14 && abs(soma - 240000) < 60) { "borda: erro $mx, área $soma" }
+        }
+        val liso = Redutor.girado(FonteMemoria(IntArray(900 * 600) { 0xFF3262A8.toInt() }, 900, 600), 1, Recorte(0.0, 0.0, 900.0, 600.0), Ret(100, 100, 300, 200), 9.0, Ret(60, 40, 400, 330))
+        exige(liso.all { it == 0 || it and 0xFFFFFF == 0x3262A8 }) { "cor lisa mudou" }
+        "pior rotação %.1f dB".format(pior)
+    }
+
+    teste("foto girada por cima: slides, camadas, enquadramento e modelo") {
+        val p0 = Projeto(blocos = listOf(Bloco.liso(1, 2, Papel.KRAFT)))
+        fun slides(s: Solta) = p0.copy(soltas = listOf(s)).let { p -> (0..1).map { n -> TelaJava(1440, 0).also { t -> Montador.slide(p, n, { Montador.Aberta(fonte, 1) }, t, t::origem) }.img } }
+        val lisa = Solta(12, "a", foto.width, foto.height, 1, 1080.0, 700.0, 620.0, Borda.BRANCA, sombra = true, fita = true)
+        for (g in listOf(-15.0, -3.5, 15.0)) for (x in listOf(1080.0, 1440.0, 760.0, 700.0)) for (y in listOf(700.0, 40.0)) {
+            val s = lisa.copy(x = x, y = y, giro = g); val l = slides(s); val q = Layout.quadro(p0, s)
+            val todo = TelaJava(1440, 0, largura = 2160).also { t ->
+                Cartoes.fundo(t, p0.blocos[0], 1440); val c = Layout.caixa(s, q)
+                t.girado(g, q.x + q.w / 2f, q.y + q.h / 2f) { Acabamento.atras(t, s, q) }
+                t.colar(Redutor.girado(fonte, 1, Layout.recorte(s, q), q, g, c), c.x, c.y, c.w, c.h)
+                t.girado(g, q.x + q.w / 2f, q.y + q.h / 2f) { Acabamento.naFrente(t, s, q) }
+            }.img
+            for (n in 0..1) { val (e, m) = erro(pixels(l[n]), todo.getRGB(n * 1080, 0, 1080, 1440, null, 0, 1080)); exige(m <= 2) { "$g°, x $x, y $y, slide $n: erro $e, máximo $m" } }
+        }
+        // o canto girado que passa do corte leva a foto ao vizinho
+        val q = Layout.quadro(p0, lisa); val reta = lisa.copy(x = 1080.0 - q.w / 2 - 25, sombra = false, fita = false); fun fotos(s: Solta) = Montador.fotosDoSlide(p0.copy(soltas = listOf(s)), 1)
+        exige(fotos(reta).isEmpty() && fotos(reta.copy(giro = 15.0)) == setOf("a")) { "canto no vizinho" }
+        // vídeo, texto e espaço de vídeo ficam retos, e giro estragado no arquivo não passa do limite
+        exige(lisa.copy(giro = 9.0, video = Video(5_000)).inclinacao == 0.0 && lisa.copy(giro = 9.0, texto = Texto("a")).inclinacao == 0.0 && lisa.copy(uri = "", giro = 9.0, espaco = Espaco(0, true)).inclinacao == 0.0 && lisa.copy(giro = 80.0).inclinacao == Layout.GIRO_MAX) { "quem não gira" }
+        // arrastar na tela segue o dedo, mesmo com a foto inclinada
+        val s = lisa.copy(giro = 15.0, proporcao = 1.0, zoom = 3.0); val k = Layout.quadro(p0, s); val r0 = Layout.recorte(s, k); val r1 = Layout.recorte(Layout.enquadrar(s, k, 40.0, 10.0, 1.0), k); val e = r0.w / k.w
+        val ax = (r0.x - r1.x) / e; val ay = (r0.y - r1.y) / e; val t = Math.toRadians(15.0)
+        exige(abs(ax * cos(t) - ay * sin(t) - 40) < 0.01 && abs(ax * sin(t) + ay * cos(t) - 10) < 0.01) { "o enquadramento não seguiu o dedo" }
+        exige(p0.copy(soltas = listOf(lisa.copy(giro = 6.0))).comoModelo().soltas[0].let { it.giro == 6.0 && it.vaga }) { "o modelo perdeu o giro" }
+        "emenda igual ao desenho inteiro"
+    }
+    teste("papel rasgado: foto intacta, sempre o mesmo rasgo e emenda exata") {
+        // o contorno fica todo entre a beira da foto e a margem, em qualquer tamanho e forma
+        for ((w, h) in listOf(160 to 160, 500 to 667, 1500 to 420, 90 to 900, 3240 to 2160)) for (id in listOf(1L, 7L, 123456789012L)) {
+            val c = Rasgo.contorno(id, w, h); val m = Rasgo.margem(w.toDouble(), h.toDouble())
+            for (l in listOf(c.beira, c.papel)) for (i in l.indices step 2) { val x = abs(l[i]) - w / 2f; val y = abs(l[i + 1]) - h / 2f; exige(maxOf(x, y) > 0.5f && x <= m + 0.01f && y <= m + 0.01f) { "$w x $h, foto $id: ponto em ${l[i]}, ${l[i + 1]}" } }
+        }
+        val um = Rasgo.contorno(5, 500, 667); repeat(60) { Rasgo.contorno(100L + it, 500, 667) }; val outro = Rasgo.contorno(5, 500, 667)
+        exige(um !== outro && um.beira.contentEquals(outro.beira) && um.papel.contentEquals(outro.papel)) { "o rasgo mudou ao ser refeito" }
+        exige(Rasgo.contorno(5, 500, 667) === outro) { "refez o contorno sem precisar" }
+        exige(!um.beira.contentEquals(Rasgo.contorno(6, 500, 667).beira)) { "duas fotos com o mesmo rasgo" }
+        exige((0 until 400).all { k -> abs(Rasgo.contorno(5, 1000, 1334).papel[k] / 2 - um.papel[k]) < 0.6f }) { "o rasgo mudou de desenho com o tamanho" }
+
+        val p0 = Projeto(blocos = listOf(Bloco.liso(1, 2, Papel.KRAFT)))
+        fun slides(s: Solta) = p0.copy(soltas = listOf(s)).let { p -> (0..1).map { n -> TelaJava(1440, 0).also { t -> Montador.slide(p, n, { Montador.Aberta(fonte, 1) }, t, t::origem) }.img } }
+        val nua = Solta(12, "a", foto.width, foto.height, 1, 540.0, 700.0, 620.0); val q = Layout.quadro(p0, nua)
+        fun miolo(s: Solta) = slides(s)[0].getRGB(q.x, q.y, q.w, q.h, null, 0, q.w)
+        exige(miolo(nua).contentEquals(miolo(nua.copy(rasgado = true, sombra = true)))) { "o papel mudou pixels da foto" }
+        exige(pixels(slides(nua.copy(rasgado = true, borda = Borda.PRETA))[0]).contentEquals(pixels(slides(nua.copy(rasgado = true))[0]))) { "a borda apareceu junto com o rasgo" }
+        for (g in listOf(0.0, -9.0)) for (x in listOf(1080.0, 1080.0 - q.w / 2 - 20)) {
+            val s = nua.copy(x = x, giro = g, rasgado = true, sombra = true, fita = true); val l = slides(s); val k = Layout.quadro(p0, s); val c = Layout.caixa(s, k)
+            val todo = TelaJava(1440, 0, largura = 2160).also { t ->
+                Cartoes.fundo(t, p0.blocos[0], 1440); t.girado(g, k.x + k.w / 2f, k.y + k.h / 2f) { Acabamento.atras(t, s, k) }
+                if (g == 0.0) t.foto(Redutor.reduzir(fonte, 1, Layout.recorte(s, k), k.w, k.h), k.x, k.y, k.w, k.h) else t.colar(Redutor.girado(fonte, 1, Layout.recorte(s, k), k, g, c), c.x, c.y, c.w, c.h)
+                t.girado(g, k.x + k.w / 2f, k.y + k.h / 2f) { Acabamento.naFrente(t, s, k) }
+            }.img
+            for (n in 0..1) { val (e, m) = erro(pixels(l[n]), todo.getRGB(n * 1080, 0, 1080, 1440, null, 0, 1080)); exige(m <= 2) { "$g°, x $x, slide $n: erro $e, máximo $m" } }
+        }
+        // só foto rasga; ligar e desligar devolve a borda, e o modelo mantém o rasgo
+        val v = nua.copy(rasgado = true, borda = Borda.BRANCA, video = Video(5_000)); exige(!v.comRasgo && Layout.borda(v) == Layout.borda(v.copy(rasgado = false)) && !nua.copy(rasgado = true, texto = Texto("a")).comRasgo) { "quem não rasga" }
+        exige(p0.copy(soltas = listOf(nua.copy(rasgado = true))).comoModelo().soltas[0].let { it.comRasgo && it.vaga }) { "o modelo perdeu o rasgo" }
+        "5 formas, reta e girada, com sombra e fita"
+    }
     teste("projeto próprio vira modelo vazio") {
         fun visual(p: Projeto) = p.copy(blocos = p.blocos.map { it.copy(uri = "", fotoW = 3, fotoH = 4, espaco = null, ficha = Ficha(), legenda = null, video = null) },
             soltas = p.soltas.map { it.copy(uri = if (it.texto != null) "" else "x", fotoW = 1, fotoH = 1, espaco = null, proporcao = null, video = null) })
@@ -1010,14 +1155,17 @@ fun main() {
             val h = f.altura
             val margem = Montador.margemDoStory(h)
             exige(margem == (1920 - h) / 2 && margem * 2 + h == Montador.ALTURA_STORY) { "${f.rotulo}: margem $margem" }
-            // colagem com papel texturizado + foto solta + texto, Polaroid com linho e Cheia (sobra preta)
+            // colagem com papel texturizado + foto solta + texto, foto girada com papel rasgado, Polaroid com linho e Cheia (sobra preta)
             val colagem = Projeto(f, listOf(Bloco.liso(1, 3, Papel.QUADRICULADO).comCor(cor)), listOf(
                 Solta(10, "a", foto.width, foto.height, 1, 1620.0, h * 0.5, 680.0, Borda.BRANCA, sombra = true, fita = true),
                 Letreiro.por(TelaJava(10, 0), Solta(11, "", 1, 1, 1, 1620.0, h * 0.2, 1.0), Texto("Story 9:16", etiqueta = true)),
             ))
+            val rasgada = Projeto(f, listOf(Bloco.liso(1, 1, Papel.KRAFT)), listOf(
+                Solta(12, "a", foto.width, foto.height, 1, 540.0, h * 0.52, 640.0, Borda.BRANCA, sombra = true, fita = true, giro = -8.5, rasgado = true),
+            ))
             val polaroid = Projeto(f, listOf(Bloco(1, "a", foto.width, foto.height, 1, Estilo.POLAROID, Papel.AREIA)))
             val cheia = Projeto(f, listOf(Bloco(1, "a", foto.width, foto.height, 1, Estilo.CHEIA, Papel.BRANCO)))
-            for ((nome, p, n) in listOf(Triple("colagem", colagem, 1), Triple("polaroid", polaroid, 0), Triple("cheia", cheia, 0))) {
+            for ((nome, p, n) in listOf(Triple("colagem", colagem, 1), Triple("rasgada", rasgada, 0), Triple("polaroid", polaroid, 0), Triple("cheia", cheia, 0))) {
                 val slideDireto = TelaJava(h, 0).also { t -> Montador.slide(p, n, { Montador.Aberta(fonte, 1) }, t, t::origem) }.img
                 val telaSlide = TelaJava(h, 0)
                 val telaStory = TelaJava(Montador.ALTURA_STORY, 0)
@@ -1054,7 +1202,8 @@ fun main() {
         val g = FonteMemoria(IntArray(6000 * 4000) { it * 31 or (255 shl 24) }, 6000, 4000)
         val b = Bloco(1, "f", 6000, 4000); repeat(2) { Montador.slide(b, 0, 1440, g, 1, TelaJava(1440, 0)) }
         val t0 = System.nanoTime(); val t = TelaJava(1440, 0); Montador.slide(b, 0, 1440, g, 1, t); val t1 = System.nanoTime(); jpeg(pixels(t.img), 1080, 1440); val t2 = System.nanoTime()
-        "redução ${(t1 - t0) / 1000000} ms, JPEG ${(t2 - t1) / 1000000} ms"
+        val q = Ret(40, 200, 1000, 667); val tudo = Recorte(0.0, 0.0, 6000.0, 4000.0); Redutor.girado(g, 1, tudo, q, 10.0, Ret(0, 0, 1080, 1080)); val t3 = System.nanoTime(); Redutor.girado(g, 1, tudo, q, 10.0, Ret(0, 0, 1080, 1080)); val t4 = System.nanoTime(); Redutor.reduzir(g, 1, tudo, q.w, q.h); val t5 = System.nanoTime()
+        "redução ${(t1 - t0) / 1000000} ms, JPEG ${(t2 - t1) / 1000000} ms; por cima, girada ${(t4 - t3) / 1000000} ms e reta ${(t5 - t4) / 1000000} ms"
     }
 
     if (falhas > 0) { println("$falhas teste(s) reprovado(s)"); exitProcess(1) }

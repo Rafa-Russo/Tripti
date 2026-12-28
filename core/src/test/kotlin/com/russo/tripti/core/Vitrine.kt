@@ -38,6 +38,16 @@ fun main(a: Array<String>) {
     fun solta(i: Int, x: Double, y: Double, w: Double) = p.posicionar(Solta(10L + i, "$i", foto(i).largura, foto(i).altura, 1, 0.0, 0.0, w, Borda.BRANCA), x, y)
     p = p.copy(soltas = listOf(solta(1, 1080.0, 460.0, 980.0), solta(2, 2160.0, 860.0, 700.0), solta(2, 330.0, 960.0, 420.0), solta(0, 2830.0, 330.0, 620.0)))
     tira((0..2).map { n -> TelaJava(h, 0).also { t -> Montador.slide(p, n, { Montador.Aberta(foto(it.toInt()), 1) }, t, t::origem) }.img }, 14, "soltas.jpg")
+    // as mesmas fotos inclinadas, com sombra e fita, em papel claro e escuro
+    val tortas = p.soltas.mapIndexed { i, s -> s.copy(giro = listOf(-6.0, 4.5, -11.0, 15.0)[i], sombra = true, fita = i % 2 == 0, borda = if (i == 1) Borda.SEM else Borda.BRANCA) }
+    for (papel in listOf(Papel.KRAFT, Papel.PRETO)) { val t = p.copy(blocos = listOf(Bloco.liso(1, 3, papel)), soltas = tortas)
+        val l = (0..2).map { n -> TelaJava(h, 0).also { t0 -> Montador.slide(t, n, { Montador.Aberta(foto(it.toInt()), 1) }, t0, t0::origem) }.img }
+        tira(l, 0, "giro-${papel.name.lowercase()}.jpg"); File(saida, "giro-${papel.name.lowercase()}-slide.jpg").writeBytes(jpeg(pixels(l[0]), LARGURA, h)) }
+    // papel rasgado, com e sem sombra, em papel claro e escuro
+    val rasgadas = tortas.mapIndexed { i, s -> s.copy(rasgado = true, sombra = i != 1, fita = i == 2, giro = if (i == 0) 0.0 else s.giro / 2) }
+    for (papel in listOf(Papel.KRAFT, Papel.PRETO, Papel.BRANCO)) { val t = p.copy(blocos = listOf(Bloco.liso(1, 3, papel)), soltas = rasgadas)
+        val l = (0..2).map { n -> TelaJava(h, 0).also { t0 -> Montador.slide(t, n, { Montador.Aberta(foto(it.toInt()), 1) }, t0, t0::origem) }.img }
+        tira(l, 0, "rasgado-${papel.name.lowercase()}.jpg"); File(saida, "rasgado-${papel.name.lowercase()}-slide.jpg").writeBytes(jpeg(pixels(l[0]), LARGURA, h)) }
     // modelo Passeio nos dois formatos e em fundo claro e escuro
     val passeio = Modelos.todos.first { it.id == "passeio" }
     val cores = fotos.map { f -> Cores.daFoto(Redutor.reduzir(f, 1, Recorte(0.0, 0.0, f.largura.toDouble(), f.altura.toDouble()), 64, 64)) }
