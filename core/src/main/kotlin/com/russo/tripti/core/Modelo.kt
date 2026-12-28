@@ -194,9 +194,13 @@ data class Solta(
     val sombra: Boolean = false, val fita: Boolean = false,
     /** Graus que a foto gira em volta do centro, positivo para a direita. Quem desenha usa [inclinacao]. */
     val giro: Double = 0.0,
+    /** Papel rasgado em volta, no lugar da borda. Quem desenha usa [comRasgo]. Ver [Rasgo]. */
+    val rasgado: Boolean = false,
 ) {
-    /** Giro que vale agora: vídeo, texto e espaço de vídeo ficam sempre retos. */
-    val inclinacao get() = if (emUmSlide || vaga && espaco?.video == true) 0.0 else giro.coerceIn(-Layout.GIRO_MAX, Layout.GIRO_MAX)
+    /** Girar e rasgar valem só para foto: vídeo, texto e espaço de vídeo ficam retos e com a borda de sempre. */
+    val soFoto get() = !(emUmSlide || vaga && espaco?.video == true)
+    val inclinacao get() = if (soFoto) giro.coerceIn(-Layout.GIRO_MAX, Layout.GIRO_MAX) else 0.0
+    val comRasgo get() = rasgado && soFoto
     val vaga get() = uri.isEmpty() && texto == null
     val temFoto get() = uri.isNotEmpty()
 
@@ -411,7 +415,8 @@ object Layout {
         return dx * c + dy * k to dy * c - dx * k
     }
 
-    fun borda(s: Solta): Int = if (s.borda == Borda.SEM) 0 else (minOf(s.largura, s.largura / s.formaDoQuadro) * 0.035).toInt().coerceIn(8, 48)
+    /** Quanto a borda, ou o papel rasgado, passa da foto. */
+    fun borda(s: Solta): Int = if (s.comRasgo) Rasgo.margem(s.largura, s.largura / s.formaDoQuadro) else if (s.borda == Borda.SEM) 0 else (minOf(s.largura, s.largura / s.formaDoQuadro) * 0.035).toInt().coerceIn(8, 48)
 
     fun redimensionar(s: Solta, fator: Double) = if (s.texto != null) Letreiro.redimensionar(s, fator) else s.copy(largura = (s.largura * fator).coerceIn(SOLTA_MIN, SOLTA_MAX))
 
