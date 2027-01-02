@@ -328,6 +328,23 @@ def stories():
     tocar("^Desfazer$"); esperar("^Formato do projeto, 9:16$"); tocar("^Voltar aos projetos$"); print("stories: ok")
 
 
+def grade():
+    """Grade em um story: preenche um espaço e depois vários, muda a divisão e o espaço, enquadra, exporta e reabre."""
+    limpar_exportados()
+    tocar("^Novo$"); tocar(r"^Story\. "); esperar("^Slide vazio 1, 1 slide$"); tocar("^Adicionar$"); time.sleep(1); captura("g0-menu"); tocar(r"^Grade\. "); esperar("^Grade de 4$"); time.sleep(1); captura("g1-quatro")
+    assert achar("^Slide vazio 2") is None, "a grade não usou o slide que estava vazio"
+    tocar("^Aba Espaços$"); esperar("^Faltam 4 espaços"); adb("shell", "input", "tap", "400", "500"); escolher_um(0); esperar("^Trocar foto$"); time.sleep(2); captura("g2-uma")
+    antes = mesa(); arrastar(400, 450, 480, 560, 700); time.sleep(1); captura("g3-enquadrou"); assert mesa() != antes, "arrastar não mexeu na foto da grade"
+    tocar("^Slide vazio 1"); tocar("^Aba Espaços$"); tocar("^Escolher várias$"); escolher_no_seletor(2); time.sleep(2); esperar("^Falta 1 espaço")
+    tocar("^Aba Grade$"); tocar("^Grade de 3 em pilha$"); time.sleep(1); captura("g4-tres"); assert achar("^Aba Espaços$") is None, "as três fotos deveriam encher a divisão em três"
+    antes = mesa(); tocar("^Espaço Largo$"); time.sleep(1); captura("g5-largo"); assert mesa() != antes, "o espaço não mudou"
+    assert exportar_slides(1, "grade") == ["01.jpg"]; p = next((SAIDA / "grade").rglob("*.jpg")); assert tamanho(p) == (1080, 1920), f"grade: {tamanho(p)}"
+    tocar("^Formato do projeto, 9:16$"); tocar("^Post 3:4"); time.sleep(1); captura("g6-post"); tocar("^Aba Grade$"); tocar("^Grade de 9$"); time.sleep(1); captura("g7-nove")
+    tocar("^Voltar aos projetos$"); tocar("^Abrir Post de"); time.sleep(2); tocar("^Aba Grade$"); assert esperar("^Grade de 9$").get("selected") == "true", "a grade não voltou com o projeto"
+    # com um slide ocupado, a próxima grade abre outro
+    tocar("^Adicionar$"); tocar(r"^Grade\. "); esperar("^Slide vazio 2, 1 slide$"); captura("g8-outra"); tocar("^Voltar aos projetos$"); print("grade: ok")
+
+
 def modelos():
     """Monta um carrossel a partir de um modelo, muda a cor, enquadra, muda o formato, troca uma foto e exporta."""
     adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True)
@@ -820,7 +837,7 @@ def main():
         h, w = int.from_bytes(b[i + 5:i + 7], "big"), int.from_bytes(b[i + 7:i + 9], "big")
         assert (w, h) == (1080, 1440), f"{p.name}: {w} x {h}"
     falhas = []
-    for etapa in (modelos, soltas, textos, stories):
+    for etapa in (modelos, soltas, textos, stories, grade):
         # cada etapa começa da lista de projetos, e uma falha não impede a outra de rodar
         adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity"); esperar("^Projetos$")
         try:

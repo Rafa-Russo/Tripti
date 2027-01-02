@@ -182,7 +182,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             c.save(); c.rotate(s.inclinacao.toFloat(), r.centerX(), r.centerY())
             c.drawRoundRect(r.left - m, r.top - m, r.right + m, r.bottom + m, 5 * dp, 5 * dp, borda)
             c.restore()
-            if (!mexeu && !dentroDoQuadro) desenharLixo(c, s)
+            if (!mexeu && !dentroDoQuadro && !(s.fixa && s.vaga)) desenharLixo(c, s)
             if (mexeu) desenharGuias(c, r, y, h)
         } else projeto.blocos.getOrNull(escolhido)?.let { b ->
             val x = inicio(escolhido) - rolagem
@@ -234,7 +234,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
 
     private fun noLixo(x: Float, y: Float): Boolean {
         if (dentroDoQuadro) return false
-        val (lx, ly) = lugarDoLixo(projeto.soltas.firstOrNull { it.id == solta } ?: return false) ?: return false
+        val s = projeto.soltas.firstOrNull { it.id == solta }?.takeIf { !(it.fixa && it.vaga) } ?: return false
+        val (lx, ly) = lugarDoLixo(s) ?: return false
         return hypot(x - lx, y - ly) <= 26 * dp
     }
 
@@ -272,7 +273,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     }
 
     private fun moverSolta(s: Solta, dx: Float, dy: Float, fator: Float) {
-        if (dentroDoQuadro) {
+        if (s.fixa && s.vaga) return
+        if (dentroDoQuadro || s.fixa) {
             mexeu = true
             projeto = projeto.trocar(Layout.enquadrar(s, Layout.quadro(projeto, s), (dx / escala).toDouble(), (dy / escala).toDouble(), fator.toDouble()))
             aoMudar(projeto, false); invalidate()
@@ -313,7 +315,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             inercia.forceFinished(true)
             val s = soltaEm(e.x, e.y)
             // a escolhida obedece ao dedo mesmo quando está atrás de outra
-            enquadrando = if (noLixo(e.x, e.y)) false else if (solta != null) projeto.soltas.any { it.id == solta && contem(it, e.x, e.y) } else s == null && escolhido >= 0 && em(e.x, e.y) == escolhido
+            enquadrando = if (noLixo(e.x, e.y)) false else if (solta != null) projeto.soltas.any { it.id == solta && !(it.fixa && it.vaga) && contem(it, e.x, e.y) } else s == null && escolhido >= 0 && em(e.x, e.y) == escolhido
             return true
         }
 

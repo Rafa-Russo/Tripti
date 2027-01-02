@@ -207,6 +207,9 @@ data class Solta(
     val inclinacao get() = if (soFoto) giro.coerceIn(-Layout.GIRO_MAX, Layout.GIRO_MAX) else 0.0
     val comRasgo get() = rasgado && soFoto
     val vaga get() = uri.isEmpty() && texto == null
+
+    /** Parte de uma [Divisao]: o quadro não se move, e os gestos mexem na foto dentro dele. */
+    val fixa get() = espaco?.celula != null
     val temFoto get() = uri.isNotEmpty()
 
     /** Vídeo e texto ficam sempre inteiros em um slide: um é um arquivo por slide, e o outro seria cortado ao passar. */
@@ -240,7 +243,8 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     fun comBlocos(novos: List<Bloco>): Projeto {
         val p = copy(blocos = novos)
         if (novos.isEmpty()) return p.copy(soltas = emptyList())
-        return p.copy(soltas = soltas.map { s -> p.posicionar(s, if (novos.any { it.id == s.ancora }) p.centro(s) else centro(s), s.y) })
+        // a grade é do slide: se ele sai, ela sai junto
+        return p.copy(soltas = soltas.filter { s -> !s.fixa || novos.any { it.id == s.ancora } }.map { s -> p.posicionar(s, if (novos.any { it.id == s.ancora }) p.centro(s) else centro(s), s.y) })
     }
 
     /** Põe em todos os slides o material e a cor do bloco [i]. O desenho de cada um continua como está. */
@@ -249,7 +253,7 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     /** Há outro slide à vista com material ou cor diferente do bloco [i]. */
     fun fundoDiferente(i: Int): Boolean { val m = blocos[i]; return blocos.any { it.mostraFundo && (it.papel != m.papel || it.tingida != m.tingida) } }
 
-    fun comFormato(f: Formato): Projeto = copy(formato = f, soltas = soltas.map { it.copy(y = it.y * f.altura / formato.altura) })
+    fun comFormato(f: Formato): Projeto = copy(formato = f, soltas = soltas.map { if (it.fixa) it.naCelula(f.altura) else it.copy(y = it.y * f.altura / formato.altura) })
 
     /** Fotos do carrossel, na ordem em que aparecem, sem repetir e sem os vídeos. */
     fun fotos(): List<String> = (blocos.filter { it.temFoto && it.video == null }.map { it.uri } + soltas.filter { it.temFoto && it.video == null }.map { it.uri }).distinct()

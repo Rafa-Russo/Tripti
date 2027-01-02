@@ -28,6 +28,7 @@ import com.russo.tripti.core.Cores
 import com.russo.tripti.core.Ficha
 import com.russo.tripti.core.Filme
 import com.russo.tripti.core.Formato
+import com.russo.tripti.core.Divisao
 import com.russo.tripti.core.FotoDoModelo
 import com.russo.tripti.core.LARGURA
 import com.russo.tripti.core.Layout
@@ -39,6 +40,7 @@ import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
 import com.russo.tripti.core.Texto
+import com.russo.tripti.core.Vao
 import com.russo.tripti.core.Video
 import com.russo.tripti.core.VideoNoSlide
 import com.russo.tripti.core.comoModelo
@@ -49,6 +51,8 @@ import com.russo.tripti.core.preencher
 import com.russo.tripti.core.semVagos
 import com.russo.tripti.core.slidesDoPost
 import com.russo.tripti.core.temFoto
+import com.russo.tripti.core.celulasDe
+import com.russo.tripti.core.comGrade
 import com.russo.tripti.core.vagos
 import java.util.Locale
 import java.util.concurrent.CancellationException
@@ -284,6 +288,29 @@ class MainActivity : Activity() {
         mudar(projeto.comBlocos(projeto.blocos.toMutableList().also { it.add(i, Bloco.liso(proximoId++, n, papel)) }), i)
     }
 
+    /** Divide em partes iguais o slide escolhido, se ele ainda estiver vazio, ou um slide novo logo depois. */
+    private fun porGrade() {
+        val g = Divisao.QUATRO
+        if (projeto.soltas.size + g.partes > MAX_SOLTAS) { avisar("São no máximo $MAX_SOLTAS fotos ou vídeos por cima em cada carrossel."); return }
+        val n = solta?.let { slideEscolhido()?.let { s -> projeto.blocos.indexOf(projeto.noSlide(s).first) } } ?: escolhido
+        val b = projeto.blocos.getOrNull(n)
+        val serve = b != null && b.liso && b.slides == 1 && projeto.idsDoSlide(projeto.inicio(n)).size == 1
+        if (!serve && projeto.slides >= MAX_SLIDES) { avisar("O carrossel já tem $MAX_SLIDES slides, o máximo do Instagram."); return }
+        val i = if (serve) n else n + 1
+        val base = if (serve) projeto else projeto.comBlocos(projeto.blocos.toMutableList().also { it.add(i, Bloco.liso(proximoId++, 1, projeto.blocos.lastOrNull { b -> b.liso }?.papel ?: Papel.BRANCO)) })
+        solta = null
+        painel.irParaGrade()
+        mudarGrade(base.blocos[i].id, g, Vao.JUNTAS, base, i)
+    }
+
+    private fun mudarGrade(bloco: Long, g: Divisao, vao: Vao, base: Projeto = projeto, i: Int = escolhido) {
+        if (base.soltas.size - base.celulasDe(bloco).size + g.partes > MAX_SOLTAS) { avisar("São no máximo $MAX_SOLTAS fotos ou vídeos por cima em cada carrossel."); return }
+        val p = base.comGrade(bloco, g, vao, proximoId) ?: return
+        proximoId += g.partes
+        if (p.soltas.none { it.id == solta }) solta = null
+        mudar(p, i)
+    }
+
     private fun paraModelo(b: Bloco, cores: Map<String, List<Int>>) = FotoDoModelo(b.uri, b.fotoW, b.fotoH, b.ficha, cores[b.uri].orEmpty(), b.video)
 
     /** Põe [b] no espaço em que a pessoa tocou. Se ele não existir mais, por um Desfazer no meio, vale o primeiro vazio. */
@@ -413,7 +440,7 @@ class MainActivity : Activity() {
     private fun escolher(i: Int) { escolhido = i; solta = null; atualizar() }
 
     /** Chega perto para mexer com o dedo. Em um espaço vazio não, para o modelo continuar inteiro na tela enquanto é preenchido. */
-    private fun escolherSolta(id: Long) { solta = id; atualizar(); soltaAtual()?.let { if (!it.vaga) mesa.irPara(projeto.centro(it)) } }
+    private fun escolherSolta(id: Long) { solta = id; atualizar(); soltaAtual()?.let { if (!it.vaga && !it.fixa) mesa.irPara(projeto.centro(it)) } }
 
     private fun soltaAtual() = projeto.soltas.firstOrNull { it.id == solta }
 
@@ -432,7 +459,7 @@ class MainActivity : Activity() {
         antesDoGesto = null
         projeto = p.umSomSemTirarDe(solta)
         if (projeto !== p) avisar("Este slide já tem um vídeo com som, então este ficou mudo.")
-        if (!mesa.dentroDoQuadro) aprendeu(if (soltaAtual()?.texto != null) DICA_TEXTO else if (solta != null) DICA_SOLTA else DICA_FOTO)
+        if (!mesa.dentroDoQuadro) aprendeu(if (soltaAtual()?.fixa == true) DICA_GRADE else if (soltaAtual()?.texto != null) DICA_TEXTO else if (solta != null) DICA_SOLTA else DICA_FOTO)
         lembrar(antes)
         atualizar()
     }
@@ -456,7 +483,7 @@ class MainActivity : Activity() {
     private fun apagarBloco(i: Int) {
         val b = projeto.blocos.getOrNull(i) ?: return
         if (b.temFoto && b.espaco != null) { tirar(b.id, b.video != null); return }
-        confirmar(if (b.liso || b.vago) "Apagar este slide?" else if (b.video != null) "Apagar este vídeo?" else "Apagar esta foto?", if (b.liso || b.vago) "As fotos por cima dele ficam no slide ao lado." else "O arquivo continua na galeria.") {
+        confirmar(if (b.liso || b.vago) "Apagar este slide?" else if (b.video != null) "Apagar este vídeo?" else "Apagar esta foto?", if (b.liso || b.vago) (if (projeto.celulasDe(b.id).isNotEmpty()) "As fotos da grade saem junto. Os arquivos continuam na galeria." else "As fotos por cima dele ficam no slide ao lado.") else "O arquivo continua na galeria.") {
             val j = projeto.blocos.indexOfFirst { it.id == b.id }
             if (j < 0) return@confirmar
             val l = projeto.blocos.toMutableList().also { it.removeAt(j) }
@@ -852,7 +879,7 @@ class MainActivity : Activity() {
     private val acoesDoPainel = object : Painel.Acoes {
         override fun escolher(i: Int) { this@MainActivity.escolher(i); mesa.verInteiro() }
         override fun adicionar() = Folha.abrir(this@MainActivity, p, "O que você quer adicionar?", listOf(
-            Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.FOTO_POR_CIMA to { escolherFotos(Destino.SOLTAS) }, Novidade.TEXTO to { this@MainActivity.escreverTexto() }, Novidade.SLIDE_VAZIO to { porLiso(1) },
+            Novidade.SLIDE_COM_FOTO to { escolherFotos() }, Novidade.GRADE to ::porGrade, Novidade.FOTO_POR_CIMA to { escolherFotos(Destino.SOLTAS) }, Novidade.TEXTO to { this@MainActivity.escreverTexto() }, Novidade.SLIDE_VAZIO to { porLiso(1) },
         ))
         override fun mudarBloco(f: (Bloco) -> Bloco) = this@MainActivity.mudarBloco(f = f)
         override fun fundoEmTodos() { mudar(projeto.fundoEmTodos(escolhido)); avisar("Todos os slides estão com este fundo. Se não gostar, toque em Desfazer.") }
@@ -869,6 +896,7 @@ class MainActivity : Activity() {
         override fun preencher() { alvo = solta ?: atual()?.id ?: return; escolherFotos(Destino.ESPACO) }
         override fun preencherVarios() = escolherFotos(Destino.ESPACOS)
         override fun tirarEspaco() { solta?.let { apagarSolta(it) } ?: apagarBloco(escolhido) }
+        override fun mudarGrade(bloco: Long, g: Divisao, vao: Vao) = this@MainActivity.mudarGrade(bloco, g, vao)
         override fun mudarVideo(f: (Video) -> Video) {
             val e = videoEscolhido() ?: return
             val n = f(e.video)
@@ -906,6 +934,11 @@ class MainActivity : Activity() {
             return
         }
         if (f != null) {
+            if (f.fixa) {
+                if (Layout.faltaPixel(f)) dizer("Faltam pixels: $coisa %.1f vezes. ".format(LOCAL, Layout.ampliacao(f)) + if (f.zoom > 1.0) "Diminua o zoom." else "Uma divisão com mais partes ajuda.", true)
+                else dica(DICA_GRADE, "Arraste e use dois dedos para enquadrar.")
+                return
+            }
             if (mesa.dentroDoQuadro && !Layout.faltaPixel(f)) { dizer("Arraste e use dois dedos para mexer ${if (v != null) "no vídeo" else "na foto"} dentro do quadro.", false); return }
             if (Layout.faltaPixel(f)) dizer("Faltam pixels: $coisa %.1f vezes. Diminua com dois dedos.".format(LOCAL, Layout.ampliacao(f)), true)
             else if (f.video == null && emenda.any { n -> Layout.quadro(projeto, f).let { q -> q.x < n * LARGURA && q.x + q.w > n * LARGURA } }) dizer(PULO, false)
@@ -945,6 +978,7 @@ class MainActivity : Activity() {
         const val PULO = "Esta foto entra em um slide com vídeo. No Instagram, ela dá um pulo até o vídeo carregar."
         const val DICA_FOTO = "enquadrar"
         const val DICA_SOLTA = "mover"
+        const val DICA_GRADE = "grade"
         const val DICA_TEXTO = "texto"
         const val PRETO = 0xFF000000.toInt()
         const val MAX_SOLTAS = 30

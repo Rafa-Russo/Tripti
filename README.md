@@ -13,6 +13,7 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
 - **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro. Dá para mudar o formato do quadro, enquadrar por dentro, trocar a foto, escolher qual fica na frente, girar de leve (até 15°) e dar acabamento com borda, papel rasgado, sombra leve e fita adesiva.
 - **Texto e etiquetas:** título, data ou lugar por cima de qualquer slide, com quatro letras, cor à escolha e uma etiqueta atrás se quiser. O texto fica sempre inteiro em um slide.
+- **Grade:** divide um slide em 2, 3, 4, 6 ou 9 partes, para preencher uma a uma ou todas de uma vez, com foto ou vídeo. Dá para mudar a divisão e o espaço entre elas depois, sem perder as fotos.
 - **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
 - **Vídeo na colagem:** em um slide inteiro ou como um quadro por cima, com corte de início e fim, som ligado ou mudo e os mesmos estilos das fotos. Cabem até quatro vídeos no mesmo slide, tocando juntos. O slide com vídeo sai em MP4 e os outros continuam em JPEG.
 - **Sete estilos:** Cheia, Moldura, Visor, Polaroid, Tira 35 mm, Negativo 35 mm e Mínima. Visor, Polaroid e Mínima levam a ficha da câmera.

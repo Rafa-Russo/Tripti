@@ -1,7 +1,7 @@
 package com.russo.tripti.core
 
-/** Lugar de um modelo pronto. Espaços com o mesmo [n] mostram a mesma foto. [video] diz que ele foi pensado para vídeo. */
-data class Espaco(val n: Int, val video: Boolean = false)
+/** Lugar de um modelo pronto. Espaços com o mesmo [n] mostram a mesma foto. [video] diz que ele foi pensado para vídeo. Com [celula], ele é parte de uma [Divisao] e não sai do lugar. */
+data class Espaco(val n: Int, val video: Boolean = false, val celula: Celula? = null)
 
 /** Um espaço que ainda espera a foto. O [id] é do bloco ou da foto solta. Vídeo só cabe se ele estiver inteiro [emUmSlide]. */
 class Vago(val id: Long, val espaco: Espaco, val emUmSlide: Boolean)
@@ -35,12 +35,12 @@ fun Projeto.por(id: Long, f: FotoDoModelo): Projeto {
 
 /**
  * Distribui [l] nos espaços vazios, na ordem em que foram escolhidos: vídeos nos de vídeo e fotos nos de foto. O que sobra
- * vai para os outros em que couber. Nada se repete. Devolve também o que ficou sem lugar.
+ * vai para os outros em que couber. Em uma grade, todo espaço serve para os dois. Nada se repete. Devolve também o que ficou sem lugar.
  */
 fun Projeto.preencher(l: List<FotoDoModelo>): Pair<Projeto, List<FotoDoModelo>> {
     var p = this; var faltam = l
     for (noDele in listOf(true, false)) faltam = faltam.filter { f ->
-        val v = p.vagos().firstOrNull { (it.espaco.video == (f.video != null)) == noDele && (f.video == null || it.emUmSlide) }
+        val v = p.vagos().firstOrNull { (it.espaco.celula != null || it.espaco.video == (f.video != null)) == noDele && (f.video == null || it.emUmSlide) }
         if (v != null) p = p.por(v.id, f)
         v == null
     }
@@ -64,7 +64,7 @@ fun Projeto.comoModelo(): Projeto {
         soltas.filter { it.temFoto || it.vaga }.map { Triple(chave(it.uri, it.espaco), slideDo(it), it.y) }
     val ordem = lugares.sortedWith(compareBy({ it.second }, { it.third })).map { it.first }.distinct()
     val vezes = lugares.groupingBy { it.first }.eachCount()
-    fun espaco(uri: String, e: Espaco?, v: Video?) = Espaco(ordem.indexOf(chave(uri, e)), v != null || uri.isEmpty() && e?.video == true)
+    fun espaco(uri: String, e: Espaco?, v: Video?) = Espaco(ordem.indexOf(chave(uri, e)), v != null || uri.isEmpty() && e?.video == true, e?.celula)
     return copy(
         blocos = blocos.map { b ->
             if (!b.temFoto && !b.vago) b

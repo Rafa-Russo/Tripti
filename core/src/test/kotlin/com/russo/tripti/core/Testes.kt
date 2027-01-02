@@ -1343,6 +1343,46 @@ fun main() {
         "3:4 e 4:5"
     }
 
+    teste("grade divide o slide por igual, sem fresta, e guarda as fotos") {
+        fun f(n: Int, v: Video? = null) = FotoDoModelo("f$n", 3000, 2000, video = v)
+        fun Projeto.area(id: Long) = Layout.quadro(this, soltas.first { it.id == id })
+        for (formato in Formato.entries) for (g in Divisao.entries) for (v in Vao.entries) {
+            val onde = "${g.rotulo} ${v.rotulo} em ${formato.rotulo}"; val h = formato.altura
+            val p = Projeto(formato, listOf(Bloco.liso(1, 1), Bloco.liso(2, 1))).comGrade(2, g, v, 10)!!
+            exige(p.gradeDe(2) == g to v && p.gradeDe(1) == null && p.vagos().size == g.partes && p.vagos().all { it.emUmSlide }) { "$onde: ${p.gradeDe(2)}" }
+            fun conferir(x: Projeto, quando: String) {
+                val a = x.formato.altura; val q = x.celulasDe(2).map { x.area(it.id) }; val conta = IntArray(LARGURA * a)
+                for (r in q) for (y in r.y until r.y + r.h) for (c in r.x - LARGURA until r.x - LARGURA + r.w) { exige(c in 0 until LARGURA && y in 0 until a) { "$onde, $quando: fora do slide, $r" }; conta[y * LARGURA + c]++ }
+                exige(conta.all { it <= 1 }) { "$onde, $quando: partes se cobrem" }
+                if (v == Vao.JUNTAS) exige(conta.all { it == 1 }) { "$onde, $quando: sobrou fresta" }
+                else exige((0 until v.px).all { conta[it * LARGURA + 540] == 0 && conta[a / 4 * LARGURA + it] == 0 && conta[a / 4 * LARGURA + LARGURA - 1 - it] == 0 } && q.minOf { it.y } == v.px && q.maxOf { it.y + it.h } == a - v.px) { "$onde, $quando: margem errada" }
+                if (g != Divisao.UMA_E_DUAS) exige(q.maxOf { it.w } - q.minOf { it.w } <= 1 && q.maxOf { it.h } - q.minOf { it.h } <= 1) { "$onde, $quando: partes desiguais" }
+            }
+            conferir(p, "vazia")
+            val cheio = p.preencher(List(g.partes) { f(it, if (it == 1) Video(8_000) else null) }).first
+            exige(cheio.vagos().isEmpty() && cheio.celulasDe(2).map { it.uri } == List(g.partes) { "f$it" }) { "$onde: ordem ${cheio.celulasDe(2).map { it.uri }}" }
+            conferir(cheio, "cheia")
+            for (outro in Formato.entries) conferir(cheio.comFormato(outro), "em ${outro.rotulo}")
+            exige(cheio.comFormato(Formato.F45).comFormato(formato) == cheio) { "$onde: ir e voltar de formato mudou algo" }
+            for (s in cheio.soltas) { val r = Layout.recorte(s, cheio.area(s.id)); val q = cheio.area(s.id); exige(abs(r.w / q.w - r.h / q.h) < 1e-6 * r.w) { "$onde: foto esticada" } }
+            conferir(cheio.comBlocos(cheio.blocos.reversed()).let { it.comBlocos(it.blocos.reversed()) }, "reordenada")
+            exige(cheio.comBlocos(cheio.blocos.take(1)).soltas.isEmpty()) { "$onde: apagar o slide deixou a grade" }
+            val modelo = cheio.comoModelo(); exige(modelo.gradeDe(2) == g to v && modelo.vagos().size == g.partes) { "$onde: como modelo" }; conferir(modelo, "como modelo")
+        }
+        // mudar a divisão mantém as fotos, a ordem e o que está por cima
+        val t = Solta(90, "", 400, 200, 1, 540.0, 300.0, 300.0, texto = Texto("Oi"))
+        val p = Projeto(Formato.F916, listOf(Bloco.liso(1, 1), Bloco.liso(2, 1))).comGrade(1, Divisao.QUATRO, Vao.FINO, 10)!!.let { it.copy(soltas = it.soltas + t) }.comGrade(2, Divisao.DUAS_LINHAS, Vao.JUNTAS, 20)!!
+        exige(p.vagos().map { it.espaco.n }.toSet().size == 6) { "números repetidos: ${p.vagos().map { it.espaco.n }}" }
+        val tres = (0..2).fold(p) { x, k -> x.por(x.celulasDe(1)[k + 1].id, f(k)) }
+        val seis = tres.comGrade(1, Divisao.SEIS, Vao.LARGO, 30)!!; val so3 = tres.comGrade(1, Divisao.TRES, Vao.FINO, 30)!!
+        exige(seis.celulasDe(1).map { it.uri } == listOf("", "f0", "f1", "f2", "", "") && so3.celulasDe(1).map { it.uri } == listOf("f0", "f1", "f2")) { "fotos ao mudar: ${seis.celulasDe(1).map { it.uri }}" }
+        exige(tres.comGrade(1, Divisao.DUAS_COLUNAS, Vao.FINO, 30) == null) { "três fotos entraram em dois lugares" }
+        for (x in listOf(seis, so3)) { exige(x.soltas.indexOfFirst { it.id == 90L } > x.soltas.indexOfLast { it.ancora == 1L && it.fixa }) { "o texto foi para trás" }; exige(x.vagos().map { it.espaco.n }.let { it.toSet().size == it.size } && x.soltas.map { it.id }.toSet().size == x.soltas.size) { "número ou id repetido" } }
+        // pinçar e arrastar mexe na foto, e o quadro fica
+        val s = tres.celulasDe(1)[1]; val q = tres.area(s.id); val m = tres.trocar(Layout.enquadrar(s, q, 80.0, -50.0, 1.6)); exige(m.area(s.id) == q && m.soltas.first { it.id == s.id } != s) { "o quadro andou" }
+        "${Divisao.entries.size} divisões, ${Vao.entries.size} espaços, 3 formatos"
+    }
+
     teste("tempo de um slide a partir de 24 MP") {
         val g = FonteMemoria(IntArray(6000 * 4000) { it * 31 or (255 shl 24) }, 6000, 4000)
         val b = Bloco(1, "f", 6000, 4000); repeat(2) { Montador.slide(b, 0, 1440, g, 1, TelaJava(1440, 0)) }
