@@ -13,6 +13,7 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Carrossel contínuo:** cada foto ocupa de 1 a 20 slides seguidos, e o desenho encaixa pixel a pixel na emenda.
 - **Fotos por cima:** fotos menores por cima dos slides, em qualquer lugar e tamanho, inclusive metade em um slide e metade no outro. Dá para mudar o formato do quadro, enquadrar por dentro, trocar a foto, escolher qual fica na frente, girar de leve (até 15°) e dar acabamento com borda, papel rasgado, sombra leve e fita adesiva.
 - **Texto e etiquetas:** título, data ou lugar por cima de qualquer slide, com quatro letras, cor à escolha e uma etiqueta atrás se quiser. O texto fica sempre inteiro em um slide.
+- **Grade:** divide um slide em 2, 3, 4, 6 ou 9 partes, para preencher uma a uma ou todas de uma vez, com foto ou vídeo. Dá para mudar a divisão e o espaço entre elas depois, sem perder as fotos.
 - **Slide vazio:** só a cor de fundo, para montar tudo com fotos por cima.
 - **Vídeo na colagem:** em um slide inteiro ou como um quadro por cima, com corte de início e fim, som ligado ou mudo e os mesmos estilos das fotos. Cabem até quatro vídeos no mesmo slide, tocando juntos. O slide com vídeo sai em MP4 e os outros continuam em JPEG.
 - **Sete estilos:** Cheia, Moldura, Visor, Polaroid, Tira 35 mm, Negativo 35 mm e Mínima. Visor, Polaroid e Mínima levam a ficha da câmera.
@@ -23,8 +24,9 @@ Uma imagem que continua de um slide para o outro, fichas com os dados da câmera
 - **Desfazer e Refazer**, até 40 passos, no alto do editor.
 - **Prévia deslizando**, um slide por vez, como no feed, com os vídeos tocando.
 - **Capa na grade do perfil:** na Prévia, veja o primeiro slide ao lado das capas dos seus outros projetos, no recorte 3:4 da grade.
-- **3:4 e 4:5**, sempre com 1080 px de largura.
-- **Exporta em ordem** para a galeria e abre o Instagram com os slides. Na Prévia, **Só este slide** salva apenas o que está na tela e **Salvar story** gera o slide centralizado em 9:16 (1080 × 1920) com o fundo do próprio slide.
+- **3:4, 4:5 e 9:16**, sempre com 1080 px de largura. Dá para trocar de formato a qualquer momento.
+- **Stories:** em 9:16, cada slide vira um story, com foto, vídeo e texto na tela inteira. O editor e a prévia mostram por cima os botões do Instagram, as fichas ficam longe deles e o app avisa se um texto ficar coberto.
+- **Exporta em ordem** para a galeria e abre o Instagram com os slides. Na Prévia, **Só este slide** salva apenas o que está na tela e **Salvar story** transforma um slide do post em story (1080 × 1920), centralizado e com o fundo do próprio slide. Se houver vídeo, sai em MP4.
 - **Projetos:** cada post fica salvo sozinho, e dá para alternar entre eles, renomear, duplicar e apagar. **Usar como modelo**, no menu de cada um, começa outro post com o mesmo visual e os espaços vazios.
 - **Atualização pelo app**, que só instala um APK com hash e assinatura conferidos.
 - **Sem anúncio, conta ou rastreio.** A internet serve só para procurar versão nova no GitHub, e as fotos e os vídeos não saem do celular pelo app.
@@ -46,7 +48,7 @@ Os exemplos usam ilustrações e vídeos de teste no lugar de fotos e vídeos de
 
 ## Como usar
 
-1. Toque em **Novo** e comece por um modelo pronto, por fotos ou por slides vazios, ou compartilhe fotos da galeria com o Tripti.
+1. Toque em **Novo** e comece por um modelo pronto, por fotos, por slides vazios ou por um story, ou compartilhe fotos da galeria com o Tripti.
 2. Arraste o fundo cinza para passar pelas fotos. Na foto escolhida, arraste para enquadrar e use dois dedos para o zoom.
 3. Nas abas de baixo, escolha o estilo, o fundo (material e cor), o desenho de fundo em slides vazios, os dados da câmera e quantos slides a foto ocupa.
 4. Na fila de fotos, segure e arraste para mudar a ordem. Um toque mostra a lixeira e o segundo apaga.

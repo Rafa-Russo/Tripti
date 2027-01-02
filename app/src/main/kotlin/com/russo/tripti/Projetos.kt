@@ -4,6 +4,7 @@ import android.content.Context
 import com.russo.tripti.core.Bloco
 import com.russo.tripti.core.Borda
 import com.russo.tripti.core.Desenho
+import com.russo.tripti.core.Celula
 import com.russo.tripti.core.Espaco
 import com.russo.tripti.core.Estilo
 import com.russo.tripti.core.Ficha
@@ -18,6 +19,7 @@ import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
 import com.russo.tripti.core.Texto
 import com.russo.tripti.core.Tom
+import com.russo.tripti.core.Vao
 import com.russo.tripti.core.Video
 import org.json.JSONArray
 import org.json.JSONObject
@@ -90,9 +92,13 @@ class Projetos(ctx: Context) {
 
     private fun lerTexto(j: JSONObject) = j.optJSONObject("texto")?.let { Texto(it.getString("letras"), runCatching { Fonte.valueOf(it.getString("fonte")) }.getOrDefault(Fonte.FORTE), it.getInt("cor"), it.optBoolean("etiqueta")) }
 
-    private fun gravar(e: Espaco?) = e?.let { JSONObject().put("n", it.n).put("video", it.video) }
+    private fun gravar(e: Espaco?) = e?.let { JSONObject().put("n", it.n).put("video", it.video).put("celula", it.celula?.let { c ->
+        JSONObject().put("colunas", c.colunas).put("linhas", c.linhas).put("x", c.x).put("y", c.y).put("w", c.w).put("h", c.h).put("vao", c.vao.name)
+    }) }
 
-    private fun lerEspaco(j: JSONObject) = j.optJSONObject("espaco")?.let { Espaco(it.getInt("n"), it.optBoolean("video")) }
+    private fun lerEspaco(j: JSONObject) = j.optJSONObject("espaco")?.let { Espaco(it.getInt("n"), it.optBoolean("video"), it.optJSONObject("celula")?.let { c ->
+        Celula(c.getInt("colunas"), c.getInt("linhas"), c.getInt("x"), c.getInt("y"), c.getInt("w"), c.getInt("h"), runCatching { Vao.valueOf(c.getString("vao")) }.getOrDefault(Vao.JUNTAS))
+    }) }
 
     private fun gravar(v: Video?) = v?.let { JSONObject().put("duracao", it.duracao).put("inicio", it.inicio).put("fim", it.fim).put("som", it.som).put("temSom", it.temSom) }
 

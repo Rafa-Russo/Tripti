@@ -100,7 +100,7 @@ object Cartoes {
             marca(if (dx > 0) cx else cx - e, if (dy > 0) cy else cy - braco, e, braco)
         }
         // barra de leitura, como a do visor de uma câmera: velocidade, abertura, régua e ISO
-        val meio = altura - BARRA_VISOR / 2f
+        val meio = altura - Layout.recuo(altura) - BARRA_VISOR / 2f
         val f = b.ficha
         val partes = listOfNotNull(f.velocidade, f.abertura?.uppercase(), f.focal).filter { it.isNotBlank() }
         val iso = f.iso?.takeIf { it.isNotBlank() }
@@ -209,7 +209,7 @@ object Cartoes {
             ).filter { it.texto.isNotBlank() }
             if (l.isEmpty()) return
             val x = minOf(q.x, LARGURA / 2).toFloat() // alinhado à borda da foto
-            var y = if (b.lado == Lado.BAIXO) minOf(q.y + q.h + 92f, altura - 158f) else q.y - 44f - l.drop(1).sumOf { it.avanco.toDouble() }.toFloat()
+            var y = if (b.lado == Lado.BAIXO) minOf(q.y + q.h + 92f, altura - Layout.recuo(altura) - 158f) else q.y - 44f - l.drop(1).sumOf { it.avanco.toDouble() }.toFloat()
             for (i in l) { cabe(p, i.texto, x, y, i.fonte, i.tamanho, LARGURA - 72 - x, i.cor); y += i.avanco }
             return
         }
@@ -220,7 +220,7 @@ object Cartoes {
             f.ajustes().mapIndexed { i, t -> Linha(t, Fonte.MEDIA, 42f, if (i == 0) 66f else 50f, tinta) }
         if (l.isEmpty()) return
         val total = l.drop(1).sumOf { it.avanco.toDouble() }.toFloat()
-        var y = minOf(maxOf(q.y + q.h - 4f - total, 116f), altura - 60f - total)
+        var y = Layout.recuo(altura).let { r -> minOf(maxOf(q.y + q.h - 4f - total, 116f + r), altura - r - 60f - total) }
         val x = if (b.lado == Lado.ESQUERDA) 72f else (b.slides * LARGURA - 72 - COLUNA).toFloat()
         l.forEachIndexed { i, n -> if (i > 0) y += n.avanco; cabe(p, n.texto, x, y, n.fonte, n.tamanho, larg, n.cor) }
     }

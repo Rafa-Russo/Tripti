@@ -76,11 +76,11 @@ def numero(f, x, y, e):
     return n
 
 
-def conferir(p, lugar, recorte, origem, tam, nome, numerado=True, tampa=0):
+def conferir(p, lugar, recorte, origem, tam, nome, numerado=True, tampa=0, altura=1440):
     """[lugar] é onde o vídeo aparece no slide; [recorte], a parte do original."""
     v, a = ler(p); W, H = v["width"], v["height"]
     x, y, w, h = lugar; rx, ry, rw, rh = recorte; e = w / rw
-    exige((W, H) == (1080, 1440) and v["codec_name"] == "h264", f"{nome}: {v['codec_name']} {v.get('profile')} {W} x {H}, {int(v['bit_rate']) / 1e6:.1f} Mbps, som {a and a['codec_name']}")
+    exige((W, H) == (1080, altura) and v["codec_name"] == "h264", f"{nome}: {v['codec_name']} {v.get('profile')} {W} x {H}, {int(v['bit_rate']) / 1e6:.1f} Mbps, som {a and a['codec_name']}")
     exige(v.get("color_space") == "bt709" and v.get("color_range", "tv") == "tv", f"{nome}: cor marcada como {v.get('color_space')} {v.get('color_range')}")
     t = tempos(p); d = np.diff(t)
     exige(t[0] < .04 and abs(d - 1 / 30).max() < .004, f"{nome}: {len(t)} quadros, passo de {d.min() * 1000:.1f} a {d.max() * 1000:.1f} ms, começa em {t[0]:.3f} s")
@@ -122,6 +122,12 @@ def videos():
     fs, ns = conferir(p, (260, 222, 560, 996), (0, 0, 1080, 1920), R / "retrato.mp4", (1080, 1920), "por-cima")
     exige((fs[5][100, 100] > 250).all() and (fs[5][10, 1070] > 250).all(), "por-cima: fundo branco continua branco")
     bipe(p, ns[0])
+    # o mesmo slide salvo como story: 240 px mais para baixo, com o fundo enchendo as sobras
+    p = next((CAP / "video-story").rglob("tripti-story-*.mp4"))
+    fs, ns = conferir(p, (260, 462, 560, 996), (0, 0, 1080, 1920), R / "retrato.mp4", (1080, 1920), "story", altura=1920)
+    exige((fs[5][[20, 1900]][:, [100, 900]] > 250).all(), "story: as sobras têm o fundo do slide"); bipe(p, ns[0])
+    p = next((CAP / "video-story-cheio").rglob("*02.mp4"))
+    conferir(p, (0, 0, 1080, 1920), (0, 0, 1080, 1920), R / "retrato.mp4", (1080, 1920), "story cheio", altura=1920)
     p = next((CAP / "video-e-foto").rglob("*04.mp4"))
     fs, _ = conferir(p, (0, 0, 1080, 1440), (0, 240, 1080, 1440), R / "retrato.mp4", (1080, 1920), "slide-inteiro", numerado=False, tampa=300)
     j = cv2.imread(str(next((CAP / "video-e-foto").rglob("*03.jpg"))))[:, :, ::-1].astype(float)

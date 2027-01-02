@@ -37,6 +37,7 @@ Como o vídeo, ele nunca passa de um slide para o outro (`emUmSlide`).
 
 - Texto pequeno é sempre neutro (branco, preto ou cinza). No texto por cima a cor é da pessoa, e o app avisa quando a letra colorida está pequena demais (`Letreiro.borra`).
 - O texto fica inteiro em um slide só, para não ser cortado ao passar.
+- Em 9:16, o Instagram cobre uns 250 px em cima e embaixo. `Layout.recuo` afasta as fichas dessas faixas, e um estilo novo com texto precisa usá-lo. O teste "projeto em 9:16" confere.
 - Texto comprido diminui até caber. O teste "ficha comprida cabe no slide" confere todos os estilos, lados e formatos, e que nada cai em cima da foto.
 - A foto nunca é girada em ângulo livre, porque isso obrigaria a recalcular todos os pixels.
 

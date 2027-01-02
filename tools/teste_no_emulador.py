@@ -301,6 +301,50 @@ def textos():
     tocar("^Voltar aos projetos$"); print("texto por cima: ok")
 
 
+def tamanho(p):
+    """Largura e altura de um JPEG."""
+    b = p.read_bytes(); i = b.index(b"\xff\xc0")
+    return int.from_bytes(b[i + 7:i + 9], "big"), int.from_bytes(b[i + 5:i + 7], "big")
+
+
+def stories():
+    """Projeto em 9:16: foto, texto na faixa coberta, prévia, exportação e troca de formato."""
+    limpar_exportados()
+    tocar("^Novo$"); time.sleep(1); captura("y0-novo"); tocar(r"^Story\. "); esperar("^Slide vazio 1, 1 slide$"); time.sleep(1); captura("y1-vazio")
+    tocar("^Adicionar$"); tocar("^Slide com foto ou vídeo"); escolher_no_seletor(1); esperar("^Foto 2, 1 slide$")
+    tocar("^Aba Estilo$"); time.sleep(1); captura("y2-estilos"); escolher_estilo("Visor"); captura("y3-visor"); escolher_estilo("Polaroid"); captura("y4-polaroid")
+    tocar("^Slide vazio 1"); tocar("^Adicionar$"); tocar("^Foto ou vídeo por cima"); escolher_no_seletor(1); time.sleep(1); captura("y5-por-cima")
+    tocar("^Prévia$"); time.sleep(2); captura("y6-previa")
+    assert achar("^Ver na grade do perfil$") is None and achar("^Salvar este slide como story$") is None, "story não vai para a grade nem vira story de novo"
+    tocar("^Voltar a editar$"); tocar("^Exportar$"); time.sleep(1)
+    if achar("^Vai perder nitidez$") is not None:
+        tocar("(?i)^exportar assim$")
+    esperar("^2 stories na galeria$"); captura("y7-exportou"); tocar("(?i)^fechar$")
+    adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "stories")); limpar_exportados()
+    l = sorted((SAIDA / "stories").rglob("tripti-story-*.jpg")); assert [tamanho(p) for p in l] == [(1080, 1920)] * 2, f"stories: {[(p.name, tamanho(p)) for p in l]}"
+    # o projeto volta em 9:16, e dá para mudar o formato
+    tocar("^Voltar aos projetos$"); time.sleep(1); captura("y8-lista"); tocar("^Abrir Post de"); esperar("^Formato do projeto, 9:16$")
+    tocar("^Formato do projeto, 9:16$"); time.sleep(1); captura("y9-formatos"); tocar("^Post 4:5"); esperar("^Formato do projeto, 4:5$"); captura("y10-post")
+    tocar("^Desfazer$"); esperar("^Formato do projeto, 9:16$"); tocar("^Voltar aos projetos$"); print("stories: ok")
+
+
+def grade():
+    """Grade em um story: preenche um espaço e depois vários, muda a divisão e o espaço, enquadra, exporta e reabre."""
+    limpar_exportados()
+    tocar("^Novo$"); tocar(r"^Story\. "); esperar("^Slide vazio 1, 1 slide$"); tocar("^Adicionar$"); time.sleep(1); captura("g0-menu"); tocar(r"^Grade\. "); esperar("^Grade de 4$"); time.sleep(1); captura("g1-quatro")
+    assert achar("^Slide vazio 2") is None, "a grade não usou o slide que estava vazio"
+    tocar("^Aba Espaços$"); esperar("^Faltam 4 espaços"); adb("shell", "input", "tap", "400", "500"); escolher_um(0); esperar("^Trocar foto$"); time.sleep(2); captura("g2-uma")
+    antes = mesa(); arrastar(400, 450, 480, 560, 700); time.sleep(1); captura("g3-enquadrou"); assert mesa() != antes, "arrastar não mexeu na foto da grade"
+    tocar("^Slide vazio 1"); tocar("^Aba Espaços$"); tocar("^Escolher várias$"); escolher_no_seletor(2); time.sleep(2); esperar("^Falta 1 espaço")
+    tocar("^Aba Grade$"); tocar("^Grade de 3 em pilha$"); time.sleep(1); captura("g4-tres"); assert achar("^Aba Espaços$") is None, "as três fotos deveriam encher a divisão em três"
+    antes = mesa(); tocar("^Espaço Largo$"); time.sleep(1); captura("g5-largo"); assert mesa() != antes, "o espaço não mudou"
+    assert exportar_slides(1, "grade") == ["01.jpg"]; p = next((SAIDA / "grade").rglob("*.jpg")); assert tamanho(p) == (1080, 1920), f"grade: {tamanho(p)}"
+    tocar("^Formato do projeto, 9:16$"); tocar("^Post 3:4"); time.sleep(1); captura("g6-post"); tocar("^Aba Grade$"); tocar("^Grade de 9$"); time.sleep(1); captura("g7-nove")
+    tocar("^Voltar aos projetos$"); tocar("^Abrir Post de"); time.sleep(2); tocar("^Aba Grade$"); assert esperar("^Grade de 9$").get("selected") == "true", "a grade não voltou com o projeto"
+    # com um slide ocupado, a próxima grade abre outro
+    tocar("^Adicionar$"); tocar(r"^Grade\. "); esperar("^Slide vazio 2, 1 slide$"); captura("g8-outra"); tocar("^Voltar aos projetos$"); print("grade: ok")
+
+
 def modelos():
     """Monta um carrossel a partir de um modelo, muda a cor, enquadra, muda o formato, troca uma foto e exporta."""
     adb("shell", "rm -rf /sdcard/Pictures/Tripti", ok=True)
@@ -445,7 +489,7 @@ def exportar_slides(quantos, pasta, limpar=True):
     if achar("^Vai perder nitidez$") is not None:
         tocar("(?i)^exportar assim$")
     fim = time.time() + 300
-    while achar("(slides?) na galeria$") is None:
+    while achar("(slides?|[Ss]tory|stories) na galeria$") is None:
         e = achar("^Nada foi salvo")
         if e is not None:
             captura("erro-exportar"); raise SystemExit(f"exportação falhou: {e.get('text')}")
@@ -492,6 +536,9 @@ def videos():
     tocar("^Pausar$"); time.sleep(1); antes = mesa(); time.sleep(1); assert mesa() == antes, "o vídeo não pausou"
     tocar("^Aba Acabamento$"); tocar("^Branca$")
     assert exportar_slides(3, "video-por-cima") == ["01.jpg", "02.mp4", "03.jpg"]
+    # o mesmo slide como story, com o fundo continuando em cima e embaixo
+    tocar("^Prévia$"); esperar("^Prévia, slide 2 de 3$"); tocar("^Salvar este slide como story$"); esperar("^Story na galeria$", 300); tocar("(?i)^fechar$")
+    adb("pull", "/sdcard/Pictures/Tripti", str(SAIDA / "video-story")); limpar_exportados(); tocar("^Voltar a editar$")
     # slide de vídeo com uma foto entrando pelo corte
     tocar("^Slide vazio 1"); tocar("^Adicionar$"); tocar("^Slide com foto ou vídeo"); escolher_video(0)
     esperar("^Vídeo 2, 1 slide$"); tocar("^Aba Estilo$"); time.sleep(2); captura("v4-estilos"); escolher_estilo("Cheia"); time.sleep(4)
@@ -502,6 +549,11 @@ def videos():
     assert exportar_slides(4, "video-e-foto") == ["01.jpg", "02.mp4", "03.jpg", "04.mp4"]
     tocar("^Voltar aos projetos$"); time.sleep(2); captura("v7-lista"); tocar("^Abrir Post de"); time.sleep(3); captura("v8-reaberto")
     assert achar("^Vídeo 2, 1 slide$") is not None, "o vídeo sumiu do projeto"
+    tocar("^Voltar aos projetos$")
+    # projeto em 9:16 com um vídeo em pé, que enche a tela
+    tocar("^Novo$"); tocar(r"^Story\. "); esperar("^Slide vazio 1, 1 slide$"); tocar("^Adicionar$"); tocar("^Slide com foto ou vídeo"); escolher_video(0); esperar("^Vídeo 2, 1 slide$")
+    tocar("^Aba Estilo$"); escolher_estilo("Cheia"); time.sleep(3); captura("v8b-story")
+    assert exportar_slides(2, "video-story-cheio") == ["01.jpg", "02.mp4"]
     tocar("^Voltar aos projetos$")
     # HDR em Polaroid: precisa sair em SDR com as mesmas cores
     tocar("^Novo$"); tocar("^Slide com foto ou vídeo"); escolher_video(1); esperar("^Vídeo 1, 1 slide$"); tocar("^Aba Estilo$"); escolher_estilo("Polaroid"); time.sleep(2); captura("v9-hdr")
@@ -785,7 +837,7 @@ def main():
         h, w = int.from_bytes(b[i + 5:i + 7], "big"), int.from_bytes(b[i + 7:i + 9], "big")
         assert (w, h) == (1080, 1440), f"{p.name}: {w} x {h}"
     falhas = []
-    for etapa in (modelos, soltas, textos):
+    for etapa in (modelos, soltas, textos, stories, grade):
         # cada etapa começa da lista de projetos, e uma falha não impede a outra de rodar
         adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity"); esperar("^Projetos$")
         try:

@@ -171,6 +171,10 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             if (cx < 0 || cx > width) continue
             c.drawLine(cx, y, cx, y + h, corteSombra); c.drawLine(cx, y, cx, y + h, corte)
         }
+        if (projeto.formato.story) for (k in 0 until projeto.slides) {
+            val x = k * LARGURA * escala - rolagem
+            if (x < width && x + LARGURA * escala > 0) pintor.telaDoInstagram(c, x, y, escala, k, projeto.slides)
+        }
         val m = borda.strokeWidth / 2
         val s = projeto.soltas.firstOrNull { it.id == solta }
         if (s != null) {
@@ -178,7 +182,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             c.save(); c.rotate(s.inclinacao.toFloat(), r.centerX(), r.centerY())
             c.drawRoundRect(r.left - m, r.top - m, r.right + m, r.bottom + m, 5 * dp, 5 * dp, borda)
             c.restore()
-            if (!mexeu && !dentroDoQuadro) desenharLixo(c, s)
+            if (!mexeu && !dentroDoQuadro && !(s.fixa && s.vaga)) desenharLixo(c, s)
             if (mexeu) desenharGuias(c, r, y, h)
         } else projeto.blocos.getOrNull(escolhido)?.let { b ->
             val x = inicio(escolhido) - rolagem
@@ -230,7 +234,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
 
     private fun noLixo(x: Float, y: Float): Boolean {
         if (dentroDoQuadro) return false
-        val (lx, ly) = lugarDoLixo(projeto.soltas.firstOrNull { it.id == solta } ?: return false) ?: return false
+        val s = projeto.soltas.firstOrNull { it.id == solta }?.takeIf { !(it.fixa && it.vaga) } ?: return false
+        val (lx, ly) = lugarDoLixo(s) ?: return false
         return hypot(x - lx, y - ly) <= 26 * dp
     }
 
@@ -268,7 +273,8 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
     }
 
     private fun moverSolta(s: Solta, dx: Float, dy: Float, fator: Float) {
-        if (dentroDoQuadro) {
+        if (s.fixa && s.vaga) return
+        if (dentroDoQuadro || s.fixa) {
             mexeu = true
             projeto = projeto.trocar(Layout.enquadrar(s, Layout.quadro(projeto, s), (dx / escala).toDouble(), (dy / escala).toDouble(), fator.toDouble()))
             aoMudar(projeto, false); invalidate()
@@ -309,7 +315,7 @@ class Mesa(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             inercia.forceFinished(true)
             val s = soltaEm(e.x, e.y)
             // a escolhida obedece ao dedo mesmo quando está atrás de outra
-            enquadrando = if (noLixo(e.x, e.y)) false else if (solta != null) projeto.soltas.any { it.id == solta && contem(it, e.x, e.y) } else s == null && escolhido >= 0 && em(e.x, e.y) == escolhido
+            enquadrando = if (noLixo(e.x, e.y)) false else if (solta != null) projeto.soltas.any { it.id == solta && !(it.fixa && it.vaga) && contem(it, e.x, e.y) } else s == null && escolhido >= 0 && em(e.x, e.y) == escolhido
             return true
         }
 
@@ -432,6 +438,7 @@ class Passador(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
         c.drawColor(0xFF000000.toInt())
         if (projeto.blocos.isEmpty()) return
         val h = projeto.formato.altura
+        if (projeto.formato.story) { desenharStory(c); return }
         val e = width / LARGURA.toFloat()
         val y = max(0f, (height - h * e) / 2 - 12 * dp)
         pintor.carrossel(c, projeto, -posicao * width, y, e, width.toFloat())
@@ -443,6 +450,17 @@ class Passador(ctx: Context, private val pintor: PintorDePrevia) : View(ctx) {
             bola.color = if (i == atual) COR_FILME else 0xFF6A6A6A.toInt()
             c.drawCircle(width / 2f + (i - (n - 1) / 2f) * 12 * dp, y + h * e + 18 * dp, 3 * dp, bola)
         }
+    }
+
+    /** Um story por vez, inteiro na tela e com os botões do Instagram por cima. */
+    private fun desenharStory(c: Canvas) {
+        val h = projeto.formato.altura
+        val e = min(width / LARGURA.toFloat(), height / h.toFloat()); val l = LARGURA * e
+        val x = (width - l) / 2; val y = (height - h * e) / 2
+        c.save(); c.clipRect(x, y, x + l, y + h * e)
+        pintor.carrossel(c, projeto, x - posicao * l, y, e, x + l)
+        pintor.telaDoInstagram(c, x, y, e, posicao.roundToInt(), projeto.slides)
+        c.restore()
     }
 }
 

@@ -7,7 +7,12 @@ import kotlin.math.min
 const val LARGURA = 1080
 const val MAX_SLIDES = 20
 
-enum class Formato(val altura: Int, val rotulo: String) { F34(1440, "3:4"), F45(1350, "4:5") }
+enum class Formato(val altura: Int, val rotulo: String) {
+    F34(1440, "3:4"), F45(1350, "4:5"), F916(1920, "9:16");
+
+    /** Tela inteira, para os stories. Cada slide vira um story. */
+    val story get() = this == F916
+}
 
 enum class Estilo(val rotulo: String, val temFicha: Boolean) {
     CHEIA("Cheia", false),
@@ -202,6 +207,9 @@ data class Solta(
     val inclinacao get() = if (soFoto) giro.coerceIn(-Layout.GIRO_MAX, Layout.GIRO_MAX) else 0.0
     val comRasgo get() = rasgado && soFoto
     val vaga get() = uri.isEmpty() && texto == null
+
+    /** Parte de uma [Divisao]: o quadro não se move, e os gestos mexem na foto dentro dele. */
+    val fixa get() = espaco?.celula != null
     val temFoto get() = uri.isNotEmpty()
 
     /** Vídeo e texto ficam sempre inteiros em um slide: um é um arquivo por slide, e o outro seria cortado ao passar. */
@@ -235,7 +243,8 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     fun comBlocos(novos: List<Bloco>): Projeto {
         val p = copy(blocos = novos)
         if (novos.isEmpty()) return p.copy(soltas = emptyList())
-        return p.copy(soltas = soltas.map { s -> p.posicionar(s, if (novos.any { it.id == s.ancora }) p.centro(s) else centro(s), s.y) })
+        // a grade é do slide: se ele sai, ela sai junto
+        return p.copy(soltas = soltas.filter { s -> !s.fixa || novos.any { it.id == s.ancora } }.map { s -> p.posicionar(s, if (novos.any { it.id == s.ancora }) p.centro(s) else centro(s), s.y) })
     }
 
     /** Põe em todos os slides o material e a cor do bloco [i]. O desenho de cada um continua como está. */
@@ -244,7 +253,7 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
     /** Há outro slide à vista com material ou cor diferente do bloco [i]. */
     fun fundoDiferente(i: Int): Boolean { val m = blocos[i]; return blocos.any { it.mostraFundo && (it.papel != m.papel || it.tingida != m.tingida) } }
 
-    fun comFormato(f: Formato): Projeto = copy(formato = f, soltas = soltas.map { it.copy(y = it.y * f.altura / formato.altura) })
+    fun comFormato(f: Formato): Projeto = copy(formato = f, soltas = soltas.map { if (it.fixa) it.naCelula(f.altura) else it.copy(y = it.y * f.altura / formato.altura) })
 
     /** Fotos do carrossel, na ordem em que aparecem, sem repetir e sem os vídeos. */
     fun fotos(): List<String> = (blocos.filter { it.temFoto && it.video == null }.map { it.uri } + soltas.filter { it.temFoto && it.video == null }.map { it.uri }).distinct()
@@ -304,6 +313,7 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
      * o meio dele esticado, e nesse instante a foto que atravessa dá um pulo. Testado no aparelho em 25/12/2026.
      */
     fun emendasComVideo(): List<Int> {
+        if (formato.story) return emptyList() // um story não desliza colado no outro
         val v = videosPorSlide()
         return (1 until slides).filter { n ->
             val corte = n * LARGURA
@@ -325,20 +335,34 @@ data class Projeto(val formato: Formato = Formato.F34, val blocos: List<Bloco> =
 object Layout {
     const val ZOOM_MAX = 6.0
 
+    /** Faixa em cima e embaixo de um story que o Instagram cobre com o nome da conta e a caixa de resposta. */
+    const val RESERVA = 250
+
+    /** Quanto as fichas se afastam das pontas do slide. Só em story, para nenhum texto delas ficar coberto. */
+    fun recuo(altura: Int) = if (altura == Formato.F916.altura) RESERVA else 0
+
+    /** O texto [s] entra em uma das faixas que o Instagram cobre no story. */
+    fun coberto(p: Projeto, s: Solta): Boolean {
+        if (!p.formato.story || s.texto == null) return false
+        val q = quadro(p, s)
+        return q.y < RESERVA || q.y + q.h > p.formato.altura - RESERVA
+    }
+
     /** Área máxima da foto dentro do bloco, em pixels finais. */
     private fun area(b: Bloco, altura: Int): Ret {
         val w = b.slides * LARGURA
+        val r = recuo(altura)
         return when (b.estilo) {
             Estilo.CHEIA -> Ret(0, 0, w, altura)
             Estilo.MOLDURA -> Ret(72, 72, w - 144, altura - 144)
-            Estilo.VISOR -> Ret(0, 0, w, altura - Cartoes.BARRA_VISOR)
-            Estilo.POLAROID -> Ret(120, 120, w - 240, altura - 120 - 330)
+            Estilo.VISOR -> Ret(0, r, w, altura - Cartoes.BARRA_VISOR - 2 * r)
+            Estilo.POLAROID -> (if (r > 0) 50 else 120).let { Ret(120, r + it, w - 240, altura - 2 * r - it - (if (r > 0) 270 else 330)) }
             Estilo.TIRA, Estilo.NEGATIVO -> Ret(36, Cartoes.BORDA_TIRA, w - 72, altura - 2 * Cartoes.BORDA_TIRA)
             Estilo.MINIMA -> when (b.lado) {
-                Lado.BAIXO -> Ret(72, 72, w - 144, altura - 72 - 250)
-                Lado.TOPO -> Ret(72, 250, w - 144, altura - 72 - 250)
-                Lado.ESQUERDA -> Ret(72 + Cartoes.COLUNA + 40, 72, w - 144 - Cartoes.COLUNA - 40, altura - 144)
-                Lado.DIREITA -> Ret(72, 72, w - 144 - Cartoes.COLUNA - 40, altura - 144)
+                Lado.BAIXO -> Ret(72, 72 + r, w - 144, altura - 72 - 250 - 2 * r)
+                Lado.TOPO -> Ret(72, 250 + r, w - 144, altura - 72 - 250 - 2 * r)
+                Lado.ESQUERDA -> Ret(72 + Cartoes.COLUNA + 40, 72 + r, w - 144 - Cartoes.COLUNA - 40, altura - 144 - 2 * r)
+                Lado.DIREITA -> Ret(72, 72 + r, w - 144 - Cartoes.COLUNA - 40, altura - 144 - 2 * r)
             }
         }
     }

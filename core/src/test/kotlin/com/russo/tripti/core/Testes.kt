@@ -181,7 +181,7 @@ fun main() {
             for (i in qs.indices) for (j in 0 until i) { val a = qs[i]; val b = qs[j]
                 exige(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h) { "${m.id} em ${h.rotulo}: quadros ${j + 1} e ${i + 1} se cobrem" } }
         }
-        "${Modelos.todos.size} modelos, nos dois formatos"
+        "${Modelos.todos.size} modelos, nos três formatos"
     }
 
     teste("modelo abre vazio e é preenchido um a um") {
@@ -229,7 +229,7 @@ fun main() {
         // um slide vazio de propósito vai para o post; um só com espaços vazios, não
         val r = Modelos.todos.first { it.id == "cenas" }.vazio(Formato.F34).preencher(v(2)).first
         exige(r.slidesDoPost() == listOf(0) && r.copy(soltas = r.soltas.filter { !it.vaga }).slidesDoPost() == listOf(0, 1, 2)) { "${r.slidesDoPost()}" }
-        "${Modelos.todos.size} modelos, nos dois formatos"
+        "${Modelos.todos.size} modelos, nos três formatos"
     }
 
     teste("legenda da Polaroid") {
@@ -1151,7 +1151,7 @@ fun main() {
 
     teste("story em 9:16 centraliza o slide com os mesmos pixels") {
         val cor = 0xFF3262A8.toInt()
-        for (f in Formato.entries) {
+        for (f in Formato.entries.filter { !it.story }) { // o 9:16 já enche a tela e não tem sobra
             val h = f.altura
             val margem = Montador.margemDoStory(h)
             exige(margem == (1920 - h) / 2 && margem * 2 + h == Montador.ALTURA_STORY) { "${f.rotulo}: margem $margem" }
@@ -1203,7 +1203,7 @@ fun main() {
         val soltos = setOf(Desenho.CADERNO, Desenho.SIMPLES)
         var maxDif34 = 0
         var maxMedia45 = 0.0
-        for (f in Formato.entries) {
+        for (f in Formato.entries.filter { !it.story }) { // o 9:16 já enche a tela e não tem sobra
             val h = f.altura
             val margem = Montador.margemDoStory(h)
             for (d in Desenho.entries) {
@@ -1304,6 +1304,83 @@ fun main() {
             }
         }
         "7 desenhos em 3:4 e 4:5 (slide 2), fase 3:4 dif=$maxDif34, 4:5 média=%.2f".format(maxMedia45)
+    }
+
+    teste("projeto em 9:16: fichas fora das faixas cobertas e aviso no texto") {
+        val f = Formato.F916; val h = f.altura; val cima = Layout.RESERVA; val baixo = h - Layout.RESERVA
+        val ficha = Ficha("Fabricante Modelo Comprido Mark III", "Objetiva 100-400mm F4.5-6.3 DG DN OS", "400mm", "f/6.3", "1/8000s", "ISO 102400", -1.0)
+        var vistos = 0
+        for (e in listOf(Estilo.VISOR, Estilo.POLAROID, Estilo.MINIMA)) for (lado in Lado.entries) for ((w, a) in listOf(1800 to 1200, 1200 to 1800, 1200 to 4000)) {
+            val b = Bloco(1, "a", w, a, 1, e, ficha = ficha, lado = lado); val t = TelaJava(h, 0)
+            Cartoes.frente(object : Pincel by t {
+                override fun texto(s: String, x: Float, base: Float, fonte: Fonte, tamanho: Float, cor: Int) { vistos++; exige(base - tamanho * 0.8f >= cima && base + tamanho * 0.2f <= baixo) { "$e $lado: \"$s\" em $base" } }
+            }, b, h)
+            val q = Layout.quadro(b, h); exige(q.w > 300 && q.h > 300) { "$e $lado: foto pequena demais, $q" }
+        }
+        exige(vistos > 50) { "só $vistos textos conferidos" }
+        // os outros formatos não mudam de lugar
+        exige(Formato.entries.filter { !it.story }.all { Layout.recuo(it.altura) == 0 }) { "recuo fora do story" }
+        val p = Projeto(f, listOf(Bloco.liso(1, 2)))
+        fun letra(y: Double) = Letreiro.por(TelaJava(10, 0), Solta(2, "", 1, 1, 1, 540.0, y, 1.0), Texto("Oi"))
+        exige(Layout.coberto(p, letra(200.0)) && Layout.coberto(p, letra(1750.0)) && !Layout.coberto(p, letra(960.0)) && !Layout.coberto(p.copy(formato = Formato.F34), letra(60.0))) { "aviso do texto" }
+        val cheia = Bloco(1, "a", 1080, 1920); exige(Layout.quadro(cheia, h) == Ret(0, 0, LARGURA, h) && !Layout.faltaPixel(cheia, h)) { "foto 9:16 não encheu a tela sem ampliar" }
+        "$vistos textos entre $cima e $baixo"
+    }
+
+    teste("story de um slide com vídeo: fundo contínuo e vídeo no lugar") {
+        val v = Video(8_000)
+        for (f in Formato.entries.filter { !it.story }) {
+            val h = f.altura; val m = Montador.margemDoStory(h)
+            val p = Projeto(f, listOf(Bloco.liso(1, 2, Papel.AREIA)), listOf(Solta(2, "v", 1920, 1080, 1, 1620.0, h / 2.0, 800.0, Borda.BRANCA, video = v)))
+            val l = ArrayList<Montador.Lugar>(); val t = TelaJava(h, 0); Montador.slide(p, 1, { error("não há foto") }, t, t::origem) { l += it }
+            val s = Montador.noStory(l.single(), h)
+            exige(s.destino == l[0].destino.copy(y = l[0].destino.y + m) && s.recorte == l[0].recorte && s.destino.y >= 0 && s.destino.y + s.destino.h <= Montador.ALTURA_STORY) { "${f.rotulo}: ${s.destino}" }
+            // o mesmo fundo que o story de foto usa
+            val so = p.copy(soltas = emptyList()); val a = TelaJava(Montador.ALTURA_STORY, 0); val b = TelaJava(Montador.ALTURA_STORY, 0); val ts = TelaJava(h, 0)
+            Montador.fundoDoStory(p, 1, a, a::origem); Montador.story(so, 1, { error("não há foto") }, ts, ts::origem, { pixels(ts.img) }, b, b::origem)
+            for (y in (0 until m) + (m + h until Montador.ALTURA_STORY)) for (x in 0 until LARGURA step 7) exige(a.img.getRGB(x, y) == b.img.getRGB(x, y)) { "${f.rotulo}: fundo diferente em $x, $y" }
+        }
+        "3:4 e 4:5"
+    }
+
+    teste("grade divide o slide por igual, sem fresta, e guarda as fotos") {
+        fun f(n: Int, v: Video? = null) = FotoDoModelo("f$n", 3000, 2000, video = v)
+        fun Projeto.area(id: Long) = Layout.quadro(this, soltas.first { it.id == id })
+        for (formato in Formato.entries) for (g in Divisao.entries) for (v in Vao.entries) {
+            val onde = "${g.rotulo} ${v.rotulo} em ${formato.rotulo}"; val h = formato.altura
+            val p = Projeto(formato, listOf(Bloco.liso(1, 1), Bloco.liso(2, 1))).comGrade(2, g, v, 10)!!
+            exige(p.gradeDe(2) == g to v && p.gradeDe(1) == null && p.vagos().size == g.partes && p.vagos().all { it.emUmSlide }) { "$onde: ${p.gradeDe(2)}" }
+            fun conferir(x: Projeto, quando: String) {
+                val a = x.formato.altura; val q = x.celulasDe(2).map { x.area(it.id) }; val conta = IntArray(LARGURA * a)
+                for (r in q) for (y in r.y until r.y + r.h) for (c in r.x - LARGURA until r.x - LARGURA + r.w) { exige(c in 0 until LARGURA && y in 0 until a) { "$onde, $quando: fora do slide, $r" }; conta[y * LARGURA + c]++ }
+                exige(conta.all { it <= 1 }) { "$onde, $quando: partes se cobrem" }
+                if (v == Vao.JUNTAS) exige(conta.all { it == 1 }) { "$onde, $quando: sobrou fresta" }
+                else exige((0 until v.px).all { conta[it * LARGURA + 540] == 0 && conta[a / 4 * LARGURA + it] == 0 && conta[a / 4 * LARGURA + LARGURA - 1 - it] == 0 } && q.minOf { it.y } == v.px && q.maxOf { it.y + it.h } == a - v.px) { "$onde, $quando: margem errada" }
+                if (g != Divisao.UMA_E_DUAS) exige(q.maxOf { it.w } - q.minOf { it.w } <= 1 && q.maxOf { it.h } - q.minOf { it.h } <= 1) { "$onde, $quando: partes desiguais" }
+            }
+            conferir(p, "vazia")
+            val cheio = p.preencher(List(g.partes) { f(it, if (it == 1) Video(8_000) else null) }).first
+            exige(cheio.vagos().isEmpty() && cheio.celulasDe(2).map { it.uri } == List(g.partes) { "f$it" }) { "$onde: ordem ${cheio.celulasDe(2).map { it.uri }}" }
+            conferir(cheio, "cheia")
+            for (outro in Formato.entries) conferir(cheio.comFormato(outro), "em ${outro.rotulo}")
+            exige(cheio.comFormato(Formato.F45).comFormato(formato) == cheio) { "$onde: ir e voltar de formato mudou algo" }
+            for (s in cheio.soltas) { val r = Layout.recorte(s, cheio.area(s.id)); val q = cheio.area(s.id); exige(abs(r.w / q.w - r.h / q.h) < 1e-6 * r.w) { "$onde: foto esticada" } }
+            conferir(cheio.comBlocos(cheio.blocos.reversed()).let { it.comBlocos(it.blocos.reversed()) }, "reordenada")
+            exige(cheio.comBlocos(cheio.blocos.take(1)).soltas.isEmpty()) { "$onde: apagar o slide deixou a grade" }
+            val modelo = cheio.comoModelo(); exige(modelo.gradeDe(2) == g to v && modelo.vagos().size == g.partes) { "$onde: como modelo" }; conferir(modelo, "como modelo")
+        }
+        // mudar a divisão mantém as fotos, a ordem e o que está por cima
+        val t = Solta(90, "", 400, 200, 1, 540.0, 300.0, 300.0, texto = Texto("Oi"))
+        val p = Projeto(Formato.F916, listOf(Bloco.liso(1, 1), Bloco.liso(2, 1))).comGrade(1, Divisao.QUATRO, Vao.FINO, 10)!!.let { it.copy(soltas = it.soltas + t) }.comGrade(2, Divisao.DUAS_LINHAS, Vao.JUNTAS, 20)!!
+        exige(p.vagos().map { it.espaco.n }.toSet().size == 6) { "números repetidos: ${p.vagos().map { it.espaco.n }}" }
+        val tres = (0..2).fold(p) { x, k -> x.por(x.celulasDe(1)[k + 1].id, f(k)) }
+        val seis = tres.comGrade(1, Divisao.SEIS, Vao.LARGO, 30)!!; val so3 = tres.comGrade(1, Divisao.TRES, Vao.FINO, 30)!!
+        exige(seis.celulasDe(1).map { it.uri } == listOf("", "f0", "f1", "f2", "", "") && so3.celulasDe(1).map { it.uri } == listOf("f0", "f1", "f2")) { "fotos ao mudar: ${seis.celulasDe(1).map { it.uri }}" }
+        exige(tres.comGrade(1, Divisao.DUAS_COLUNAS, Vao.FINO, 30) == null) { "três fotos entraram em dois lugares" }
+        for (x in listOf(seis, so3)) { exige(x.soltas.indexOfFirst { it.id == 90L } > x.soltas.indexOfLast { it.ancora == 1L && it.fixa }) { "o texto foi para trás" }; exige(x.vagos().map { it.espaco.n }.let { it.toSet().size == it.size } && x.soltas.map { it.id }.toSet().size == x.soltas.size) { "número ou id repetido" } }
+        // pinçar e arrastar mexe na foto, e o quadro fica
+        val s = tres.celulasDe(1)[1]; val q = tres.area(s.id); val m = tres.trocar(Layout.enquadrar(s, q, 80.0, -50.0, 1.6)); exige(m.area(s.id) == q && m.soltas.first { it.id == s.id } != s) { "o quadro andou" }
+        "${Divisao.entries.size} divisões, ${Vao.entries.size} espaços, 3 formatos"
     }
 
     teste("tempo de um slide a partir de 24 MP") {

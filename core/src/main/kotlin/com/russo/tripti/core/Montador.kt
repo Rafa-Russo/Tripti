@@ -113,6 +113,14 @@ object Montador {
         telaStory: Tela,
         origemStory: (Int, Int) -> Unit,
     ) {
+        fundoDoStory(p, n, telaStory, origemStory)
+        slide(p, n, abrir, telaSlide, origemSlide)
+        origemStory(0, 0)
+        telaStory.foto(lerSlide(), 0, margemDoStory(p.formato.altura), LARGURA, p.formato.altura)
+    }
+
+    /** O fundo do slide [n] na tela inteira do story, alinhado com o slide que vai por cima dele. */
+    fun fundoDoStory(p: Projeto, n: Int, telaStory: Tela, origemStory: (Int, Int) -> Unit) {
         val altura = p.formato.altura
         val margem = margemDoStory(altura)
         val (b, parte) = p.noSlide(n)
@@ -132,10 +140,10 @@ object Montador {
                 Doodles.desenhar(telaStory, d, b, altura)
             }
         }
-        slide(p, n, abrir, telaSlide, origemSlide)
-        origemStory(0, 0)
-        telaStory.foto(lerSlide(), 0, margem, LARGURA, altura)
     }
+
+    /** O mesmo lugar de vídeo, contado do canto do story em vez do canto do slide de altura [altura]. */
+    fun noStory(l: Lugar, altura: Int) = Lugar(l.uri, l.video, l.recorte, l.destino.copy(y = l.destino.y + margemDoStory(altura)), l.largura, l.altura)
 
     /** Foto por cima inclinada: os acabamentos giram com a tela, e a foto sai do original já reduzida e girada, em uma conta só. */
     private fun girada(s: Solta, q: Ret, n: Int, altura: Int, abrir: (String) -> Aberta, tela: Tela) {

@@ -24,6 +24,7 @@ import com.russo.tripti.core.Borda
 import com.russo.tripti.core.Cartela
 import com.russo.tripti.core.Desenho
 import com.russo.tripti.core.Estilo
+import com.russo.tripti.core.Divisao
 import com.russo.tripti.core.Filme
 import com.russo.tripti.core.Fonte
 import com.russo.tripti.core.Intensidade
@@ -35,7 +36,10 @@ import com.russo.tripti.core.Papel
 import com.russo.tripti.core.Projeto
 import com.russo.tripti.core.Solta
 import com.russo.tripti.core.Texto
+import com.russo.tripti.core.Vao
 import com.russo.tripti.core.Video
+import com.russo.tripti.core.celulasDe
+import com.russo.tripti.core.gradeDe
 import com.russo.tripti.core.vagos
 import kotlin.math.abs
 import kotlin.math.min
@@ -94,6 +98,8 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         fun preencher()
         fun preencherVarios()
         fun tirarEspaco()
+        /** Muda a divisão ou o espaço da grade do slide do bloco [bloco]. */
+        fun mudarGrade(bloco: Long, g: Divisao, vao: Vao)
         fun enquadrar(ligado: Boolean)
         fun mudarVideo(f: (Video) -> Video)
         /** O dedo está em um dos lados do corte: mostra o [instante] dele. */
@@ -102,7 +108,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
     }
 
     private enum class Aba(val rotulo: String, val icone: Int) {
-        ESPACO("Espaços", R.drawable.ic_adicionar),
+        ESPACO("Espaços", R.drawable.ic_adicionar), GRADE("Grade", R.drawable.ic_grade),
         ESTILO("Estilo", R.drawable.ic_estilo), FUNDO("Fundo", R.drawable.ic_fundo), DESENHO("Desenho", R.drawable.ic_desenho), DADOS("Dados", R.drawable.ic_camera),
         TEXTO("Texto", R.drawable.ic_lapis), SLIDES("Slides", R.drawable.ic_slides), BORDA("Acabamento", R.drawable.ic_estilo), FOTO("Foto", R.drawable.ic_foto), FORMA("Formato", R.drawable.ic_forma), GIRO("Girar", R.drawable.ic_girar),
         VIDEO("Vídeo", R.drawable.ic_video), QUADRO("Quadro", R.drawable.ic_enquadrar),
@@ -159,13 +165,15 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         val s = projeto.soltas.firstOrNull { it.id == solta }
         val b = projeto.blocos.getOrNull(escolhido)
         val lista = when {
+            s?.fixa == true -> listOf(if (s.vaga) Aba.ESPACO else if (s.video != null) Aba.VIDEO else Aba.FOTO, Aba.GRADE)
             s?.vaga == true -> listOf(Aba.ESPACO, Aba.FORMA, Aba.BORDA)
             s?.texto != null -> listOf(Aba.TEXTO, Aba.LETRA, Aba.COR)
             s?.video != null -> listOf(Aba.VIDEO, Aba.QUADRO, Aba.FORMA, Aba.BORDA)
             s != null -> listOf(Aba.FOTO, Aba.FORMA, Aba.GIRO, Aba.BORDA)
             b == null -> emptyList()
             b.vago -> listOf(Aba.ESPACO, Aba.ESTILO, Aba.FUNDO)
-            b.liso -> listOfNotNull(Aba.ESPACO.takeIf { projeto.vagos().isNotEmpty() }, Aba.FUNDO, Aba.DESENHO, Aba.SLIDES)
+            // a grade é de um slide só, então ele não cresce
+            b.liso -> projeto.celulasDe(b.id).isNotEmpty().let { g -> listOfNotNull(Aba.ESPACO.takeIf { projeto.vagos().isNotEmpty() }, Aba.GRADE.takeIf { g }, Aba.FUNDO, Aba.DESENHO, Aba.SLIDES.takeIf { !g }) }
             b.video != null -> listOf(Aba.VIDEO, Aba.ESTILO, Aba.FUNDO, if (b.estilo == Estilo.POLAROID) Aba.TEXTO else Aba.DADOS)
             else -> listOf(Aba.ESTILO, Aba.FUNDO, if (b.estilo == Estilo.POLAROID) Aba.TEXTO else Aba.DADOS, Aba.SLIDES)
         }
@@ -175,7 +183,8 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
         conteudo.removeAllViews()
         controles = null
         val v = when {
-            atual == Aba.ESPACO -> espacos(projeto, s?.vaga == true || s == null && b!!.vago)
+            atual == Aba.ESPACO -> espacos(projeto, s?.vaga == true || s == null && b!!.vago, s?.fixa == true)
+            atual == Aba.GRADE -> grade(projeto, s?.ancora ?: b!!.id)
             atual == Aba.VIDEO -> video(s?.id ?: b!!.id, s?.uri ?: b!!.uri, (s?.video ?: b!!.video)!!)
             s?.texto != null -> when (atual) { Aba.LETRA -> letras(s.texto!!); Aba.COR -> cores(projeto, projeto.blocos.first { it.id == s.ancora }, s.texto!!.cor) { c -> acoes.mudarTexto { it.copy(cor = c!!) } }; else -> textoSolto(projeto, s, s.texto!!) }
             s != null -> when (atual) { Aba.FOTO, Aba.QUADRO -> fotoSolta(projeto, s); Aba.FORMA -> formas(s); Aba.GIRO -> giro(s); else -> acabamento(s) }
@@ -264,7 +273,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
 
     private fun estilos(projeto: Projeto, b: Bloco): View {
         val l = p.linha()
-        val w = p.dp(69)
+        val w = p.dp(if (projeto.formato.story) 52 else 69) // a mesma altura de miniatura, para a mesa não encolher
         for (e in Estilo.entries) {
             val m = e == b.estilo
             l.addView(p.coluna().apply {
@@ -329,14 +338,47 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
     /** Mostra a aba Espaços na próxima vez que o painel for montado, para quem acabou de abrir um modelo. */
     fun irParaEspacos() { aba = Aba.ESPACO }
 
+    /** O mesmo com a aba Grade, para quem acabou de pôr uma. */
+    fun irParaGrade() { aba = Aba.GRADE }
+
+    /** As divisões, desenhadas na forma do slide, e o espaço entre as fotos. Fica apagada a que não tem lugar para as fotos que já entraram. */
+    private fun grade(projeto: Projeto, bloco: Long): View {
+        val (agora, vao) = projeto.gradeDe(bloco) ?: (null to (projeto.celulasDe(bloco).firstOrNull()?.espaco?.celula?.vao ?: Vao.JUNTAS))
+        val cheias = projeto.celulasDe(bloco).count { it.temFoto }
+        val l = p.linha().apply { gravity = Gravity.CENTER }
+        val h = p.dp(54)
+        for (g in Divisao.entries) {
+            val m = g == agora; val ativo = g.partes >= cheias
+            l.addView(p.coluna().apply {
+                gravity = Gravity.CENTER; contentDescription = "Grade de ${g.rotulo}"; isSelected = m; isEnabled = ativo; alpha = if (ativo) 1f else 0.35f
+                addView(MiniGrade(context, g, projeto.formato.altura, if (m) COR_FILME else 0xFFD0D0D0.toInt()), LayoutParams(h * LARGURA / projeto.formato.altura, h))
+                addView(p.texto(g.rotulo, 11.5f, if (m) COR_FILME else 0xFFC4C4C4.toInt()).apply { gravity = Gravity.CENTER; maxLines = 1; includeFontPadding = false; setPadding(0, p.dp(4), 0, 0) })
+                setOnClickListener { acoes.mudarGrade(bloco, g, vao) }
+            }, LayoutParams(p.dp(64), -1))
+        }
+        return p.coluna().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(faixa(l, "grades").apply { isFillViewport = true }, LayoutParams(-1, 0, 1f))
+            addView(p.linha().apply {
+                background = p.fundo(CAIXA, 24); setPadding(p.dp(3), p.dp(3), p.dp(3), p.dp(3))
+                for (v in Vao.entries) addView(p.botao(v.rotulo, marcado = v == vao) { agora?.let { acoes.mudarGrade(bloco, it, v) } }.apply {
+                    textSize = 14f; minHeight = 0; minWidth = p.dp(82); setPadding(p.dp(16), 0, p.dp(16), 0)
+                    background = p.fundo(if (v == vao) 0xFF343434.toInt() else 0, 21); contentDescription = "Espaço ${v.rotulo}"
+                }, LayoutParams(-2, p.dp(42)))
+            }, LayoutParams(-2, p.dp(48)).apply { topMargin = p.dp(2) })
+        }
+    }
+
+
     /** Quantos espaços do modelo faltam e o que fazer com eles. [escolhido] diz se um deles está escolhido na mesa. */
-    private fun espacos(projeto: Projeto, escolhido: Boolean): View {
+    private fun espacos(projeto: Projeto, escolhido: Boolean, naGrade: Boolean): View {
         val n = projeto.vagos().size
         fun varios(nome: String) = p.botao(nome) { acoes.preencherVarios() }.apply { background = p.fundo(CAIXA, 24); contentDescription = "Escolher várias" }
         if (escolhido) return centro(
             p.azulejo(R.drawable.ic_foto, "Escolher") { acoes.preencher() },
             *(if (n > 1) arrayOf(p.azulejo(R.drawable.ic_slides, "Várias") { acoes.preencherVarios() }.apply { contentDescription = "Escolher várias" }) else emptyArray()),
-            p.azulejo(R.drawable.ic_lixo, "Apagar") { acoes.tirarEspaco() }.apply { contentDescription = "Apagar espaço" },
+            // tirar uma parte deixaria um buraco: na grade, quem muda a quantidade é a divisão
+            *(if (naGrade) emptyArray() else arrayOf(p.azulejo(R.drawable.ic_lixo, "Apagar") { acoes.tirarEspaco() }.apply { contentDescription = "Apagar espaço" })),
         )
         return p.coluna().apply {
             gravity = Gravity.CENTER
@@ -347,8 +389,8 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
 
     private fun fotoSolta(projeto: Projeto, s: Solta) = centro(
         p.azulejo(R.drawable.ic_trocar, "Trocar") { acoes.trocarFoto() }.apply { contentDescription = if (s.video != null) "Trocar vídeo" else "Trocar foto" },
-        p.azulejo(R.drawable.ic_enquadrar, "Enquadrar", marcado = enquadrando) { enquadrando = !enquadrando; acoes.enquadrar(enquadrando); ultimo?.let { mostrar(it.first, it.second, it.third) } },
-        *camadas(projeto, s),
+        *(if (s.fixa) arrayOf(p.azulejo(R.drawable.ic_lixo, "Tirar") { acoes.tirarEspaco() }.apply { contentDescription = "Tirar foto" })
+        else arrayOf(p.azulejo(R.drawable.ic_enquadrar, "Enquadrar", marcado = enquadrando) { enquadrando = !enquadrando; acoes.enquadrar(enquadrando); ultimo?.let { mostrar(it.first, it.second, it.third) } }, *camadas(projeto, s))),
     )
 
     private fun camadas(projeto: Projeto, s: Solta): Array<View> = if (projeto.soltas.size < 2) emptyArray() else arrayOf(
@@ -564,6 +606,15 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
     }
 
     private fun recado(s: String) = p.texto(s, 14f, Pecas.FRACO).apply { gravity = Gravity.CENTER; setPadding(p.dp(28), 0, p.dp(28), 0) }
+
+    /** Uma divisão em miniatura. */
+    private class MiniGrade(ctx: Context, private val g: Divisao, private val altura: Int, cor: Int) : View(ctx) {
+        private val tinta = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = cor }
+        override fun onDraw(c: android.graphics.Canvas) {
+            val e = height / altura.toFloat(); val v = resources.displayMetrics.density; val r = 2 * v
+            for (q in g.celulas(Vao.JUNTAS).map { it.quadro(altura) }) c.drawRoundRect(q.x * e + v, q.y * e + v, (q.x + q.w) * e - v, (q.y + q.h) * e - v, r, r, tinta)
+        }
+    }
 
     companion object { const val CAIXA = 0xFF232323.toInt() }
 }
