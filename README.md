@@ -98,7 +98,7 @@ Para gerar o APK, `./gradlew :app:assembleRelease`. No GitHub isso acontece sozi
 
 ## Situação
 
-Versão 0.12.0. Testada no computador, em um Android 15 emulado e em uso no celular.
+Versão 0.13.0. Testada no computador, em um Android 15 emulado e em uso no celular.
 
 Próximos passos:
 
