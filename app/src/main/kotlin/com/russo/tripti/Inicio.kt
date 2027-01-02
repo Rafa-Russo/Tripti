@@ -18,6 +18,7 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
         fun novo()
         fun novoLiso()
         fun modelos()
+        fun novoStory()
         fun abrir(s: Salvo)
         fun renomear(s: Salvo)
         fun duplicar(s: Salvo)
@@ -52,7 +53,7 @@ class Inicio(private val tela: Activity, private val p: Pecas, private val pinto
         })
         if (salvos.isEmpty()) { lista.addView(vazio(), LayoutParams(-1, 0, 1f)); return }
         topo.addView(p.botao("Novo", cheio = true) {
-            Folha.abrir(tela, p, "Como você quer começar?", listOf(Novidade.MODELO to acoes::modelos, Novidade.SLIDE_COM_FOTO to acoes::novo, Novidade.SLIDE_VAZIO to acoes::novoLiso))
+            Folha.abrir(tela, p, "Como você quer começar?", listOf(Novidade.MODELO to acoes::modelos, Novidade.SLIDE_COM_FOTO to acoes::novo, Novidade.SLIDE_VAZIO to acoes::novoLiso, Novidade.STORY to acoes::novoStory))
         }.apply { (layoutParams as LayoutParams).marginStart = p.dp(6) })
         salvos.forEach { lista.addView(item(it)) }
     }

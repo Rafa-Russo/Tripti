@@ -191,6 +191,7 @@ class MainActivity : Activity() {
         override fun novo() { comecar(); escolherFotos() }
         override fun modelos() { galeria.visibility = View.VISIBLE }
         override fun novoLiso() { comecar(); porLiso(3) }
+        override fun novoStory() { comecar(); projeto = projeto.copy(formato = Formato.F916); porLiso(1) }
         override fun abrir(s: Salvo) = this@MainActivity.abrir(s)
         override fun duplicar(s: Salvo) { projetos.duplicar(s, projetos.listar().map { it.nome }); inicio.mostrar(projetos.listar()) }
         override fun usarComoModelo(s: Salvo) = comecarCom(s.projeto.comoModelo())
@@ -616,10 +617,6 @@ class MainActivity : Activity() {
     /** Exporta o carrossel ou, com [so], um slide dele (ou esse slide em 9:16 quando [story]). */
     private fun exportar(so: Int? = null, story: Boolean = false) {
         if (ocupado || projeto.blocos.isEmpty()) return
-        if (story && so != null && Montador.temVideo(projeto, so)) {
-            avisar("Salvar como story ainda só funciona para slides de foto, sem vídeo.")
-            return
-        }
         val aqui = so?.let(projeto::idsDoSlide)
         val vagos = projeto.vagos().filter { aqui == null || it.id in aqui }; val vao = projeto.slidesDoPost().filter { so == null || it == so }
         if (vagos.isEmpty()) { conferirPixels(projeto, vao, story); return }
@@ -677,16 +674,20 @@ class MainActivity : Activity() {
             val s = "Slide $n de $t" + if (parte != null) ", vídeo ${(parte * 100).toInt()}%" else ""
             if (s != dito) { dito = s; runOnUiThread { if (!parar.get()) d.setMessage(s) } }
         }
+        fun dizerStory(parte: Float) {
+            val s = "Montando o story, vídeo ${(parte * 100).toInt()}%"
+            if (s != dito) { dito = s; runOnUiThread { if (!parar.get()) d.setMessage(s) } }
+        }
         trabalho.execute {
             val r = try {
-                Result.success(if (story) listOf(Exportador.exportarStory(applicationContext, fotos, p, quais[0], parar::get)) else Exportador.exportar(applicationContext, fotos, filmador, p, quais, parar::get, ::dizerProgresso))
+                Result.success(if (story) listOf(Exportador.exportarStory(applicationContext, fotos, filmador, p, quais[0], parar::get, ::dizerStory)) else Exportador.exportar(applicationContext, fotos, filmador, p, quais, parar::get, ::dizerProgresso))
             } catch (e: Throwable) { Result.failure(e) }
             runOnUiThread {
                 ocupado = false
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 if (isDestroyed) return@runOnUiThread
                 d.dismiss()
-                r.onSuccess { if (story) exportadoStory(it[0]) else exportado(it, p) }.onFailure {
+                r.onSuccess { if (story || p.formato.story) exportadoStory(it) else exportado(it, p) }.onFailure {
                     if (it is CancellationException) { avisar("Exportação cancelada. Nada foi salvo."); return@onFailure }
                     val m = if (it is OutOfMemoryError) "Faltou memória para abrir uma das fotos. Feche outros apps e tente de novo."
                     else "Nada foi salvo. Confira se as fotos e os vídeos ainda estão na galeria e se há espaço no celular.\n\nDetalhe: ${it.message ?: it.javaClass.simpleName}"
@@ -696,10 +697,10 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun exportadoStory(uri: Uri) {
-        AlertDialog.Builder(this).setTitle("Story na galeria")
-            .setMessage("Salvo em 9:16 em Pictures/${Exportador.PASTA}.")
-            .setPositiveButton("Compartilhar") { _, _ -> Exportador.compartilhar(this, uri) }
+    private fun exportadoStory(uris: List<Uri>) {
+        AlertDialog.Builder(this).setTitle(if (uris.size == 1) "Story na galeria" else "${uris.size} stories na galeria")
+            .setMessage(if (uris.size == 1) "Salvo em 9:16 em Pictures/${Exportador.PASTA}." else "Salvos em 9:16 em Pictures/${Exportador.PASTA}, na ordem.")
+            .setPositiveButton("Compartilhar") { _, _ -> Exportador.compartilhar(this, uris) }
             .setNegativeButton("Fechar", null).show()
     }
 
@@ -778,6 +779,11 @@ class MainActivity : Activity() {
         setContentView(raiz)
     }
 
+    private fun escolherFormato() {
+        fun usar(f: Formato) = { if (f != projeto.formato) mudar(projeto.comFormato(f)) }
+        Folha.abrir(this, p, "Qual o formato?", listOf(Novidade.POST_ALTO to usar(Formato.F34), Novidade.POST_BAIXO to usar(Formato.F45), Novidade.STORY to usar(Formato.F916)))
+    }
+
     private fun verPrevia(v: Boolean) {
         if (v) { passador.projeto = projeto.semVagos(); passador.posicao = (slideEscolhido() ?: 0).toFloat() }
         passador.visibility = if (v) View.VISIBLE else View.GONE
@@ -790,7 +796,7 @@ class MainActivity : Activity() {
     private fun verGrade(v: Boolean) {
         if (v) {
             tocador.parar()
-            grade.posts = listOf(projeto.semVagos()) + projetos.listar().filter { it.id != aberto?.id && it.projeto.temFoto() }.map { it.projeto.semVagos() }
+            grade.posts = listOf(projeto.semVagos()) + projetos.listar().filter { it.id != aberto?.id && !it.projeto.formato.story && it.projeto.temFoto() }.map { it.projeto.semVagos() }
         }
         telaDaGrade.visibility = if (v) View.VISIBLE else View.GONE
         atualizar()
@@ -815,7 +821,7 @@ class MainActivity : Activity() {
         }
         vazio.visibility = if (temFoto) View.GONE else View.VISIBLE
         val naGrade = telaDaGrade.visibility == View.VISIBLE
-        acoesDaPrevia.visibility = if (vendo) View.VISIBLE else View.GONE
+        acoesDaPrevia.visibility = if (vendo && !projeto.formato.story) View.VISIBLE else View.GONE
         botaoDaGrade.text = if (naGrade) "Ver os slides" else "Ver na grade do perfil"
         botaoDoStory.visibility = if (vendo && !naGrade) View.VISIBLE else View.GONE
         painel.visibility = if (temFoto && !vendo) View.VISIBLE else View.GONE
@@ -827,7 +833,7 @@ class MainActivity : Activity() {
         } else {
             // as larguras somam menos de 360 dp, para o Exportar caber inteiro em celular estreito
             barra.addView(p.icone(R.drawable.ic_voltar, "Voltar aos projetos") { irParaInicio() }, LinearLayout.LayoutParams(dp(44), dp(48)))
-            for (f in Formato.entries) barra.addView(botao(f.rotulo, marcado = f == projeto.formato) { mudar(projeto.comFormato(f)) }.apply { contentDescription = "Formato ${f.rotulo}"; minWidth = dp(40); setPadding(dp(8), 0, dp(8), 0) })
+            barra.addView(botao("${projeto.formato.rotulo} ▾") { escolherFormato() }.apply { contentDescription = "Formato do projeto, ${projeto.formato.rotulo}"; setPadding(dp(8), 0, dp(8), 0) })
             barra.addView(p.folga())
             // os dois sempre juntos: se um aparecesse depois, empurraria o outro para longe do dedo de quem toca várias vezes
             if (desfazer.isNotEmpty() || refazer.isNotEmpty()) {
@@ -894,7 +900,8 @@ class MainActivity : Activity() {
         val emenda = projeto.emendasComVideo()
         if (f?.vaga == true) { dizer(if (projeto.vagos().any { it.id == f.id && !it.emUmSlide }) "Este espaço passa de um slide para o outro, então recebe só foto." else "Toque no espaço para escolher uma foto ou vídeo.", false); return }
         if (f?.texto != null) {
-            if (Letreiro.borra(f)) dizer("Letra pequena e colorida borra no Instagram. Aumente, ligue a etiqueta ou use branco ou preto.", true)
+            if (Layout.coberto(projeto, f)) dizer("O Instagram cobre esta parte do story. Traga o texto mais para o meio.", true)
+            else if (Letreiro.borra(f)) dizer("Letra pequena e colorida borra no Instagram. Aumente, ligue a etiqueta ou use branco ou preto.", true)
             else dica(DICA_TEXTO, "Arraste para mover, use dois dedos para o tamanho e toque de novo para escrever.")
             return
         }

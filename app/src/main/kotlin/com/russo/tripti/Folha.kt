@@ -25,6 +25,9 @@ enum class Novidade(val titulo: String, val explicacao: String) {
     TEXTO("Texto", "Título, data ou lugar, com letra e cor à escolha"),
     SLIDE_VAZIO("Slide vazio", "Só a cor de fundo, para montar com fotos por cima"),
     MODELO("Modelo pronto", "Um layout com espaços para você preencher um a um"),
+    STORY("Story", "Tela inteira, em 9:16"),
+    POST_ALTO("Post 3:4", "O mais alto que o feed aceita"),
+    POST_BAIXO("Post 4:5", "Um pouco mais baixo"),
 }
 
 private class Ilustracao(ctx: Context, private val n: Novidade) : View(ctx) {
@@ -40,6 +43,9 @@ private class Ilustracao(ctx: Context, private val n: Novidade) : View(ctx) {
                 slide(c, 9f); slide(c, 54f)
                 foto(c, 14f, 14f, 27f, 36f, 4f); foto(c, 46f, 14f, 30f, 20f, 4f); foto(c, 46f, 38f, 20f, 20f, 4f); foto(c, 71f, 38f, 20f, 20f, 4f)
             }
+            Novidade.STORY -> { foto(c, 34f, 4f, 36f, 64f, 7f); t.color = 0xFF1C1C1C.toInt(); c.drawRoundRect(39f, 8f, 65f, 10f, 1f, 1f, t); c.drawRoundRect(39f, 60f, 58f, 64f, 2f, 2f, t) }
+            Novidade.POST_ALTO -> foto(c, 29f, 5f, 46.5f, 62f, 7f)
+            Novidade.POST_BAIXO -> foto(c, 29f, 7f, 46.5f, 58f, 7f)
             Novidade.FOTO_POR_CIMA -> { slide(c, 9f); slide(c, 54f); foto(c, 29f, 21f, 48f, 32f, 6f) }
             Novidade.TEXTO -> {
                 slide(c, 9f); slide(c, 54f)

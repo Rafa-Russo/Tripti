@@ -247,6 +247,28 @@ class PintorDePrevia(assets: AssetManager, private val fotos: Fotos, private val
         } else { c.drawRect(cx - r * .5f, cy - r * .09f, cx + r * .5f, cy + r * .09f, tinta); c.drawRect(cx - r * .09f, cy - r * .5f, cx + r * .09f, cy + r * .5f, tinta) }
     }
 
+    private val contorno = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+
+    /** O que o Instagram põe por cima do story [n] de [total], para ver o que fica coberto. Não vai para o arquivo. */
+    fun telaDoInstagram(c: Canvas, x: Float, y: Float, escala: Float, n: Int, total: Int) {
+        c.save(); c.translate(x, y); c.scale(escala, escala)
+        // uma passada escura por baixo da clara: aparece em foto branca e em foto preta
+        for ((cor, mais) in listOf(0x59000000 to 3f, 0xCCFFFFFF.toInt() to 0f)) {
+            tinta.color = cor; contorno.color = cor; contorno.strokeWidth = 6f + 2 * mais
+            val w = (LARGURA - 60f - (total - 1) * 8f) / total
+            for (k in 0 until total) {
+                if (mais == 0f) tinta.color = if (k <= n) cor else 0x66FFFFFF
+                c.drawRoundRect(30f + k * (w + 8f) - mais, 34f - mais, 30f + k * (w + 8f) + w + mais, 41f + mais, 4f, 4f, tinta)
+            }
+            tinta.color = cor
+            c.drawCircle(82f, 120f, 42f + mais, tinta); c.drawRoundRect(146f - mais, 108f - mais, 400f + mais, 132f + mais, 12f, 12f, tinta)
+            c.drawLine(984f, 98f, 1028f, 142f, contorno); c.drawLine(1028f, 98f, 984f, 142f, contorno)
+            c.drawRoundRect(40f, 1758f, 800f, 1862f, 52f, 52f, contorno)
+            c.drawCircle(892f, 1810f, 36f, contorno); c.drawCircle(1000f, 1810f, 36f, contorno)
+        }
+        c.restore()
+    }
+
     fun tocando(id: Long, uri: String) = tocador.tocando && tocador.aberto(id, uri)
 
     private fun raioDoSelo(q: Ret, escala: Float) = minOf(13 * dp / escala, minOf(q.w, q.h) * 0.2f)

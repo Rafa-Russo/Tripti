@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -33,6 +34,7 @@ object Exportador {
         val p = projeto.umSom()
         val altura = p.formato.altura
         val total = quais.size
+        val prefixo = if (p.formato.story) "tripti-story-" else "tripti-"
         val nome = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val agora = System.currentTimeMillis()
         val salvos = arrayOfNulls<Uri>(total)
@@ -57,7 +59,7 @@ object Exportador {
                     val folhas = arrayListOf(tela.bitmap); val lugares = ArrayList<Montador.Lugar>()
                     try {
                         Montador.slide(p, n, abrir, tela, tela::origem) { lugares += it; folhas += Bitmap.createBitmap(LARGURA, altura, Bitmap.Config.ARGB_8888); tela.trocar(folhas.last()) }
-                        gravarVideo(cr, "tripti-$nome-%02d.mp4".format(Locale.US, numero(k)), agora - k * 1000L, { salvos[k] = it }) { fd ->
+                        gravarVideo(cr, "$prefixo$nome-%02d.mp4".format(Locale.US, numero(k)), agora - k * 1000L, { salvos[k] = it }) { fd ->
                             filmador.gravar(lugares, folhas, altura, fd, { progresso(total - k, total, it) }, cancelado)
                         }
                     } finally { tela.trocar(folhas[0]); folhas.drop(1).forEach { it.recycle() } }
@@ -65,7 +67,7 @@ object Exportador {
                 }
                 Montador.slide(p, n, abrir, tela, tela::origem)
                 tela.bitmap.getPixels(px, 0, LARGURA, 0, 0, LARGURA, altura)
-                salvos[k] = gravar(cr, px, altura, "tripti-$nome-%02d.jpg".format(Locale.US, numero(k)), agora - k * 1000L) { salvos[k] = it }
+                salvos[k] = gravar(cr, px, altura, "$prefixo$nome-%02d.jpg".format(Locale.US, numero(k)), agora - k * 1000L) { salvos[k] = it }
             }
             return salvos.map { it!! }
         } catch (e: Throwable) {
@@ -77,9 +79,10 @@ object Exportador {
         }
     }
 
-    /** Salva o slide [n] como story (1080 × 1920), direto dos originais e comprimido uma única vez. */
-    fun exportarStory(ctx: Context, fotos: Fotos, projeto: Projeto, n: Int, cancelado: () -> Boolean): Uri {
+    /** Salva o slide [n] como story (1080 × 1920), direto dos originais e comprimido uma única vez. Com vídeo, sai em MP4. */
+    fun exportarStory(ctx: Context, fotos: Fotos, filmador: Filmador, original: Projeto, n: Int, cancelado: () -> Boolean, progresso: (Float) -> Unit): Uri {
         val cr = ctx.contentResolver
+        val projeto = original.umSom()
         val altura = projeto.formato.altura
         val nome = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val agora = System.currentTimeMillis()
@@ -89,9 +92,27 @@ object Exportador {
         val pxSlide = IntArray(LARGURA * altura)
         val pxStory = IntArray(LARGURA * Montador.ALTURA_STORY)
         val abertas = HashMap<String, Original>()
+        val folhas = arrayListOf(telaSlide.bitmap); val altas = arrayListOf(telaStory.bitmap)
         try {
             if (cancelado()) throw CancellationException()
             val abrir = { u: String -> abertas.getOrPut(u) { fotos.original(u) }.let { Montador.Aberta(it.fonte, it.orientacao) } }
+            if (Montador.temVideo(projeto, n)) {
+                val lugares = ArrayList<Montador.Lugar>()
+                Montador.slide(projeto, n, abrir, telaSlide, telaSlide::origem) {
+                    lugares += Montador.noStory(it, altura); folhas += Bitmap.createBitmap(LARGURA, altura, Bitmap.Config.ARGB_8888); telaSlide.trocar(folhas.last())
+                }
+                Montador.fundoDoStory(projeto, n, telaStory, telaStory::origem)
+                // cada folha do slide vai, sem reamostrar, para o meio de uma do tamanho do story
+                folhas.forEachIndexed { k, f ->
+                    if (k > 0) altas += Bitmap.createBitmap(LARGURA, Montador.ALTURA_STORY, Bitmap.Config.ARGB_8888)
+                    Canvas(altas[k]).drawBitmap(f, 0f, Montador.margemDoStory(altura).toFloat(), null)
+                    f.recycle()
+                }
+                gravarVideo(cr, "tripti-story-$nome-%02d.mp4".format(Locale.US, n + 1), agora, { salvo = it }) { fd ->
+                    filmador.gravar(lugares, altas, Montador.ALTURA_STORY, fd, progresso, cancelado)
+                }
+                return salvo!!
+            }
             Montador.story(
                 projeto, n, abrir,
                 telaSlide, { telaSlide.origem(it) },
@@ -106,8 +127,7 @@ object Exportador {
             throw e
         } finally {
             abertas.values.forEach { it.close() }
-            telaSlide.bitmap.recycle()
-            telaStory.bitmap.recycle()
+            (folhas + altas).forEach { it.recycle() }
         }
     }
 
@@ -148,13 +168,7 @@ object Exportador {
      * então o app abre a porta do post pelo nome; se não a reconhecer, usa o envio múltiplo, que cai no post.
      */
     fun enviar(ctx: Context, uris: List<Uri>) {
-        val videos = uris.count { ctx.contentResolver.getType(it)?.startsWith("video/") == true }
-        fun montar(varios: Boolean) = Intent(if (varios) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
-            type = if (videos == 0) "image/jpeg" else if (videos == uris.size) "video/mp4" else "*/*"
-            if (varios) putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)) else putExtra(Intent.EXTRA_STREAM, uris[0])
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            clipData = ClipData.newRawUri(null, uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } }
-        }
+        fun montar(varios: Boolean) = envio(ctx, uris, varios)
         val tentativas = ArrayList<Intent>()
         if (uris.size == 1) {
             val portas = ctx.packageManager.queryIntentActivities(montar(false).setPackage(INSTAGRAM), 0).map { it.activityInfo.name }
@@ -167,15 +181,19 @@ object Exportador {
         }
     }
 
-    /** Abre o menu de compartilhamento do Android para um story salvo. */
-    fun compartilhar(ctx: Context, uri: Uri) {
-        val i = Intent(Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
-            putExtra(Intent.EXTRA_STREAM, uri)
+    /** Abre o menu de compartilhamento do Android para os stories salvos. */
+    fun compartilhar(ctx: Context, uris: List<Uri>) {
+        runCatching { ctx.startActivity(Intent.createChooser(envio(ctx, uris, uris.size > 1), if (uris.size == 1) "Compartilhar story" else "Compartilhar stories")) }
+    }
+
+    private fun envio(ctx: Context, uris: List<Uri>, varios: Boolean): Intent {
+        val videos = uris.count { ctx.contentResolver.getType(it)?.startsWith("video/") == true }
+        return Intent(if (varios) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
+            type = if (videos == 0) "image/jpeg" else if (videos == uris.size) "video/mp4" else "*/*"
+            if (varios) putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)) else putExtra(Intent.EXTRA_STREAM, uris[0])
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            clipData = ClipData.newRawUri(null, uri)
+            clipData = ClipData.newRawUri(null, uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } }
         }
-        runCatching { ctx.startActivity(Intent.createChooser(i, "Compartilhar story")) }
     }
 
     private const val INSTAGRAM = "com.instagram.android"

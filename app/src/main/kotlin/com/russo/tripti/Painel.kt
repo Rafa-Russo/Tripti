@@ -264,7 +264,7 @@ class Painel(ctx: Context, private val p: Pecas, private val pintor: PintorDePre
 
     private fun estilos(projeto: Projeto, b: Bloco): View {
         val l = p.linha()
-        val w = p.dp(69)
+        val w = p.dp(if (projeto.formato.story) 52 else 69) // a mesma altura de miniatura, para a mesa não encolher
         for (e in Estilo.entries) {
             val m = e == b.estilo
             l.addView(p.coluna().apply {
